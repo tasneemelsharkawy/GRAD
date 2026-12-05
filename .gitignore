@@ -1,0 +1,14 @@
+node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+dist/
+
+# Generated Prisma Client
+Backend/src/generated/prisma/
+
+# AI editor and agent configuration
+Backend/.agents/
+Backend/.claude/
+Backend/.cursor/
+Backend/.devin/

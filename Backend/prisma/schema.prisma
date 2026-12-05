@@ -1,0 +1,179 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  THERAPIST
+  PATIENT
+}
+
+enum AccountStatus {
+  PENDING_EMAIL_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum VerificationStatus {
+  INCOMPLETE
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum QualificationType {
+  DEGREE
+  CERTIFICATE
+  LICENSE
+  OTHER
+}
+
+enum DocumentType {
+  LICENSE
+  DEGREE_CERTIFICATE
+  PROFESSIONAL_CERTIFICATE
+  OTHER
+}
+
+enum DocumentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ReviewDecision {
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id               String            @id @default(uuid()) @db.Uuid
+  email            String            @unique
+  passwordHash     String
+  firstName        String
+  lastName         String
+  phone            String?
+  role             UserRole
+  accountStatus    AccountStatus     @default(PENDING_EMAIL_VERIFICATION)
+  tokenVersion Int @default(0)
+  emailVerifiedAt  DateTime?
+  therapistProfile TherapistProfile?
+
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+  adminReviews TherapistProfileReview[]
+}
+
+model TherapistProfile {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+
+  professionalTitle String?
+  specialization    String?
+  licenseNumber     String? @unique
+  bio               String?
+
+  verificationStatus VerificationStatus @default(INCOMPLETE)
+
+  submittedAt DateTime?
+  approvedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  qualifications TherapistQualification[]
+  documents      TherapistDocument[]
+  reviews        TherapistProfileReview[]
+}
+
+model TherapistQualification {
+  id                 String @id @default(uuid()) @db.Uuid
+  therapistProfileId String @db.Uuid
+
+  qualificationName String
+  institution       String
+  graduationYear    Int?
+  qualificationType QualificationType
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  therapistProfile TherapistProfile @relation(fields: [therapistProfileId], references: [id], onDelete: Restrict)
+}
+
+model TherapistDocument {
+  id                 String @id @default(uuid()) @db.Uuid
+  therapistProfileId String @db.Uuid
+
+  documentType  DocumentType
+  fileName      String
+  storageKey    String
+  versionNumber Int          @default(1)
+  isCurrent     Boolean      @default(true)
+
+  reviewStatus    DocumentReviewStatus @default(PENDING)
+  rejectionReason String?
+
+  uploadedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  therapistProfile TherapistProfile @relation(fields: [therapistProfileId], references: [id], onDelete: Restrict)
+
+  @@unique([therapistProfileId, documentType, versionNumber])
+}
+
+model TherapistProfileReview {
+  id                 String @id @default(uuid()) @db.Uuid
+  therapistProfileId String @db.Uuid
+  reviewedByAdminId  String @db.Uuid
+
+  decision         ReviewDecision
+  rejectionReason  String?
+  submissionNumber Int
+
+  reviewedAt DateTime @default(now())
+
+  therapistProfile TherapistProfile @relation(fields: [therapistProfileId], references: [id], onDelete: Restrict)
+  reviewedByAdmin  User             @relation(fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+
+  @@unique([therapistProfileId, submissionNumber])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
