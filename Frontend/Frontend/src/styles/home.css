@@ -1,0 +1,42 @@
+.home { position: relative; display: flex; flex-direction: column; min-height: 100vh; max-width: var(--page-max); margin: 0 auto; padding: 120px var(--gutter) clamp(40px, 6vh, 72px); }
+/* Two columns: copy on the left, the lotus on the right. Both use the same page gutters as the nav. */
+.home__hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: clamp(24px, 3vw, 56px); flex: 1; }
+.home__copy { position: relative; z-index: 1; min-width: 0; max-width: 520px; }
+.home .display { color: var(--text-hero); text-wrap: balance; }
+.home .lead { max-width: 420px; margin-top: 29px; }
+.home__actions { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 44px; }
+.home__actions .button--primary { min-width: 178px; }
+
+/* The lotus column measures itself, so the flower scales with the space it has and never reaches the copy. */
+.home__visual { position: relative; container-type: inline-size; min-width: 0; height: min(62vh, 640px); }
+/* The 3D lotus slot is centred in the column. */
+.home__lotus-slot {
+  position: absolute; inset: 0; margin: auto; pointer-events: none;
+  width: min(140cqw, 900px, 96vh); height: auto;
+}
+.home__lotus-slot { aspect-ratio: 956 / 644; }
+
+.home__highlights {
+  position: relative; display: grid; grid-template-columns: 355fr 315fr 325fr; width: 100%; max-width: 997px; min-height: 107px; align-items: center;
+  margin-top: clamp(32px, 6vh, 56px); border: 1px solid #7d57d042; border-radius: 32px; background: linear-gradient(#160c405c, #2f1d6d4a);
+}
+.home__highlights li { display: flex; align-items: center; justify-content: center; gap: 30px; min-height: 54px; font-size: 17px; line-height: 22px; color: #dac0fa; }
+.home__highlights li + li { border-left: 1px solid #8960d757; }
+
+/* Tablet: narrower gutters, and the lotus scales down with its column. */
+@media (max-width: 1100px) {
+  .home__hero { gap: 24px; }
+  .home__visual { height: min(56vh, 520px); }
+}
+
+@media (max-width: 900px) {
+  .home { padding: 110px var(--gutter) 32px; }
+  .home__hero { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; }
+  .home__copy { width: 100%; max-width: 520px; }
+  .home__visual { width: 100%; height: min(100vw, 520px); }
+  .home__lotus-slot { width: min(180cqw, 620px, 100vw); }
+  .home__highlights { margin-top: 32px; }
+  .home__highlights li { flex-direction: column; gap: 8px; padding: 14px 4px; font-size: 14px; line-height: 18px; text-align: center; }
+  .home__highlights img { height: 32px; width: auto; }
+}
+@media (max-width: 400px) { .home .display { font-size: 10vw; } }

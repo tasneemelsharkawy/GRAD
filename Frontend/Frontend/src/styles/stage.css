@@ -1,0 +1,11 @@
+/* ---------- Journey + 3D stage (shared by every page that shows the lotus) ---------- */
+.journey { position: relative; isolation: isolate; }
+.journey.is-dragging, .journey.is-dragging * { user-select: none; -webkit-user-select: none; }
+.stage { position: sticky; top: 0; z-index: 0; width: 100%; height: 100vh; height: 100lvh; margin-bottom: -100vh; margin-bottom: -100lvh; pointer-events: none; }
+.stage canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s ease-out; }
+.stage.is-ready canvas { opacity: var(--lotus-opacity, 1); transition-duration: 0.2s; }
+
+/* Hero variant: the stage covers the whole page block, so the lotus sits in its own slot. */
+.journey--hero > .stage { position: absolute; inset: 0; height: auto; margin: 0; }
+/* The lotus slot can be wider than the screen on small viewports; clip it so it never adds sideways scrolling. */
+.journey--hero { overflow-x: clip; }

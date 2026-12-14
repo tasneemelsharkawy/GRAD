@@ -1,0 +1,151 @@
+/* Tokens taken from the Figma public-website screens. */
+:root {
+  --bg: #0b0730;
+  --text: #f0d9ff;
+  --text-hero: #e8d2fa;
+  --text-muted: #d4b8f3;
+  --text-nav: #e9ccff;
+  --accent: #a781f7;
+  --ink: #130a3d;
+  --card-bg: #160c405c;
+  --card-border: #8960d757;
+  --button-gradient: linear-gradient(90deg, #a781f7, #c194f5);
+  --button-glow: 0 0 22px #8849ff4a;
+  /* One shared page grid: the nav and every page use the same width and side gutters. */
+  --page-max: 1320px;
+  --gutter: clamp(20px, 5vw, 72px);
+  font-family: "Urbanist Variable", "Urbanist", system-ui, sans-serif;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+main:focus { outline: none; }
+
+.skip-link {
+  position: fixed; z-index: 100; top: 8px; left: 8px; padding: 8px 16px; border-radius: 12px;
+  background: var(--accent); color: var(--ink); transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
+/* ---------- Background ---------- */
+.backdrop {
+  position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: var(--bg) url("../assets/starfield.webp") center / cover no-repeat;
+}
+/* 100vh can change as mobile browser bars hide; the large viewport unit avoids a jump. */
+@supports (height: 100lvh) { .backdrop { bottom: auto; height: 100lvh; } }
+.backdrop i { position: absolute; display: block; }
+.glow {
+  background: radial-gradient(closest-side, rgb(var(--c) / var(--a)), rgb(var(--c) / calc(var(--a) * 0.35)) 55%, rgb(var(--c) / 0));
+}
+.glow--center { --c: 135 59 255; --a: 0.4; left: -11.2%; top: 28.6%; width: 119.4%; height: 48%; }
+.glow--upper { --c: 163 91 255; --a: 0.28; left: 44.8%; top: 4.6%; width: 79.6%; height: 32%; }
+.glow--left { --c: 112 53 221; --a: 0.36; left: -34.8%; top: 64.1%; width: 89.6%; height: 34.3%; }
+.glow--lower { --c: 135 59 255; --a: 0.3; left: 11.2%; top: 73.2%; width: 74.6%; height: 22.9%; }
+.glow--core { --c: 163 91 255; --a: 0.22; left: 21.1%; top: 37.8%; width: 54.7%; height: 25.2%; }
+.streak { width: 1.5px; background: linear-gradient(#a35bff00, #a35bff26 50%, #a35bff00); }
+.streak--left { left: 17.9%; top: 16%; height: 59.5%; }
+.streak--center { left: 52.2%; top: 29.7%; height: 52.6%; }
+.streak--right { left: 79.1%; top: 6.9%; height: 43.5%; }
+
+/* ---------- Navigation ---------- */
+.nav { position: fixed; z-index: 10; inset: 0 0 auto; }
+.nav::before {
+  content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+  background: linear-gradient(rgb(11 7 48 / 0.97) 45%, rgb(11 7 48 / 0.85) 68%, rgb(11 7 48 / 0));
+}
+.nav--scrolled::before { opacity: 1; }
+.nav__inner {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  max-width: var(--page-max); min-height: 83px; margin: 0 auto; padding: 0 var(--gutter);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-size: 25px; line-height: 32px; font-weight: 600; }
+.nav__links { position: absolute; left: 39.4%; display: flex; gap: 42px; padding-top: 8px; font-size: 15px; line-height: 20px; color: var(--text-nav); }
+.nav__links a { padding: 6px 0; }
+.nav__links a:hover { color: #fff; }
+.nav__links a[aria-current] { color: var(--text); font-weight: 600; }
+
+/* ---------- Buttons & type ---------- */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 52px; min-width: 156px;
+  padding: 0 28px; border-radius: 26px; font-size: 17px; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.button:hover { transform: translateY(-1px); }
+.button--primary { background: var(--button-gradient); box-shadow: var(--button-glow); color: #150a45; font-size: 18px; font-weight: 600; }
+.button--primary:hover { box-shadow: 0 0 30px #8849ff80; }
+.button--ghost { background: #1a0e484f; border: 1px solid #6043a6d1; color: #e4c6fb; }
+.button--ghost:hover { border-color: var(--accent); }
+.button--small { height: 41px; min-width: 96px; padding: 0 18px; font-size: 17px; color: var(--ink); }
+
+.display { font-size: clamp(40px, min(4.93vw, 8vh), 71px); font-weight: 500; line-height: 0.96; letter-spacing: 0.3px; }
+.lead { font-size: clamp(17px, 1.46vw, 21px); line-height: 1.38; color: var(--text-muted); }
+.accent { color: var(--accent); }
+.gradient-text { background: linear-gradient(#a988fc, #8965ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+.page-loading, .coming-soon { display: grid; min-height: 100vh; place-content: center; justify-items: center; gap: 24px; padding: 24px; text-align: center; }
+
+@media (max-width: 767px) {
+  .nav__inner { flex-wrap: wrap; min-height: 0; padding: 12px var(--gutter) 6px; row-gap: 6px; }
+  .brand { font-size: 21px; }
+  .brand img { width: 38px; height: 32px; }
+  .nav__links { position: static; order: 3; width: 100%; justify-content: space-between; gap: 12px; padding: 0; font-size: 14px; }
+  .nav__links a { padding: 8px 2px; }
+}
+
+/* ---------- Loading screen ---------- */
+.loader-mark { animation: loader-breathe 2.4s ease-in-out infinite; }
+.loader-word { font-size: 22px; font-weight: 600; letter-spacing: 0.32em; color: var(--text-nav); }
+@keyframes loader-breathe {
+  0%, 100% { opacity: 0.5; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* ---------- Atmosphere: soft edge vignette and a very fine film grain ---------- */
+.vignette {
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(5 4 13 / 0.55) 100%);
+}
+.grain {
+  inset: -50%;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain-shift 1.2s steps(6) infinite;
+}
+@keyframes grain-shift {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-3%, 2%); }
+  66% { transform: translate(2%, -3%); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Falling petals: a small, capability-capped set using compositor-friendly transforms. */
+.flower-petals { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; contain:layout paint; }
+.flower-petal {
+  position:absolute; display:block; left:var(--petal-left); top:-12vh; width:var(--petal-size); height:calc(var(--petal-size) * 1.65);
+  border-radius:90% 8% 90% 8%; background:linear-gradient(145deg,rgb(244 203 255 / .7),rgb(170 128 255 / .14));
+  opacity:.5; transform:translate3d(0,0,0) rotate(var(--petal-rotate)); will-change:transform;
+  animation:petal-fall var(--petal-duration) linear var(--petal-delay) infinite;
+}
+@keyframes petal-fall {
+  0% { transform:translate3d(0,-8vh,0) rotate(var(--petal-rotate)); }
+  50% { transform:translate3d(calc(var(--petal-drift) * .45),52vh,0) rotate(calc(var(--petal-rotate) + 190deg)); }
+  100% { transform:translate3d(var(--petal-drift),112vh,0) rotate(calc(var(--petal-rotate) + 380deg)); }
+}
+@media (max-width:600px) { .flower-petal:nth-child(n+11) { display:none; } }
+@media (prefers-reduced-motion:reduce) { .flower-petal { animation:none; display:none; } }

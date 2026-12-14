@@ -1,0 +1,55 @@
+.section { position: relative; z-index: 1; min-height: 100vh; min-height: 100svh; padding: clamp(110px, 25vh, 258px) 32px 64px; }
+.section__content { position: relative; z-index: 1; max-width: 961px; margin: 0 auto; }
+.section .display { max-width: 8.45em; } /* same line breaks as the 600px box in the design */
+.section .lead { max-width: 600px; min-height: 87px; margin-top: 36px; }
+
+/* The "Head artwork · lotus" slot (x 820, y 190, 600×400 on the 1440×1024 frame). */
+.lotus-slot { position: absolute; top: 18vh; right: max(8px, calc(50% - 700px)); width: min(41vw, 600px, 66vh); aspect-ratio: 3 / 2; pointer-events: none; }
+.section--faq .lotus-slot { top: 100px; width: min(28vw, 390px, 40vh); right: max(24px, calc(50% - 520px)); }
+
+/* Soft halo shown while the 3D chunk loads, so there is no empty hole or flash. */
+.journey[data-mode="loading"] .lotus-slot {
+  background: radial-gradient(closest-side, rgb(185 155 255 / 0.28), rgb(185 155 255 / 0));
+}
+
+/* ---------- Cards & FAQ ---------- */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 33px; }
+.card {
+  min-height: 220px; padding: 28px; border: 1px solid var(--card-border); border-radius: 28px; background: var(--card-bg);
+  transition: border-color 0.25s, background-color 0.25s, transform 0.25s;
+}
+.card:hover { border-color: #a781f7a6; background: #24135c80; transform: translateY(-3px); }
+.card h2, .card h3 { font-size: 24px; font-weight: 600; line-height: 30px; }
+.card p { margin-top: 12px; font-size: 17px; line-height: 24px; color: var(--text-muted); }
+
+.section--faq .lead { display: none; }
+.faq { display: grid; gap: 20px; margin-top: 64px; }
+.faq details { border: 1px solid var(--card-border); border-radius: 20px; background: var(--card-bg); }
+.faq summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 70px; padding: 12px 28px;
+  list-style: none; cursor: pointer; font-size: 20px; font-weight: 600; line-height: 26px; border-radius: inherit;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary span { flex: none; width: 24px; text-align: center; font-size: 28px; line-height: 32px; color: var(--accent); transition: transform 0.2s; }
+.faq details[open] summary span { transform: rotate(45deg); }
+.faq details p { padding: 0 68px 24px 28px; font-size: 17px; line-height: 24px; color: var(--text-muted); }
+
+/* ---------- Tablet portrait & mobile: lotus is a hero block that scrolls away ---------- */
+@media (max-width: 1023px) {
+  .stage { position: absolute; top: 96px; left: 0; height: 40vh; height: 40svh; min-height: 250px; margin: 0; }
+  .section { min-height: 0; padding: 56px 20px 24px; }
+  .section--about { padding-top: calc(96px + max(40svh, 250px) + 12px); }
+  .section--faq { min-height: 80vh; }
+  .lotus-slot { display: none; }
+  .section--about .lotus-slot { display: block; top: 96px; right: auto; left: 0; width: 100%; height: 40vh; height: 40svh; min-height: 250px; aspect-ratio: auto; }
+  .section .lead { min-height: 0; margin-top: 20px; }
+  .cards { grid-template-columns: 1fr; gap: 12px; margin-top: 24px; }
+  .card { min-height: 0; padding: 22px; }
+  .faq { gap: 12px; margin-top: 32px; }
+  .faq summary { padding: 12px 20px; font-size: 17px; line-height: 23px; }
+  .faq details p { padding: 0 20px 20px; }
+}
+@media (min-width: 640px) and (max-width: 1023px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+
+/* Small laptops: keep the intro text clear of the lotus. */
+@media (min-width: 1024px) and (max-width: 1279px) { .section .lead { max-width: 45vw; } }
