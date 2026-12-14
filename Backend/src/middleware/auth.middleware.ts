@@ -3,6 +3,7 @@ import "dotenv/config";
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
+import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -38,19 +39,14 @@ export const authenticate = async (
   res: Response,
   next: NextFunction
 ) => {
+  // Browsers send the httpOnly session cookie; other API clients may send "Authorization: Bearer <token>".
   const authHeader = req.headers.authorization;
-
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return res.status(401).json({
-      message: "Authentication token is required",
-    });
-  }
-
-  const token = authHeader.slice(7).trim();
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : readCookie(req, SESSION_COOKIE);
 
   if (!token || token.includes(" ")) {
     return res.status(401).json({
-      message: "Invalid authentication token",
+      message: "Authentication token is required",
+      code: "UNAUTHENTICATED",
     });
   }
 
@@ -59,6 +55,7 @@ export const authenticate = async (
   try {
     const verified = jwt.verify(token, JWT_SECRET, {
       algorithms: ["HS256"],
+      audience: "mindwell-web",
     });
 
     if (typeof verified !== "object" || verified === null) {

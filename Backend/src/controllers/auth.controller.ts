@@ -8,7 +8,10 @@ import {
   sendVerificationEmail,
   sendPasswordResetEmail,
 } from "../utils/mailer.js";
-import { generateAccessToken } from "../utils/jwt.js";
+import { generateAccessToken, JWT_SECRET_VALUE, tokenLifetimeMs } from "../utils/jwt.js";
+import { clearSessionCookie, readCookie, SESSION_COOKIE, setSessionCookie } from "../lib/cookies.js";
+import jwt from "jsonwebtoken";
+import { randomInt } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import {
   registerSchema,
@@ -16,6 +19,7 @@ import {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  changePasswordSchema,
 } from "../validators/auth.validator.js";
 
 // AUTH STATUS
@@ -37,7 +41,18 @@ export const register = async (req: Request, res: Response) => {
   }
 
   try {
-    const { password, ...userData } = result.data;
+    const { password, profile, ...userData } = result.data;
+
+    if (profile?.dateOfBirth && userData.role === "THERAPIST") {
+      const dob = new Date(`${profile.dateOfBirth}T00:00:00Z`);
+      const adult = new Date(Date.UTC(dob.getUTCFullYear() + 18, dob.getUTCMonth(), dob.getUTCDate()));
+      if (adult > new Date()) {
+        return res.status(400).json({ message: "Therapists must be at least 18 years old", code: "VALIDATION_ERROR" });
+      }
+    }
+    const dateOfBirth = profile?.dateOfBirth ? new Date(`${profile.dateOfBirth}T00:00:00Z`) : undefined;
+    const patientCode = userData.role === "PATIENT" ? await generatePatientCode() : undefined;
+    const now = new Date();
 
     const passwordHash = await hashPassword(password);
 
@@ -56,10 +71,27 @@ export const register = async (req: Request, res: Response) => {
           ...(userData.role === "THERAPIST"
             ? {
                 therapistProfile: {
-                  create: {},
+                  create: {
+                    ...(profile?.gender ? { gender: profile.gender } : {}),
+                    ...(dateOfBirth ? { dateOfBirth } : {}),
+                    ...(profile?.hasVrHeadset !== undefined ? { hasVrHeadset: profile.hasVrHeadset } : {}),
+                    ...(profile?.clinicAddress ? { clinicAddress: profile.clinicAddress } : {}),
+                    ...(profile?.licenseNumber ? { licenseNumber: profile.licenseNumber } : {}),
+                  },
                 },
               }
-            : {}),
+            : {
+                patientProfile: {
+                  create: {
+                    patientCode: patientCode!,
+                    ...(profile?.gender ? { gender: profile.gender } : {}),
+                    ...(dateOfBirth ? { dateOfBirth } : {}),
+                    supportPreferences: profile?.supportPreferences ?? [],
+                    shareDataWithTherapist: profile?.shareDataWithTherapist ?? false,
+                    ...(profile ? { termsAcceptedAt: now, privacyAcceptedAt: now } : {}),
+                  },
+                },
+              }),
         },
 
         select: {
@@ -95,8 +127,13 @@ export const register = async (req: Request, res: Response) => {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
+      const target = JSON.stringify(error.meta ?? {}) + error.message;
+      if (target.includes("licenseNumber")) {
+        return res.status(409).json({ message: "This license number is already registered", code: "LICENSE_EXISTS" });
+      }
       return res.status(409).json({
         message: "An account with this email already exists",
+        code: "EMAIL_EXISTS",
       });
     }
 
@@ -290,12 +327,12 @@ export const login = async (req: Request, res: Response) => {
       user.tokenVersion
     );
 
+    // The token travels only in an httpOnly cookie, never in the response body or browser storage.
+    setSessionCookie(res, accessToken, tokenLifetimeMs(accessToken));
+
     // Return safe user information
     return res.status(200).json({
       message: "Login successful",
-      accessToken,
-      tokenType: "Bearer",
-      expiresIn: process.env.JWT_EXPIRES_IN || "15m",
       user: {
         id: user.id,
         firstName: user.firstName,
@@ -494,27 +531,83 @@ export const resetPassword = async (req: Request, res: Response) => {
 };
 
 // LOGOUT
-export const logout = async (req: AuthRequest, res: Response) => {
+// Works even when the session already expired: it always clears the cookie, and when the
+// token is still valid it also invalidates every token issued for this user (tokenVersion).
+export const logout = async (req: Request, res: Response) => {
+  const token = readCookie(req, SESSION_COOKIE);
   try {
-    await prisma.user.update({
-      where: {
-        id: req.user!.sub,
-      },
-      data: {
-        tokenVersion: {
-          increment: 1,
-        },
-      },
-    });
-
-    return res.status(200).json({
-      message: "Logged out successfully",
-    });
-  } catch (error) {
-    console.error("Logout error:", error);
-
-    return res.status(500).json({
-      message: "Something went wrong while logging out",
-    });
+    if (token) {
+      const decoded = jwt.verify(token, JWT_SECRET_VALUE, { algorithms: ["HS256"], audience: "mindwell-web" });
+      if (typeof decoded === "object" && typeof decoded.sub === "string") {
+        await prisma.user.update({ where: { id: decoded.sub }, data: { tokenVersion: { increment: 1 } } });
+      }
+    }
+  } catch {
+    // Expired or invalid token: nothing to invalidate.
   }
+  clearSessionCookie(res);
+  return res.status(200).json({ message: "Logged out successfully" });
 };
+
+// CURRENT USER
+export const me = async (req: AuthRequest, res: Response) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.sub },
+    select: {
+      id: true, email: true, firstName: true, lastName: true, phone: true, role: true, accountStatus: true, createdAt: true,
+      therapistProfile: { select: { verificationStatus: true, professionalTitle: true } },
+      patientProfile: { select: { patientCode: true } },
+    },
+  });
+  if (!user) {
+    clearSessionCookie(res);
+    return res.status(401).json({ message: "User account not found", code: "UNAUTHENTICATED" });
+  }
+  const { therapistProfile, patientProfile, ...rest } = user;
+  return res.status(200).json({
+    user: {
+      ...rest,
+      ...(user.role === "THERAPIST" ? { therapistVerificationStatus: therapistProfile?.verificationStatus ?? "INCOMPLETE", professionalTitle: therapistProfile?.professionalTitle ?? null } : {}),
+      ...(user.role === "PATIENT" ? { patientCode: patientProfile?.patientCode ?? (await ensurePatientCode(user.id)) } : {}),
+    },
+  });
+};
+
+// CHANGE PASSWORD
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  const result = changePasswordSchema.safeParse(req.body);
+  if (!result.success) {
+    return res.status(400).json({ message: "Validation failed", errors: result.error.issues });
+  }
+  const user = await prisma.user.findUnique({ where: { id: req.user!.sub }, select: { id: true, passwordHash: true, role: true } });
+  if (!user || !(await comparePassword(result.data.currentPassword, user.passwordHash))) {
+    return res.status(400).json({ message: "Your current password is incorrect", code: "WRONG_PASSWORD" });
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(result.data.newPassword), tokenVersion: { increment: 1 } },
+    select: { id: true, role: true, tokenVersion: true },
+  });
+  // Other devices are signed out; this one gets a fresh session.
+  const accessToken = generateAccessToken(updated.id, updated.role, updated.tokenVersion);
+  setSessionCookie(res, accessToken, tokenLifetimeMs(accessToken));
+  return res.status(200).json({ message: "Password changed" });
+};
+
+// Patient codes: 9 random digits, unique.
+async function generatePatientCode(): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = String(randomInt(100_000_000, 1_000_000_000));
+    const taken = await prisma.patientProfile.findUnique({ where: { patientCode: code }, select: { id: true } });
+    if (!taken) return code;
+  }
+  throw new Error("Could not generate a unique patient code");
+}
+
+/** Patients registered before patient profiles existed get one on first use. */
+export async function ensurePatientCode(userId: string): Promise<string> {
+  const existing = await prisma.patientProfile.findUnique({ where: { userId }, select: { patientCode: true } });
+  if (existing) return existing.patientCode;
+  const created = await prisma.patientProfile.create({ data: { userId, patientCode: await generatePatientCode() }, select: { patientCode: true } });
+  return created.patientCode;
+}

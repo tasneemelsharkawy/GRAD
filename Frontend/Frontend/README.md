@@ -53,53 +53,22 @@ Force a tier while testing: `/learn-more?quality=high` (or `medium`, `low`, `sta
 - The design says "MindWell"; the site says "AERIA", to match the backend.
 
 
-## Authentication screens
+## Application areas
 
-The authentication routes are implemented in `src/pages/Auth.tsx` and styled in
-`src/styles/auth.css`. They reuse the AERIA starfield, purple palette, and Urbanist
-typography without changing the existing home or Learn More pages.
+All data comes from the backend API (`src/lib/api.ts`); the session is an httpOnly cookie, so nothing sensitive is
+kept in browser storage. The signed-in user is loaded by `src/lib/auth.tsx` (`GET /api/auth/session`).
 
-| Path | Screen |
-|---|---|
-| `/sign-up` | Create patient or therapist account |
-| `/sign-in` | Sign in |
-| `/forgot-password` | Request password reset |
-| `/reset-password?token=...` | Set a new password |
-| `/verify-email?token=...` | Verify email address |
+| Area | Paths | Code |
+|---|---|---|
+| Public | `/`, `/learn-more` (About, How it works, Experiences, FAQ), `/support` | `pages/Home.tsx`, `pages/LearnMore.tsx`, `pages/Support.tsx` |
+| Sign up / sign in | `/sign-up`, `/choose-role`, `/patient-sign-up`, `/therapist-sign-up`, `/email-verification`, `/verify-email`, `/sign-in`, `/forgot-password`, `/reset-password`, `/account-suspended` | `pages/Auth.tsx` |
+| Therapist | `/therapist` (workspace), `/verification`, `/patients`, `/patients/:id`, `/patients/requests/:id`, `/scenes`, `/schedule`, `/sessions/new`, `/sessions/:id` (live session), `/notifications`, `/profile`, `/settings` | `pages/Therapist.tsx` |
+| Patient | `/patient` (dashboard), `/sessions`, `/sessions/:id`, `/therapists` (access requests), `/profile`, `/settings`, `/notifications` | `pages/Patient.tsx` |
+| Administrator | `/admin` (therapist verification), `/admin/therapists/:id`, `/admin/messages`, `/admin/settings` | `pages/Admin.tsx` |
 
-The forms call the backend endpoints under `/api/auth`:
-`POST /register`, `POST /login`, `POST /forgot-password`,
-`POST /reset-password`, and `GET /verify-email`.
+Shared pieces: `components/AppShell.tsx` (top bar, bottom navigation, role guard, dialogs, loading/empty/error
+states), `components/Scenes.tsx` (scene illustrations and the settings editor generated from each scene's parameters),
+`styles/therapist.css` (styles for all signed-in areas, from the Figma dashboard screens).
 
-The auth screens talk to the real backend. In development, leave `VITE_API_BASE_URL` empty: the Vite dev server proxies `/api` to `http://localhost:3000`. For a deployed build, set `VITE_API_BASE_URL` to the API origin at build time (for example, `https://api.example.com`) and add the site's origin to the backend's `CORS_ORIGIN`.
-
-Sign-up order: `/sign-up` (email and password, held in memory only) → `/choose-role` → the profile steps → **Agree and finish** sends `POST /register` with email, password, first name, last name and role → `/email-verification` → the emailed link opens `/verify-email?token=…` → `/sign-in`. Until email sending is added, the backend prints the verification and reset links in its terminal.
-
-To try the screens without a backend, set `VITE_AUTH_PREVIEW=true`. Accounts are then stored only in this browser and are not real server accounts.
-
-A successful login stores the short-lived access token and safe user payload in
-`localStorage` (`aeria_access_token` and `aeria_user`). This frontend currently
-does not include authenticated patient or therapist dashboards because the
-provided backend exposes authentication endpoints only; therapist profile
-submission, document upload, patient management, and VR session APIs are not
-available in the supplied backend yet.
-
-
-## Registration flows added from Figma
-
-- `/choose-role` — choose Patient or Therapist.
-- `/patient-sign-up?step=1..5` — gender, name, date of birth, support preferences, consent.
-- `/therapist-sign-up?step=1..7` — name, gender, date of birth, VR availability, clinic location, credentials, consent.
-- `/therapist-verification-pending`, `/therapist-verification-approved`, and `/therapist-verification-needs-attention` — verification states.
-
-The step data is retained in browser local storage as `mindwell_signup_draft`. The current backend repository exposes authentication and email verification, but not profile-onboarding or credential-upload endpoints. Therefore these new profile steps are frontend flows only: uploaded document names and profile answers are stored locally, not submitted to the server. Do not treat the therapist approval screens as real verification decisions.
-
-
-## Running the frontend preview
-
-```bash
-npm install
-npm run dev
-```
-
-Start the backend first (see the root README). With `VITE_API_BASE_URL` empty, requests go through the Vite proxy to `http://localhost:3000`. Set `VITE_AUTH_PREVIEW=true` in `.env` to use the browser-only preview instead.
+Not available yet, and labelled as such in the interface: the AI scene assistant, live video from the headset,
+language settings, mood check-ins, booking by patients and payments.

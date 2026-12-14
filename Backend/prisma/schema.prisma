@@ -72,6 +72,15 @@ model User {
   createdAt    DateTime                 @default(now())
   updatedAt    DateTime                 @updatedAt
   adminReviews TherapistProfileReview[]
+
+  patientProfile      PatientProfile?
+  linksAsTherapist    TherapistPatientLink[] @relation("LinkTherapist")
+  linksAsPatient      TherapistPatientLink[] @relation("LinkPatient")
+  sessionsAsTherapist TherapySession[]       @relation("SessionTherapist")
+  sessionsAsPatient   TherapySession[]       @relation("SessionPatient")
+  sceneCommands       SceneCommand[]
+  notifications       Notification[]
+  contactMessages     ContactMessage[]
 }
 
 model TherapistProfile {
@@ -82,6 +91,10 @@ model TherapistProfile {
   specialization    String?
   licenseNumber     String? @unique
   bio               String?
+  gender            String?
+  dateOfBirth       DateTime? @db.Date
+  hasVrHeadset      Boolean?
+  clinicAddress     String?
 
   verificationStatus VerificationStatus @default(INCOMPLETE)
 
@@ -119,6 +132,8 @@ model TherapistDocument {
   documentType  DocumentType
   fileName      String
   storageKey    String
+  mimeType      String?
+  sizeBytes     Int?
   versionNumber Int          @default(1)
   isCurrent     Boolean      @default(true)
 
@@ -176,4 +191,223 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+
+// ---------------------------------------------------------------------------
+// Patients, relationships, scenes, sessions (added in 20261215000000_mindwell_core)
+// ---------------------------------------------------------------------------
+
+model PatientProfile {
+  id                     String    @id @default(uuid()) @db.Uuid
+  userId                 String    @unique @db.Uuid
+  // 9-digit code the patient shares with a therapist so the therapist can request access.
+  patientCode            String    @unique
+  gender                 String?
+  dateOfBirth            DateTime? @db.Date
+  supportPreferences     String[]  @default([])
+  // When false, linked therapists see only the patient's name and code, not these profile details.
+  shareDataWithTherapist Boolean   @default(false)
+  termsAcceptedAt        DateTime?
+  privacyAcceptedAt      DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum LinkStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  CANCELLED
+  REVOKED
+}
+
+// A therapist may see a patient's data only while the link is ACTIVE (the patient accepted).
+model TherapistPatientLink {
+  id          String     @id @default(uuid()) @db.Uuid
+  therapistId String     @db.Uuid
+  patientId   String     @db.Uuid
+  status      LinkStatus @default(PENDING)
+  requestedAt DateTime   @default(now())
+  respondedAt DateTime?
+  endedAt     DateTime?
+  updatedAt   DateTime   @updatedAt
+
+  therapist User @relation("LinkTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient   User @relation("LinkPatient", fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([therapistId, patientId])
+  @@index([patientId, status])
+}
+
+// Therapeutic VR environments. Rows are synced from src/scenes/catalog.ts at server start.
+model Scene {
+  id                 String   @id @default(uuid()) @db.Uuid
+  slug               String   @unique
+  name               String
+  category           String
+  summary            String
+  description        String
+  therapeuticPurpose String
+  // Parameter definitions (type, range, default) that the therapist can configure and Unity applies.
+  parameters         Json
+  isActive           Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  sessions TherapySession[]
+}
+
+enum SessionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum VrConnectionStatus {
+  NOT_CONNECTED
+  WAITING
+  CONNECTED
+  DISCONNECTED
+}
+
+model TherapySession {
+  id             String        @id @default(uuid()) @db.Uuid
+  therapistId    String        @db.Uuid
+  patientId      String        @db.Uuid
+  sceneId        String?       @db.Uuid
+  status         SessionStatus @default(SCHEDULED)
+  scheduledAt    DateTime
+  plannedMinutes Int           @default(20)
+  goal           String?
+  // Values for the scene's parameters, validated against Scene.parameters.
+  sceneConfig    Json?
+  // Pre-session safety checklist confirmed by the therapist.
+  checklist      Json?
+  anxietyBefore  Int?
+  anxietyPeak    Int?
+  anxietyAfter   Int?
+  // Private to the therapist.
+  notes          String?
+  nextStep       String?
+  // When true the patient sees the summary (scene, duration, anxiety change).
+  summaryShared  Boolean       @default(false)
+  startedAt      DateTime?
+  endedAt        DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  cancelledById  String?       @db.Uuid
+
+  // VR client (Unity) connection. CONNECTED is only ever set by a real VR client request.
+  vrStatus           VrConnectionStatus @default(NOT_CONNECTED)
+  vrPairingCodeHash  String?            @unique
+  vrPairingExpiresAt DateTime?
+  vrConnectedAt      DateTime?
+  vrLastSeenAt       DateTime?
+  vrDeviceName       String?
+  vrClientState      String?
+  // Incremented to revoke issued VR tokens.
+  vrTokenVersion     Int                @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  therapist User           @relation("SessionTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient   User           @relation("SessionPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  scene     Scene?         @relation(fields: [sceneId], references: [id], onDelete: Restrict)
+  events    SessionEvent[]
+  commands  SceneCommand[]
+
+  @@index([therapistId, scheduledAt])
+  @@index([patientId, scheduledAt])
+  @@index([status, vrStatus])
+}
+
+enum EventSource {
+  THERAPIST
+  VR_CLIENT
+  SYSTEM
+}
+
+model SessionEvent {
+  id        String      @id @default(uuid()) @db.Uuid
+  sessionId String      @db.Uuid
+  source    EventSource
+  type      String
+  payload   Json?
+  createdAt DateTime    @default(now())
+
+  session TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+enum CommandOrigin {
+  THERAPIST
+  AI_ASSISTANT
+}
+
+enum CommandStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  DELIVERED
+  APPLIED
+  FAILED
+  EXPIRED
+}
+
+// A requested change to scene parameters during a session. AI proposals need therapist approval;
+// approved commands are delivered to the connected VR client, which reports APPLIED or FAILED.
+model SceneCommand {
+  id            String        @id @default(uuid()) @db.Uuid
+  sessionId     String        @db.Uuid
+  createdById   String?       @db.Uuid
+  origin        CommandOrigin
+  instruction   String?
+  changes       Json
+  status        CommandStatus
+  approvedAt    DateTime?
+  deliveredAt   DateTime?
+  completedAt   DateTime?
+  failureReason String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  session   TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([sessionId, status])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ContactMessage {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  email     String
+  topic     String?
+  message   String
+  userId    String?   @db.Uuid
+  handledAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 }

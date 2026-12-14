@@ -12,3 +12,5 @@ Backend/.agents/
 Backend/.claude/
 Backend/.cursor/
 Backend/.devin/
+# Uploaded verification documents
+Backend/uploads/

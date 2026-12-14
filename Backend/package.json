@@ -2,7 +2,7 @@
   "name": "therapy-platform-backend",
   "version": "1.0.0",
   "type": "module",
-  "description": "",
+  "description": "MindWell API: authentication, patients, therapists, sessions, scenes and the VR/AI integration layer",
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -11,8 +11,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "postinstall": "prisma skills sync || exit 0"
+    "test": "node --test --import tsx tests/api.test.ts",
+    "postinstall": "prisma skills sync || exit 0",
+    "seed": "tsx prisma/seed.ts"
   },
   "keywords": [],
   "author": "",
