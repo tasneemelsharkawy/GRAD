@@ -8,8 +8,13 @@ import vrHeadset from "../assets/illustrations/vr-headset.webp";
 import { AuthStars, FlowerPetals } from "../components/Atmosphere";
 import "../styles/auth.css";
 
+// In development the Vite dev server proxies /api to the backend (see vite.config.ts), so the
+// base URL can stay empty. Set VITE_API_BASE_URL only when the API is on another origin.
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+// Browser-only preview mode (no backend). Turn on with VITE_AUTH_PREVIEW=true.
+const PREVIEW = import.meta.env.VITE_AUTH_PREVIEW === "true";
 type ApiResult = { message?: string; accessToken?: string; user?: { id: string; firstName: string; lastName: string; email: string; role: string; accountStatus: string; therapistVerificationStatus?: string | null } };
+type ApiError = { message?: string; errors?: { message?: string }[] };
 
 type MockAccount = { id: string; email: string; password: string; firstName: string; lastName: string; role: string; accountStatus: string; therapistVerificationStatus: string | null; verified: boolean; resetToken?: string };
 const MOCK_ACCOUNTS_KEY = "mindwell_mock_accounts";
@@ -17,14 +22,14 @@ function readMockAccounts(): MockAccount[] { try { return JSON.parse(localStorag
 function writeMockAccounts(accounts: MockAccount[]) { localStorage.setItem(MOCK_ACCOUNTS_KEY, JSON.stringify(accounts)); }
 
 async function request(path: string, body?: unknown, method = "POST"): Promise<ApiResult> {
-  // Frontend-only preview mode: no localhost URL is called while the backend is not configured.
-  if (!API_BASE) {
+  if (PREVIEW) {
     const payload = (body || {}) as Record<string, string>;
     const accounts = readMockAccounts();
     if (path === "/register") {
       const email = (payload.email || "").trim().toLowerCase();
       if (accounts.some(account => account.email === email)) throw new Error("An account with this email already exists.");
-      const account: MockAccount = { id: `preview-${Date.now()}`, email, password: payload.password || "", firstName: "", lastName: "", role: "PATIENT", accountStatus: "PENDING_VERIFICATION", therapistVerificationStatus: null, verified: false };
+      const role = payload.role || "PATIENT";
+      const account: MockAccount = { id: `preview-${Date.now()}`, email, password: payload.password || "", firstName: payload.firstName || "", lastName: payload.lastName || "", role, accountStatus: "PENDING_EMAIL_VERIFICATION", therapistVerificationStatus: role === "THERAPIST" ? "INCOMPLETE" : null, verified: false };
       writeMockAccounts([...accounts, account]);
       localStorage.setItem("mindwell_pending_email", email);
       return { message: "Preview account created. Email verification is simulated in this frontend preview." };
@@ -50,11 +55,24 @@ async function request(path: string, body?: unknown, method = "POST"): Promise<A
     }
     return { message: "This action is not available in preview mode." };
   }
-  const response = await fetch(`${API_BASE}/api/auth${path}`, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || "Something went wrong. Please try again.");
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/api/auth${path}`, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new Error("Can't reach the server. Check that the backend is running and try again.");
+  }
+  const data = await response.json().catch(() => ({})) as ApiResult & ApiError;
+  if (!response.ok) {
+    // Validation errors come back as { message: "Validation failed", errors: [{ message }] }; show the first specific one.
+    const detail = data.errors?.find(issue => issue.message)?.message;
+    throw new Error(detail || data.message || "Something went wrong. Please try again.");
+  }
   return data;
 }
+
+// Email and password from the first sign-up screen. Kept in memory only (never in storage) until
+// the profile steps are finished and the account is created with name and role in one request.
+let pendingCredentials: { email: string; password: string } | null = null;
 
 function Header() {
   return <header className="mw-header">
@@ -108,25 +126,22 @@ function SignIn() {
 }
 
 function SignUp() {
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [done, setDone] = useState(false);
-  async function submit(e: FormEvent) {
+  const [email, setEmail] = useState(pendingCredentials?.email || ""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  function submit(e: FormEvent) {
     e.preventDefault(); setError("");
     if (password !== confirm) { setError("Your passwords do not match."); return; }
     if (!/(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}/.test(password)) { setError("Use 8+ characters, 1 number and 1 symbol."); return; }
-    setBusy(true);
-    try {
-      // The Figma sign-up screen collects credentials first. The account-type/profile step follows this screen.
-      await request("/register", { email: email.trim(), password, confirmPassword: confirm }); setDone(true);
-    } catch (err) { setError(err instanceof Error ? err.message : "Unable to create your account."); }
-    finally { setBusy(false); }
+    if (new TextEncoder().encode(password).length > 72) { setError("Your password is too long. Use 72 characters or fewer."); return; }
+    // The account is created at the end of the profile steps, once the name and role are known.
+    pendingCredentials = { email: email.trim().toLowerCase(), password };
+    navigate("/choose-role");
   }
-  if (done) return <AuthShell variant="signup"><div className="mw-auth-content"><AuthIntro signup /><div className="mw-auth-form"><h2>Check your inbox</h2><p className="mw-form-copy">Follow the verification link sent to <strong>{email}</strong> to confirm your account.</p><Link className="mw-primary-button" href={`/email-verification?email=${encodeURIComponent(email)}`}>Continue to email verification</Link></div></div></AuthShell>;
   return <AuthShell variant="signup"><div className="mw-auth-content"><AuthIntro signup /><form className="mw-auth-form mw-signup-form" onSubmit={submit}>
     <label className="mw-field"><span>Email Address</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required /></div></label>
     <label className="mw-field"><span>Password</span><PasswordInput value={password} onChange={setPassword} placeholder="••••••••" autoComplete="new-password" /><small>Use 8+ characters, 1 number and 1 symbol</small></label>
     <label className="mw-field"><span>Confirm Password</span><PasswordInput value={confirm} onChange={setConfirm} placeholder="••••••••" autoComplete="new-password" /><small>Re-enter your password to confirm it matches.</small></label>
-    <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? "Creating account…" : "Create Account"}</button>
+    <Message error={error} /><button className="mw-primary-button">Create Account</button>
     <p className="mw-or">or</p><button className="mw-secondary-button" type="button" onClick={() => setError("Additional sign-in options are not connected yet.")}>Other sign-in options</button>
   </form></div></AuthShell>;
 }
@@ -171,22 +186,22 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
   const [calendarMonth,setCalendarMonth] = useState(() => { const saved = readDraft().dob; const date = saved ? new Date(`${saved}T12:00:00`) : new Date(); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const update = (patch: Partial<SignupDraft>) => setDraft(old => { const next = { ...old, ...patch }; saveDraft(next); return next; });
   const go = (n: number) => { setError(""); navigate(`/${patient ? "patient" : "therapist"}-sign-up?step=${n}`); };
-  const finish = () => {
+  const [submitting, setSubmitting] = useState(false);
+  const finish = async () => {
     if (!draft.terms || !draft.privacy) { setError("Please agree to the Terms of Use and Privacy Policy to continue."); return; }
-    saveDraft({ ...draft, role });
-    if (!API_BASE) {
-      const email = localStorage.getItem("mindwell_pending_email") || "";
-      const accounts = readMockAccounts();
-      const account = accounts.find(item => item.email === email);
-      if (account) {
-        account.firstName = draft.firstName || "";
-        account.lastName = draft.lastName || "";
-        account.role = role;
-        account.therapistVerificationStatus = role === "THERAPIST" ? "PENDING" : null;
-        writeMockAccounts(accounts);
-      }
-    }
-    navigate(patient ? "/patient-sign-up-complete" : "/therapist-verification-pending");
+    if (!pendingCredentials) { setError("Your sign-up session has expired. Please enter your email and password again."); return; }
+    setSubmitting(true); setError("");
+    try {
+      // The backend stores the account basics (email, password, name, role). The other profile
+      // answers (gender, date of birth, interests, VR, clinic, documents) have no API yet and stay in this browser.
+      await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role });
+      const email = pendingCredentials.email;
+      pendingCredentials = null;
+      saveDraft({ ...draft, role });
+      navigate(`/email-verification?email=${encodeURIComponent(email)}&role=${role.toLowerCase()}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create your account.");
+    } finally { setSubmitting(false); }
   };
   const header = <div className="mw-flow-top"><button type="button" className="mw-flow-back" aria-label={step > 1 ? "Go to previous step" : "Back to role selection"} onClick={() => step > 1 ? go(step - 1) : navigate("/choose-role")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button><div className="mw-flow-progress-label"><span>SIGN UP</span><span>Step {step} of {total}</span></div><div className="mw-flow-progress" role="progressbar" aria-label="Sign-up progress" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step} aria-valuetext={`Step ${step} of ${total}`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < step ? "filled" : ""} />)}</div></div>;
   let title = "", subtitle = "", form: ReactNode = null;
@@ -222,6 +237,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === 1 && !patient && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError("Enter your first and last name to continue."); return; }
     if ((patient && step === 1 || !patient && step === 2) && !draft.gender) { setError("Please select an option to continue."); return; }
     if ((patient && step === 2 || !patient && step === 1) && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError("Enter your first and last name to continue."); return; }
+    if ((patient && step === 2 || !patient && step === 1) && [draft.firstName, draft.lastName].some(n => { const len = (n || "").trim().length; return len < 2 || len > 50; })) { setError("First and last name must each be 2 to 50 characters."); return; }
     if ((patient && step === 3 || !patient && step === 3) && !draft.dob) { setError("Please enter your date of birth."); return; }
     if (!patient && step === 4 && !draft.hasVr) { setError("Please select Yes or No."); return; }
     if (!patient && step === 5 && !draft.clinic?.trim()) { setError("Please enter your clinic address."); return; }
@@ -229,7 +245,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === total) { finish(); return; }
     go(step + 1);
   }
-  return <AuthShell variant="signup"><div className="mw-flow-wrap">{header}<div className="mw-flow-card"><span className="mw-auth-kicker">{patient ? "PATIENT SIGN UP" : "THERAPIST SIGN UP"}</span><h1>{title}</h1><p>{subtitle}</p><div className="mw-flow-form">{form}</div><Message error={error}/><div className="mw-flow-actions"><button type="button" className="mw-primary-button" onClick={next}>{step === total ? "Agree and finish sign-up" : <>Continue <span aria-hidden="true">→</span></>}</button>{patient && step === 4 && <button className="mw-flow-skip" onClick={() => go(5)}>Not now</button>}</div></div></div></AuthShell>;
+  return <AuthShell variant="signup"><div className="mw-flow-wrap">{header}<div className="mw-flow-card"><span className="mw-auth-kicker">{patient ? "PATIENT SIGN UP" : "THERAPIST SIGN UP"}</span><h1>{title}</h1><p>{subtitle}</p><div className="mw-flow-form">{form}</div><Message error={error}/><div className="mw-flow-actions"><button type="button" className="mw-primary-button" onClick={next} disabled={submitting}>{step === total ? (submitting ? "Creating your account…" : "Agree and finish sign-up") : <>Continue <span aria-hidden="true">→</span></>}</button>{patient && step === 4 && <button className="mw-flow-skip" onClick={() => go(5)}>Not now</button>}</div></div></div></AuthShell>;
 }
 
 function SignupComplete({ therapist = false, approved = false, attention = false }: { therapist?: boolean; approved?: boolean; attention?: boolean }) {
@@ -253,12 +269,18 @@ function ResetPassword() {
 
 
 function EmailVerificationScreen() {
-  const email = new URLSearchParams(window.location.search).get("email") || "name@example.com";
+  const params = new URLSearchParams(window.location.search);
+  const email = params.get("email") || "your email address";
+  const therapist = params.get("role") === "therapist";
   const [verified, setVerified] = useState(false);
-  async function simulateVerification() {
-    if (!API_BASE) { await request("/verify-email?preview=1", undefined, "GET"); setVerified(true); }
-  }
-  return <AuthShell variant="recovery"><div className="mw-recovery-wrap mw-verification-wrap"><span className="mw-auth-kicker">VERIFY EMAIL</span><div className="mw-verify-icon">✉</div><h1>{verified ? "Email verified" : "Check your email"}</h1><p>{verified ? "Your preview account is verified. Continue to complete your profile." : <>We sent a verification link to <strong>{email}</strong>. Open it on this device to confirm your account.</>}</p>{!verified && <p className="mw-verify-resend">Didn't get the email? <button type="button" onClick={() => window.alert("Email delivery is simulated in frontend preview mode.")}>Resend email</button></p>}{!API_BASE && !verified ? <button className="mw-primary-button" type="button" onClick={simulateVerification}>Simulate email verification</button> : verified ? <Link className="mw-primary-button" href="/choose-role">Choose your role →</Link> : <Link className="mw-primary-button" href={`/verify-code?email=${encodeURIComponent(email)}`}>Enter verification code</Link>}</div></AuthShell>;
+  async function simulateVerification() { await request("/verify-email?preview=1", undefined, "GET"); setVerified(true); }
+  const nextStep = therapist ? " After you sign in, your therapist profile will be reviewed by our team." : "";
+  return <AuthShell variant="recovery"><div className="mw-recovery-wrap mw-verification-wrap"><span className="mw-auth-kicker">VERIFY EMAIL</span><div className="mw-verify-icon">✉</div>
+    <h1>{verified ? "Email verified" : "Check your email"}</h1>
+    <p>{verified ? `Your preview account is verified. You can now sign in.${nextStep}` : <>Your account was created. We sent a verification link to <strong>{email}</strong>. Open it to activate your account, then sign in.{nextStep}</>}</p>
+    {!verified && !PREVIEW && import.meta.env.DEV && <p className="mw-verify-resend">Email sending isn't set up yet: in development, the link is printed in the backend terminal.</p>}
+    {PREVIEW && !verified ? <button className="mw-primary-button" type="button" onClick={simulateVerification}>Simulate email verification</button> : <Link className="mw-primary-button" href="/sign-in">Go to sign in →</Link>}
+  </div></AuthShell>;
 }
 function VerifyCodeScreen() {
   const email = new URLSearchParams(window.location.search).get("email") || "name@example.com";
@@ -268,9 +290,22 @@ function VerifyCodeScreen() {
 }
 
 function VerifyEmail() {
-  const [message, setMessage] = useState("Verifying your email address…"); const [ok, setOk] = useState(false);
-  useEffect(() => { const token = new URLSearchParams(window.location.search).get("token"); if (!token) { setMessage("This verification link is missing its token."); return; } request(`/verify-email?token=${encodeURIComponent(token)}`, undefined, "GET").then(() => { setOk(true); setMessage("Your email is verified. Your account is now active."); }).catch(err => setMessage(err instanceof Error ? err.message : "This link may have expired.")); }, []);
-  return <AuthShell variant="recovery"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">EMAIL VERIFICATION</span><h1>{ok ? "You're all set" : "Confirming your email"}</h1><p>{message}</p>{ok && <Link className="mw-primary-button" href="/choose-role">Choose your role →</Link>}</div></AuthShell>;
+  const [message, setMessage] = useState("Verifying your email address…"); const [ok, setOk] = useState(false); const [failed, setFailed] = useState(false);
+  // Tokens are single-use; React StrictMode runs effects twice in development, so only send the request once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    const token = new URLSearchParams(window.location.search).get("token");
+    if (!token) { setFailed(true); setMessage("This verification link is missing its token."); return; }
+    request(`/verify-email?token=${encodeURIComponent(token)}`, undefined, "GET")
+      .then(() => { setOk(true); setMessage("Your email is verified. Your account is now active, so you can sign in."); })
+      .catch(err => { setFailed(true); setMessage(err instanceof Error ? err.message : "This link may have expired."); });
+  }, []);
+  return <AuthShell variant="recovery"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">EMAIL VERIFICATION</span><h1>{ok ? "You're all set" : failed ? "We couldn't verify your email" : "Confirming your email"}</h1><p>{message}</p>{ok && <Link className="mw-primary-button" href="/sign-in">Sign in →</Link>}</div></AuthShell>;
+}
+
+function StartSignUp() {
+  return <AuthShell variant="signup"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">GET STARTED</span><h1>Start with your email</h1><p>Enter your email and a password first, then choose your role and complete your profile.</p><Link className="mw-primary-button" href="/sign-up">Create account →</Link></div></AuthShell>;
 }
 
 export default function Auth() {
@@ -288,6 +323,8 @@ export default function Auth() {
     heading.focus({ preventScroll: true });
   }, [location]);
   if (path === "/sign-up") return <SignUp />;
+  // The role and profile steps need the email and password from /sign-up (held in memory, so a page refresh clears them).
+  if (["/choose-role", "/patient-sign-up", "/therapist-sign-up"].includes(path) && !pendingCredentials) return <StartSignUp />;
   if (path === "/choose-role") return <ChooseRole />;
   if (path === "/patient-sign-up") return <SignupFlow role="PATIENT" />;
   if (path === "/therapist-sign-up") return <SignupFlow role="THERAPIST" />;

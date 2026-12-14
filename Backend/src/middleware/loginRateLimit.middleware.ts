@@ -6,6 +6,9 @@ export const loginRateLimiter = rateLimit({
 
   limit: 5,
 
+  // Only failed attempts count toward the limit.
+  skipSuccessfulRequests: true,
+
   standardHeaders: "draft-8",
   legacyHeaders: false,
 
