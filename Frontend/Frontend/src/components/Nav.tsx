@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, usePath } from "../lib/router";
 import logo from "../assets/icons/logo.svg";
+import { homeFor, useAuth } from "../lib/auth";
 
 export const SECTIONS = [
   { id: "about", label: "About" },
-  { id: "features", label: "Features" },
-  { id: "resources", label: "Resources" },
+  { id: "how-it-works", label: "How it works" },
+  { id: "experiences", label: "Experiences" },
   { id: "faq", label: "FAQ" },
 ] as const;
 
 export default function Nav() {
   const onLearnMore = usePath().startsWith("/learn-more");
+  const { user } = useAuth();
   const [active, setActive] = useState<string>();
   const [scrolled, setScrolled] = useState(false);
 
@@ -42,7 +44,7 @@ export default function Nav() {
       <div className="nav__inner">
         <Link className="brand" href="/">
           <img src={logo} width={50} height={42} alt="" />
-          <span>AERIA</span>
+          <span>MindWell</span>
         </Link>
         <nav className="nav__links" aria-label="Main">
           {SECTIONS.map(({ id, label }) => (
@@ -50,8 +52,11 @@ export default function Nav() {
               {label}
             </Link>
           ))}
+          <Link href="/support">Support</Link>
         </nav>
-        <Link className="button button--primary button--small" href="/sign-in">Sign In</Link>
+        {user
+          ? <Link className="button button--primary button--small" href={homeFor(user.role)}>Dashboard</Link>
+          : <Link className="button button--primary button--small" href="/sign-in">Sign In</Link>}
       </div>
     </header>
   );

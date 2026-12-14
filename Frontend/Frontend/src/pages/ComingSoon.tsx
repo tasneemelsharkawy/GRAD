@@ -1,11 +1,11 @@
 import { Link } from "../lib/router";
 
-/** Placeholder for screens that exist in Figma but are not built yet (sign in, sign up). */
+/** Shown for addresses that don't match any page. */
 export default function ComingSoon() {
   return (
     <div className="coming-soon">
-      <h1 className="display">Coming <span className="accent">soon.</span></h1>
-      <p className="lead">This screen is designed but not built yet.</p>
+      <h1 className="display">Page not <span className="accent">found.</span></h1>
+      <p className="lead">This page doesn't exist or has moved.</p>
       <Link className="button button--ghost" href="/">Back to home</Link>
     </div>
   );

@@ -8,6 +8,8 @@ import {
   forgotPassword,
   resetPassword,
   logout,
+  me,
+  changePassword,
 } from "../controllers/auth.controller.js";
 
 import {
@@ -16,6 +18,7 @@ import {
 } from "../middleware/passwordResetRateLimit.middleware.js";
 
 import { authenticate } from "../middleware/auth.middleware.js";
+import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
@@ -31,7 +34,14 @@ router.get("/verify-email", verifyEmail);
 
 router.post("/login", loginRateLimiter, login);
 
-router.post("/logout", authenticate, logout);
+router.post("/logout", logout);
+
+router.get("/me", authenticate, me);
+
+// Like /me, but answers { user: null } instead of 401 when nobody is signed in (used on page load).
+router.get("/session", (req, res, next) => (readCookie(req, SESSION_COOKIE) ? authenticate(req, res, next) : res.json({ user: null })), me);
+
+router.post("/change-password", authenticate, loginRateLimiter, changePassword);
 
 router.post(
   "/forgot-password",

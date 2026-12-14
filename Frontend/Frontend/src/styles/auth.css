@@ -242,7 +242,8 @@
   gap: 0;
   padding: 42px 0 56px;
 }
-.mw-role-intro { display: none; }
+.mw-role-intro { margin: 0 0 28px; text-align: center; }
+.mw-role-intro .mw-auth-tabs { display: none; }
 .mw-role-grid { width: 100%; gap: 14px; }
 .mw-role-card {
   min-height: 134px;
@@ -496,7 +497,7 @@ body { overflow-x: hidden; overflow-y: auto; }
 .mw-calendar-grid button.is-empty{visibility:hidden}
 .mw-calendar-today{display:block;margin:8px auto 0;padding:5px 11px;border:1px solid #b9a4ff55;border-radius:20px;background:#a78bfa18;color:#d9ccff;font:600 11px/16px Inter,Arial,sans-serif;cursor:pointer}
 .mw-vr-options{display:flex;flex-direction:column;gap:12px}
-.mw-vr-options label{min-height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border:1px solid #a89bef55;border-radius:14px;background:#171b45;color:#fff;font:500 14px/20px Inter,Arial,sans-serif;cursor:pointer}
+.mw-vr-options label{min-height:56px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 17px;border:1px solid #a89bef55;border-radius:14px;background:#171b45;color:#fff;font:500 14px/20px Inter,Arial,sans-serif;cursor:pointer}
 .mw-vr-options label.selected{border-color:#c3a3ff;background:#4c3b9570}
 .mw-vr-options input{width:16px;height:16px;accent-color:#b99aff}
 .mw-vr-illustration{width:210px;height:162px;margin:2px auto 0;display:grid;place-items:center;border:0;background:transparent;overflow:visible}
@@ -543,3 +544,12 @@ body { overflow-x: hidden; overflow-y: auto; }
   .mw-auth-page .mw-primary-button:hover:not(:disabled),.mw-auth-page .mw-secondary-button:hover,.mw-auth-page .mw-choice-card:hover,.mw-auth-page .mw-role-card:hover,.mw-auth-page .mw-maps-link:hover,
   .mw-auth-page .mw-primary-button:active:not(:disabled),.mw-auth-page .mw-secondary-button:active,.mw-auth-page .mw-choice-card:active,.mw-auth-page .mw-role-card:active { transform:none; }
 }
+
+/* Account suspended */
+.mw-review-steps .mw-suspended-copy { display: block; margin: 0 0 6px; color: #dbd4f5; font: 500 14px/20px Inter, Arial, sans-serif; }
+.mw-complete-wrap .mw-suspended-foot { margin-top: 20px; }
+
+/* Date of birth: month and year pickers (reaching an earlier year no longer takes hundreds of clicks). */
+.mw-calendar-selects { display: flex; gap: 6px; flex: 1; justify-content: center; }
+.mw-calendar-selects select { height: 32px; padding: 0 6px; border: 1px solid #a89bef55; border-radius: 9px; background: #1d1a4a; color: #fff; font: 600 13px/1 Inter, Arial, sans-serif; cursor: pointer; }
+.mw-calendar-selects select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

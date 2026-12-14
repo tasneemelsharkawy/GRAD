@@ -1,9 +1,14 @@
-# AERIA
+# MindWell
 
-- `Backend/`: Express + Prisma (PostgreSQL) auth API on port 3000.
-- `Frontend/Frontend/`: React + Vite site on port 5173.
+A therapist-guided mental-health platform. The website manages patients, therapists, sessions and VR scene
+settings. A Unity VR application (not built yet) will run the immersive scenes, and an AI assistant (not connected
+yet) will turn therapist instructions into validated scene changes. The website is prepared for both.
 
-## Running both locally
+- `Backend/`: Express 5 + Prisma 7 + PostgreSQL API (port 3000).
+- `Frontend/Frontend/`: React 19 + Vite site (port 5173).
+- `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md).
+
+## Running locally
 
 You need Node.js 20+ and a PostgreSQL database.
 
@@ -11,33 +16,73 @@ You need Node.js 20+ and a PostgreSQL database.
 
 ```bash
 cd Backend
-cp .env.example .env      # then fill in DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
+cp .env.example .env      # fill in DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
 npm install
-npm run db:generate       # generates the Prisma client into src/generated/prisma
-npm run db:migrate        # creates the tables
-npm run db:seed           # optional: creates the admin account
+npm run db:generate       # generates the Prisma client
+npm run db:migrate        # creates or updates the tables
+npm run db:seed           # creates the administrator account
 npm run dev               # http://localhost:3000
 ```
 
-**2. Frontend** (in a second terminal)
+The two therapeutic scenes are created automatically when the server starts (from `src/scenes/catalog.ts`).
+
+**2. Frontend** (second terminal)
 
 ```bash
 cd Frontend/Frontend
-cp .env.example .env      # defaults are fine for local development
+cp .env.example .env
 npm install
 npm run dev               # http://localhost:5173
 ```
 
-The Vite dev server forwards `/api` to the backend, so no extra setup is needed.
+## Trying it
 
-## Trying the sign-up flow
+1. **Patient:** sign up at `/sign-up`, choose Patient and finish the steps. Email sending isn't configured yet, so the
+   backend terminal prints the verification link; open it, then sign in. Your dashboard shows your 9-digit patient code.
+2. **Therapist:** sign up as Therapist (second browser or private window), verify, sign in, open **Verification**,
+   add your professional details, upload a license or degree certificate (PDF/PNG/JPG) and submit.
+3. **Administrator:** sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, open the therapist and approve.
+4. **Therapist:** add the patient with their code. **Patient:** accept the request under Therapists.
+5. **Therapist:** create a session, choose Aquaphobia or Acrophobia and its starting settings, confirm the safety
+   checklist, start, and record the results. Share the summary to show it on the patient's dashboard.
 
-1. Open http://localhost:5173/sign-up, enter an email and password, choose a role and finish the profile steps.
-2. Email sending isn't set up yet. The backend terminal prints a line like
-   `[dev email] Email verification link for you@example.com: http://localhost:5173/verify-email?token=…`.
-   Open that link to activate the account.
-3. Sign in at http://localhost:5173/sign-in.
+The VR panel can create a pairing code for the future Unity app. Until a VR app connects, it stays "Waiting" or
+"Not connected". See `docs/VR_INTEGRATION.md` to test the VR API with any HTTP client.
 
-**Forgot password** works the same way: the reset link is printed in the backend terminal.
+## Tests
 
-The backend only stores email, password, name and role. The other profile answers (gender, date of birth, interests, VR headset, clinic, uploaded documents) are kept in the browser until endpoints for them exist.
+```bash
+cd Backend
+# TEST_DATABASE_URL must point to an EMPTY database: the tests wipe it.
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/mindwell_test npm test
+npm run typecheck
+
+cd ../Frontend/Frontend
+npm run build             # type-check + production build
+```
+
+## Environment variables
+
+| Backend | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection |
+| `JWT_SECRET` | Signs web sessions and VR tokens |
+| `JWT_EXPIRES_IN` | Web session length (default 12h) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First administrator (seed) |
+| `PORT` | API port (default 3000) |
+| `NODE_ENV` | `production` enables Secure cookies and stops printing email links |
+| `CORS_ORIGIN` | Allowed frontend origins |
+| `FRONTEND_URL` | Used in email links |
+| `UPLOAD_DIR` | Where verification documents are stored |
+| `AI_PROVIDER` | Empty until an AI provider is implemented |
+| `TEST_DATABASE_URL` | Empty database for `npm test` |
+
+| Frontend | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Empty in development (Vite proxy); the API origin in production |
+
+## Not available yet
+
+Email delivery (links are printed in development), the Unity VR application, live video from the headset, the AI
+scene assistant, patient booking and payments, mood check-ins, language settings and email changes. The interface
+labels each of these instead of simulating them.
