@@ -71,9 +71,11 @@ The forms call the backend endpoints under `/api/auth`:
 `POST /register`, `POST /login`, `POST /forgot-password`,
 `POST /reset-password`, and `GET /verify-email`.
 
-For frontend-only development, leave `VITE_API_BASE_URL` empty. Authentication then uses a browser-local preview adapter: create an account, simulate email verification, choose a role, complete the profile flow, and sign in. Preview accounts are stored only in this browser and are not real server accounts.
+The auth screens talk to the real backend. In development, leave `VITE_API_BASE_URL` empty: the Vite dev server proxies `/api` to `http://localhost:3000`. For a deployed build, set `VITE_API_BASE_URL` to the API origin at build time (for example, `https://api.example.com`) and add the site's origin to the backend's `CORS_ORIGIN`.
 
-When the backend is ready, set `VITE_API_BASE_URL` to its origin at build time (for example, `https://api.example.com`). The auth client will then use the real `/api/auth` endpoints instead of preview mode.
+Sign-up order: `/sign-up` (email and password, held in memory only) → `/choose-role` → the profile steps → **Agree and finish** sends `POST /register` with email, password, first name, last name and role → `/email-verification` → the emailed link opens `/verify-email?token=…` → `/sign-in`. Until email sending is added, the backend prints the verification and reset links in its terminal.
+
+To try the screens without a backend, set `VITE_AUTH_PREVIEW=true`. Accounts are then stored only in this browser and are not real server accounts.
 
 A successful login stores the short-lived access token and safe user payload in
 `localStorage` (`aeria_access_token` and `aeria_user`). This frontend currently
@@ -100,4 +102,4 @@ npm install
 npm run dev
 ```
 
-With `VITE_API_BASE_URL` empty, the auth screens run in preview mode and do not send requests to localhost. To connect a deployed backend later, set `VITE_API_BASE_URL` in `.env` and restart the dev server.
+Start the backend first (see the root README). With `VITE_API_BASE_URL` empty, requests go through the Vite proxy to `http://localhost:3000`. Set `VITE_AUTH_PREVIEW=true` in `.env` to use the browser-only preview instead.

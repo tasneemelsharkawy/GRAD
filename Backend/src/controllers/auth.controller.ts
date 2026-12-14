@@ -1,9 +1,13 @@
 
-import { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
 import { generateToken, hashToken } from "../utils/token.js";
+import {
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+} from "../utils/mailer.js";
 import { generateAccessToken } from "../utils/jwt.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import {
@@ -80,10 +84,7 @@ export const register = async (req: Request, res: Response) => {
       return newUser;
     });
 
-    // Development-only token logging
-    if (process.env.NODE_ENV === "development") {
-      console.log("Email Verification Token:", verificationToken);
-    }
+    await sendVerificationEmail(user.email, verificationToken);
 
     return res.status(201).json({
       message: "Account created successfully",
@@ -378,10 +379,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
       });
     });
 
-    // Development-only token logging
-    if (process.env.NODE_ENV === "development") {
-      console.log("Password Reset Token:", resetToken);
-    }
+    await sendPasswordResetEmail(email, resetToken);
 
     return res.status(200).json(successResponse);
   } catch (error) {
