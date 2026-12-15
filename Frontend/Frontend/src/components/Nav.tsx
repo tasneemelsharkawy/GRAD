@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, usePath } from "../lib/router";
 import logo from "../assets/icons/logo.svg";
 import { homeFor, useAuth } from "../lib/auth";
+import ThemeToggle from "./ThemeToggle";
 
 export const SECTIONS = [
   { id: "about", label: "About" },
@@ -54,9 +55,12 @@ export default function Nav() {
           ))}
           <Link href="/support">Support</Link>
         </nav>
-        {user
-          ? <Link className="button button--primary button--small" href={homeFor(user.role)}>Dashboard</Link>
-          : <Link className="button button--primary button--small" href="/sign-in">Sign In</Link>}
+        <div className="nav__actions">
+          <ThemeToggle />
+          {user
+            ? <Link className="button button--primary button--small" href={homeFor(user.role)}>Dashboard</Link>
+            : <Link className="button button--primary button--small" href="/sign-in">Sign In</Link>}
+        </div>
       </div>
     </header>
   );

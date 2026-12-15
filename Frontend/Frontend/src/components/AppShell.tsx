@@ -5,6 +5,7 @@ import { api, errorMessage, timeAgo, useApi } from "../lib/api";
 import type { NotificationItem, Role, SessionStatus, SessionUser, VrStatus } from "../lib/api";
 import { homeFor, useAuth } from "../lib/auth";
 import { AuthStars } from "./Atmosphere";
+import ThemeToggle from "./ThemeToggle";
 import { BackIcon, BellIcon, CalendarIcon, HomeIcon, PatientsIcon, SettingsIcon, ShieldIcon, VrIcon } from "./TherapistIcons";
 import "../styles/auth.css";
 import "../styles/therapist.css";
@@ -69,6 +70,7 @@ export function Shell({ user, tab = "none", children, back, hideNav }: { user: S
         )}
         <Link className="th-brand" href={base}>MindWell</Link>
         <div className="th-topbar-right">
+          <ThemeToggle compact />
           {user.role === "PATIENT" && user.patientCode && <span className="th-role">Patient code <strong>{user.patientCode}</strong></span>}
           {user.role !== "PATIENT" && <span className="th-role">{ROLE_LABEL[user.role]}</span>}
           <Link className="th-icon-button th-bell" href={`${base === "/" ? "" : base}/notifications`} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
@@ -123,6 +125,7 @@ export function FullPageMessage({ title, children, cta }: { title: string; child
   return (
     <div className="th-page th-page--no-nav">
       <AuthStars />
+      <div className="th-floating-toggle"><ThemeToggle compact /></div>
       <div className="th-main"><div className="th-result" role={cta ? undefined : "status"}>
         <span className="th-kicker">MINDWELL</span><h1>{title}</h1>{children && <p>{children}</p>}
         {cta && <Link className="th-button th-button--primary" href={cta.href}>{cta.label}</Link>}

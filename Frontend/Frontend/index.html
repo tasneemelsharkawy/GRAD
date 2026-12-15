@@ -10,6 +10,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet" />
     <title>AERIA</title>
+    <script>
+      // Apply the saved colour theme before the page draws, so it never flashes the wrong theme. Dark is the default.
+      (function () {
+        var theme = "dark";
+        try { if (localStorage.getItem("mindwell-theme") === "light") theme = "light"; } catch (e) {}
+        document.documentElement.dataset.theme = theme;
+        if (theme === "light") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f7f5fa");
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

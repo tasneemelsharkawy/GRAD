@@ -9,6 +9,7 @@ import { AuthStars, FlowerPetals } from "../components/Atmosphere";
 import "../styles/auth.css";
 import { api } from "../lib/api";
 import { homeFor, useAuth } from "../lib/auth";
+import ThemeToggle from "../components/ThemeToggle";
 
 type ApiResult = { message?: string; user?: { id: string; firstName: string; lastName: string; email: string; role: string; accountStatus: string; therapistVerificationStatus?: string | null } };
 
@@ -24,7 +25,7 @@ function Header() {
   return <header className="mw-header">
     <Link className="mw-brand" href="/"><img src={logo} alt="" /><span>MindWell</span></Link>
     <nav className="mw-public-links" aria-label="Main navigation"><a href="/learn-more#about">About</a><a href="/learn-more#how-it-works">How it works</a><a href="/learn-more#experiences">Experiences</a><a href="/support">Support</a></nav>
-    <Link className="mw-header-cta" href="/sign-in">Sign In</Link>
+    <div className="mw-header-actions"><ThemeToggle /><Link className="mw-header-cta" href="/sign-in">Sign In</Link></div>
   </header>;
 }
 
