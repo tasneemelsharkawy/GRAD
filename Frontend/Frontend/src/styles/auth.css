@@ -553,3 +553,48 @@ body { overflow-x: hidden; overflow-y: auto; }
 .mw-calendar-selects { display: flex; gap: 6px; flex: 1; justify-content: center; }
 .mw-calendar-selects select { height: 32px; padding: 0 6px; border: 1px solid #a89bef55; border-radius: 9px; background: #1d1a4a; color: #fff; font: 600 13px/1 Inter, Arial, sans-serif; cursor: pointer; }
 .mw-calendar-selects select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ---- Choose your role: back button, one-line title, account line ---- */
+.mw-role-top{margin:0 0 8px;width:100%}
+.mw-role-intro h1{white-space:nowrap;font-size:clamp(30px,8.4vw,56px)}
+.mw-role-account{margin:10px 0 0;font:400 14px/21px Inter,Arial,sans-serif;color:#c8d1f3}
+.mw-role-account strong{color:#fff;font-weight:600;word-break:break-all}
+.mw-role-account a{color:#c9beff;text-decoration:underline;text-underline-offset:3px}
+.mw-message a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/* ---- Second header button (Sign Up) ---- */
+.mw-header-cta--ghost{background:#1a0e484f;border:1px solid #6043a6d1;color:#e4c6fb;box-shadow:none}
+
+/* ---- Date of birth: type it or pick it ---- */
+.mw-dob-input{height:62px;padding:0 8px 0 18px}
+.mw-dob-input input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:#faf7ff;font:500 16px/22px Inter,Arial,sans-serif;letter-spacing:.06em;outline:none}
+.mw-dob-input input::placeholder{color:#a9a0d4;letter-spacing:.06em}
+.mw-dob-calendar-button{flex:none;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:13px;background:#ffffff14;cursor:pointer}
+.mw-dob-calendar-button:hover{background:#ffffff24}
+.mw-dob-calendar-button svg{width:21px;height:21px;fill:none;stroke:#c9b8ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.mw-dob-field small{display:block;margin-top:8px;color:#c8d1f3;font:400 12px/18px Inter,Arial,sans-serif}
+
+/* ---- Clinic location picker (in-app map) ---- */
+.mw-location-picker{display:grid;gap:12px}
+.mw-location-search{display:flex;gap:10px}
+.mw-location-search .mw-input{flex:1}
+.mw-location-search input,.mw-location-picker .mw-field input{flex:1;min-width:0;border:0;background:transparent;color:#faf7ff;font:500 15px/22px Inter,Arial,sans-serif;outline:none}
+.mw-location-search input::placeholder{color:#a9a0d4}
+.mw-location-button{flex:none;height:53px;padding:0 20px;border:0;border-radius:17px;background:linear-gradient(22deg,#6f58df 23%,#523bc5 64%,#7657cf);color:#fff;font:600 15px/20px Inter,Arial,sans-serif;cursor:pointer}
+.mw-location-button:disabled{opacity:.6;cursor:progress}
+.mw-location-results{margin:0;padding:6px;list-style:none;display:grid;gap:2px;border:1px solid #a89bef7a;border-radius:17px;background:#171b45}
+.mw-location-results button{width:100%;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:#eeeaff;font:400 13px/19px Inter,Arial,sans-serif;text-align:left;cursor:pointer}
+.mw-location-results button:hover,.mw-location-results button:focus-visible{background:#ffffff14}
+.mw-location-results svg{flex:none;width:18px;height:18px;margin-top:1px;fill:none;stroke:#c9b8ff;stroke-width:1.7}
+.mw-location-map-wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid #a89bef7a;background:#1a204b}
+.mw-location-map{height:260px;width:100%;z-index:0}
+.mw-location-map-failed{position:absolute;inset:0;margin:0;display:grid;place-items:center;padding:20px;text-align:center;color:#c8d1f3;font:400 13px/19px Inter,Arial,sans-serif;background:#1a204b}
+.mw-location-locate{position:absolute;left:10px;bottom:10px;z-index:500;display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:1px solid #c9beff66;border-radius:999px;background:#17113bf0;color:#fff;font:600 13px/18px Inter,Arial,sans-serif;cursor:pointer}
+.mw-location-locate svg{width:17px;height:17px;fill:none;stroke:#c9b8ff;stroke-width:1.7;stroke-linecap:round}
+.mw-map-pin{background:none;border:0}
+.mw-map-pin svg{width:36px;height:36px;fill:#7b5cd9;stroke:#fff;stroke-width:1.4;filter:drop-shadow(0 3px 4px rgb(0 0 0/.35))}
+.mw-location-picker .leaflet-control-attribution{font-size:10px}
+@media(max-width:560px){.mw-location-map{height:220px}.mw-location-button{padding:0 14px}}
+/* The rounded field shows the focus ring, not the input inside it. */
+.mw-dob-input input:focus-visible,.mw-location-search input:focus-visible,.mw-location-picker .mw-field input:focus-visible{outline:none}
+.mw-dob-input:focus-within,.mw-location-search .mw-input:focus-within,.mw-location-picker .mw-field .mw-input:focus-within{border-color:#a781f7;box-shadow:0 0 0 2px #a781f744}

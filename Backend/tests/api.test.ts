@@ -78,6 +78,16 @@ test("registration stores profiles; login requires email verification", async ()
   }
 });
 
+test("sign-up can check early whether an email already has an account", async () => {
+  let r = await call("POST", "/api/auth/email-available", { body: { email: "  PAT@example.com " } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.available, false);
+  r = await call("POST", "/api/auth/email-available", { body: { email: "brand-new@example.com" } });
+  assert.deepEqual(r.body, { available: true });
+  r = await call("POST", "/api/auth/email-available", { body: { email: "not-an-email" } });
+  assert.equal(r.status, 400);
+});
+
 test("login sets an httpOnly cookie and never returns the token", async () => {
   const response = await fetch(base + "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "pat@example.com", password: "Passw0rd!" }) });
   const setCookie = response.headers.get("set-cookie") ?? "";

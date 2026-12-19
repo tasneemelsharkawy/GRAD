@@ -59,7 +59,7 @@ export default function Nav() {
           <ThemeToggle />
           {user
             ? <Link className="button button--primary button--small" href={homeFor(user.role)}>Dashboard</Link>
-            : <Link className="button button--primary button--small" href="/sign-in">Sign In</Link>}
+            : <><Link className="button button--primary button--small" href="/sign-in">Sign In</Link><Link className="button button--ghost button--small nav__signup" href="/sign-up">Sign Up</Link></>}
         </div>
       </div>
     </header>

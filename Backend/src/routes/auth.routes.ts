@@ -22,6 +22,9 @@ import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
+import rateLimit from "express-rate-limit";
+import { forgotPasswordSchema } from "../validators/auth.validator.js";
+import { prisma } from "../lib/prisma.js";
 
 
 const router = Router();
@@ -29,6 +32,22 @@ const router = Router();
 router.get("/", getAuthStatus);
 
 router.post("/register", register);
+
+// Lets the first sign-up screen tell people straight away that an email already has an account,
+// instead of only at the last step. Rate-limited so it can't be used to scan for addresses.
+const emailCheckRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Too many attempts. Please wait a few minutes and try again.", code: "RATE_LIMITED" },
+});
+router.post("/email-available", emailCheckRateLimiter, async (req, res) => {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: "Enter a valid email address.", code: "VALIDATION_ERROR" });
+  const existing = await prisma.user.findUnique({ where: { email: parsed.data.email }, select: { id: true } });
+  return res.json({ available: !existing });
+});
 
 router.get("/verify-email", verifyEmail);
 
