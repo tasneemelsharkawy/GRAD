@@ -50,10 +50,13 @@
 .nav__actions, .mw-header-actions { display: flex; align-items: center; gap: 14px; }
 .th-floating-toggle { position: absolute; top: 20px; right: 20px; z-index: 3; }
 
-/* Making room for the switch in the public nav on tablets: the links flow beside it
-   (980–1279px) or move to their own row as on phones (768–979px). Wide screens are unchanged. */
+/* Making room for the theme switch and the Sign In / Sign Up buttons: on screens 980px and wider the
+   nav links sit centred between the logo and the buttons; on tablets (768–979px) they get their own row. */
+@media (min-width: 980px) {
+  .nav__links { position: static; margin: 0 auto; padding: 0 24px; }
+}
 @media (min-width: 980px) and (max-width: 1279px) {
-  .nav__links { position: static; margin: 0 28px 0 auto; gap: 26px; }
+  .nav__links { gap: 26px; }
 }
 @media (min-width: 768px) and (max-width: 979px) {
   .nav__inner { flex-wrap: wrap; min-height: 0; padding: 14px var(--gutter) 4px; row-gap: 4px; }
@@ -63,7 +66,10 @@
 @media (max-width: 767px) {
   .theme-toggle__image, .theme-toggle--compact .theme-toggle__image { height: 24px; }
   .nav__actions, .mw-header-actions { gap: 8px; }
-  .nav__actions .button--small { min-width: 0; padding: 0 14px; font-size: 15px; }
+  .nav__actions, .mw-header-actions { gap: 6px; }
+  .nav__actions .button--small { min-width: 0; height: 38px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+  .mw-header .mw-header-cta { width: auto; height: 38px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+  .theme-toggle__image, .theme-toggle--compact .theme-toggle__image { height: 21px; }
 }
 @media (max-width: 374px) {
   .theme-toggle__image, .theme-toggle--compact .theme-toggle__image { height: 22px; }
@@ -72,7 +78,12 @@
   .nav__actions .button--small { padding: 0 12px; }
   .nav__links { font-size: 13px; gap: 6px; }
   .nav__links a { white-space: nowrap; }
-  .mw-header .mw-header-cta { width: 68px; }
+  .mw-header .mw-header-cta { padding: 0 10px; }
+  .nav__actions .button--small { padding: 0 10px; }
+}
+/* Very small phones: logo without the word "MindWell" so both buttons fit on one row. */
+@media (max-width: 359px) {
+  .brand span, .mw-header .mw-brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 
@@ -357,3 +368,35 @@
 :root[data-theme="light"] .th-verify-state.is-rejected { border-color: #e7a3b4; background: #fdeef2; }
 :root[data-theme="light"] .th-verify-state.is-pending_review { border-color: #e6cf8f; background: #fdf6e3; }
 :root[data-theme="light"] .th-review-note { color: #8a1f3d; }
+
+/* ---- Light mode: additions for sign-up fixes ---- */
+:root[data-theme="light"] .mw-role-account { color: #5f5a6e; }
+:root[data-theme="light"] .mw-role-account strong { color: #1f1a2e; }
+:root[data-theme="light"] .mw-role-account a { color: #4b36a8; }
+:root[data-theme="light"] .mw-header-cta--ghost { background: #ffffff; border-color: #cfc3ee; color: #4b36a8; }
+:root[data-theme="light"] .mw-dob-input input, :root[data-theme="light"] .mw-location-search input, :root[data-theme="light"] .mw-location-picker .mw-field input { color: #26222f; }
+:root[data-theme="light"] .mw-dob-input input::placeholder, :root[data-theme="light"] .mw-location-search input::placeholder { color: #8a849a; }
+:root[data-theme="light"] .mw-dob-calendar-button { background: #f1ecfb; }
+:root[data-theme="light"] .mw-dob-calendar-button:hover { background: #e7dffb; }
+:root[data-theme="light"] .mw-dob-calendar-button svg { stroke: #6a4fd0; }
+:root[data-theme="light"] .mw-dob-field small { color: #5f5a6e; }
+:root[data-theme="light"] .mw-location-results { border-color: #ddd5ec; background: #ffffff; }
+:root[data-theme="light"] .mw-location-results button { color: #26222f; }
+:root[data-theme="light"] .mw-location-results button:hover, :root[data-theme="light"] .mw-location-results button:focus-visible { background: #f3effb; }
+:root[data-theme="light"] .mw-location-results svg { stroke: #6a4fd0; }
+:root[data-theme="light"] .mw-location-map-wrap { border-color: #d6cee8; background: #f3effb; }
+:root[data-theme="light"] .mw-location-map-failed { color: #5f5a6e; background: #f3effb; }
+:root[data-theme="light"] .mw-location-locate { border-color: #cfc3ee; background: #fffffff0; color: #3d3654; }
+:root[data-theme="light"] .mw-location-locate svg { stroke: #6a4fd0; }
+
+/* Sign-in / sign-up page header: links sit centred between the logo and the buttons,
+   so they never run under the theme switch or the Sign In / Sign Up buttons. */
+.mw-header .mw-public-links { position: static; width: auto; height: auto; padding: 0 24px; margin: 0 auto; gap: 28px; justify-content: center; }
+/* Small phones: a slightly smaller logo keeps a gap before the theme switch. */
+@media (max-width: 400px) {
+  .mw-header { gap: 8px; }
+  .mw-header-actions { gap: 5px; }
+  .mw-header .mw-header-cta { padding: 0 10px; font-size: 13.5px; }
+  .brand, .mw-header .mw-brand { font-size: 19px; }
+  .brand img, .mw-header .mw-brand img { width: 36px; height: 31px; }
+}

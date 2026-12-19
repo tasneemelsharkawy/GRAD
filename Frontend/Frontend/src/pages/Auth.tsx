@@ -10,6 +10,7 @@ import "../styles/auth.css";
 import { api } from "../lib/api";
 import { homeFor, useAuth } from "../lib/auth";
 import ThemeToggle from "../components/ThemeToggle";
+import ClinicLocationPicker from "../components/ClinicLocationPicker";
 
 type ApiResult = { message?: string; user?: { id: string; firstName: string; lastName: string; email: string; role: string; accountStatus: string; therapistVerificationStatus?: string | null } };
 
@@ -25,7 +26,7 @@ function Header() {
   return <header className="mw-header">
     <Link className="mw-brand" href="/"><img src={logo} alt="" /><span>MindWell</span></Link>
     <nav className="mw-public-links" aria-label="Main navigation"><a href="/learn-more#about">About</a><a href="/learn-more#how-it-works">How it works</a><a href="/learn-more#experiences">Experiences</a><a href="/support">Support</a></nav>
-    <div className="mw-header-actions"><ThemeToggle /><Link className="mw-header-cta" href="/sign-in">Sign In</Link></div>
+    <div className="mw-header-actions"><ThemeToggle /><Link className="mw-header-cta" href="/sign-in">Sign In</Link><Link className="mw-header-cta mw-header-cta--ghost" href="/sign-up">Sign Up</Link></div>
   </header>;
 }
 
@@ -81,22 +82,34 @@ function SignIn() {
 }
 
 function SignUp() {
-  const [email, setEmail] = useState(pendingCredentials?.email || ""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState("");
-  function submit(e: FormEvent) {
-    e.preventDefault(); setError("");
+  // Coming back from a later step keeps what was typed, so email and password can still be changed.
+  const [email, setEmail] = useState(pendingCredentials?.email || ""); const [password, setPassword] = useState(pendingCredentials?.password || ""); const [confirm, setConfirm] = useState(pendingCredentials?.password || "");
+  const [error, setError] = useState(""); const [emailTaken, setEmailTaken] = useState(false); const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(""); setEmailTaken(false);
     if (password !== confirm) { setError("Your passwords do not match."); return; }
     if (!/(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}/.test(password)) { setError("Use 8+ characters, 1 number and 1 symbol."); return; }
     if (new TextEncoder().encode(password).length > 72) { setError("Your password is too long. Use 72 characters or fewer."); return; }
+    const normalized = email.trim().toLowerCase();
+    // Check the email now, so nobody fills in every step only to find it already has an account.
+    setBusy(true);
+    try {
+      const { available } = await api<{ available: boolean }>("/auth/email-available", { method: "POST", body: { email: normalized } });
+      if (!available) { setEmailTaken(true); return; }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "We couldn't check your email. Please try again.");
+      return;
+    } finally { setBusy(false); }
     // The account is created at the end of the profile steps, once the name and role are known.
-    pendingCredentials = { email: email.trim().toLowerCase(), password };
+    pendingCredentials = { email: normalized, password };
     navigate("/choose-role");
   }
   return <AuthShell variant="signup"><div className="mw-auth-content"><AuthIntro signup /><form className="mw-auth-form mw-signup-form" onSubmit={submit}>
-    <label className="mw-field"><span>Email Address</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required /></div></label>
+    <label className="mw-field"><span>Email Address</span><div className="mw-input"><input type="email" value={email} onChange={e => { setEmail(e.target.value); setEmailTaken(false); }} placeholder="name@example.com" autoComplete="email" required aria-invalid={emailTaken || undefined} /></div></label>
     <label className="mw-field"><span>Password</span><PasswordInput value={password} onChange={setPassword} placeholder="••••••••" autoComplete="new-password" /><small>Use 8+ characters, 1 number and 1 symbol</small></label>
     <label className="mw-field"><span>Confirm Password</span><PasswordInput value={confirm} onChange={setConfirm} placeholder="••••••••" autoComplete="new-password" /><small>Re-enter your password to confirm it matches.</small></label>
-    <Message error={error} /><button className="mw-primary-button">Create Account</button>
+    {emailTaken && <div className="mw-message is-error" role="alert">An account with this email already exists. <Link href="/sign-in">Sign in instead</Link> or use a different email.</div>}
+    <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? "Checking…" : "Create Account"}</button>
     <p className="mw-or">or</p><button className="mw-secondary-button" type="button" onClick={() => setError("Additional sign-in options are not connected yet.")}>Other sign-in options</button>
   </form></div></AuthShell>;
 }
@@ -112,6 +125,17 @@ function readDraft(): SignupDraft { try { return JSON.parse(sessionStorage.getIt
 // Sign-up answers are kept only for this browser tab (never the password) until the account is created.
 function saveDraft(draft: SignupDraft) { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ } }
 
+// Date of birth helpers: the field shows DD/MM/YYYY, the draft stores YYYY-MM-DD.
+function formatDob(iso?: string) { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
+function parseDob(digits: string): string | null {
+  const d = Number(digits.slice(0, 2)), m = Number(digits.slice(2, 4)), y = Number(digits.slice(4, 8));
+  const date = new Date(y, m - 1, d, 12);
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null; // e.g. 31/02
+  const now = new Date();
+  if (date > now || y < now.getFullYear() - 120) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 function ChooseRole() {
   function choose(nextRole: "PATIENT" | "THERAPIST") {
     const draft = { ...readDraft(), role: nextRole };
@@ -119,7 +143,8 @@ function ChooseRole() {
     navigate(nextRole === "PATIENT" ? "/patient-sign-up?step=1" : "/therapist-sign-up?step=1");
   }
   return <AuthShell variant="signup"><div className="mw-auth-content mw-role-content">
-    <div className="mw-auth-intro mw-role-intro"><span className="mw-auth-kicker">GET STARTED</span><h1>Choose Your Role</h1><p>Select how you’ll use MindWell.</p></div>
+    <div className="mw-flow-top mw-role-top"><button type="button" className="mw-flow-back" aria-label="Back to email and password" onClick={() => navigate("/sign-up")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button></div>
+    <div className="mw-auth-intro mw-role-intro"><span className="mw-auth-kicker">GET STARTED</span><h1>Choose Your Role</h1><p>Select how you’ll use MindWell.</p>{pendingCredentials && <p className="mw-role-account">Signing up as <strong>{pendingCredentials.email}</strong> · <Link href="/sign-up">Change email or password</Link></p>}</div>
     <div className="mw-role-grid">
       <button type="button" className="mw-role-card" onClick={() => choose("THERAPIST")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4.5h8v3H8zM5.5 7.5h13v12h-13z"/><path d="M12 10v7m-3.5-3.5h7"/></svg></span><span><strong>Therapist</strong><small>Support your patients</small></span></button>
       <button type="button" className="mw-role-card" onClick={() => choose("PATIENT")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 20v-1.6c0-3 2.6-5.2 6.5-5.2s6.5 2.2 6.5 5.2V20"/></svg></span><span><strong>Patient</strong><small>start your sessions</small></span></button>
@@ -139,6 +164,8 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
   const calendarId = useId();
   const closeCalendar = (restoreFocus = true) => { setCalendarOpen(false); if (restoreFocus) dobTriggerRef.current?.focus(); };
   const onCalendarKey = (e: KeyboardEvent<HTMLDivElement>) => { if (e.key === "Escape") { e.stopPropagation(); closeCalendar(); } };
+  const [dobText, setDobText] = useState(() => formatDob(readDraft().dob));
+  const dobHintId = useId();
   const [calendarMonth,setCalendarMonth] = useState(() => { const saved = readDraft().dob; const date = saved ? new Date(`${saved}T12:00:00`) : new Date(new Date().getFullYear() - 30, 0, 1); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const update = (patch: Partial<SignupDraft>) => setDraft(old => { const next = { ...old, ...patch }; saveDraft(next); return next; });
   const go = (n: number) => { setError(""); navigate(`/${patient ? "patient" : "therapist"}-sign-up?step=${n}`); };
@@ -169,15 +196,23 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
   let title = "", subtitle = "", form: ReactNode = null;
   const genderChoices = <div className="mw-choice-grid">{["Male", "Female"].map(v => <button key={v} type="button" className={`mw-choice-card ${draft.gender === v ? "selected" : ""}`} aria-pressed={draft.gender === v} onClick={() => update({ gender: v })}><span className="mw-choice-avatar" aria-hidden="true"><img src={v === "Male" ? maleAvatar : femaleAvatar} alt="" /></span><strong>{v}</strong><i className="mw-choice-radio">{draft.gender === v ? "✓" : ""}</i></button>)}</div>;
   const nameFields = <div className="mw-flow-fields"><label className="mw-field"><span>First name</span><div className="mw-input"><input value={draft.firstName || ""} onChange={e => update({ firstName: e.target.value })} placeholder="Enter your first name" autoComplete="given-name" /></div></label><label className="mw-field"><span>Last name</span><div className="mw-input"><input value={draft.lastName || ""} onChange={e => update({ lastName: e.target.value })} placeholder="Enter your last name" autoComplete="family-name" /></div></label></div>;
-  const selectedDob = draft.dob ? new Date(`${draft.dob}T12:00:00`) : null;
+  const pickDob = (iso: string) => { update({ dob: iso }); setDobText(formatDob(iso)); const d = new Date(`${iso}T12:00:00`); setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1)); };
+  const typeDob = (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 8);
+    const text = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join("/");
+    setDobText(text); setError("");
+    const iso = digits.length === 8 ? parseDob(digits) : null;
+    if (iso) pickDob(iso); else if (draft.dob) update({ dob: undefined });
+  };
   const monthStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
   const calendarOffset = (monthStart.getDay() + 6) % 7;
   const daysInMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
   const today = new Date(); today.setHours(23, 59, 59, 999);
   const calendarCells = Array.from({ length: Math.ceil((calendarOffset + daysInMonth) / 7) * 7 }, (_, i) => i - calendarOffset + 1);
   const dobField = <div className="mw-field mw-dob-field"><span>Date of birth</span><div className="mw-dob-picker">
-    <button ref={dobTriggerRef} type="button" className="mw-input mw-dob-trigger" aria-haspopup="dialog" aria-expanded={calendarOpen} aria-controls={calendarOpen ? calendarId : undefined} onClick={() => setCalendarOpen(v => !v)}><span>{selectedDob ? selectedDob.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "Choose your date of birth"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16"/></svg></button>
-    {calendarOpen && <div id={calendarId} className="mw-calendar" role="dialog" aria-label="Choose date of birth" onKeyDown={onCalendarKey}><div className="mw-calendar-head"><button type="button" aria-label="Previous month" onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button><div className="mw-calendar-selects"><select aria-label="Month" value={calendarMonth.getMonth()} onChange={e => setCalendarMonth(m => new Date(m.getFullYear(), Number(e.target.value), 1))}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m} disabled={calendarMonth.getFullYear() === today.getFullYear() && m > today.getMonth()}>{new Date(2000, m, 1).toLocaleDateString(undefined, { month: "short" })}</option>)}</select><select aria-label="Year" value={calendarMonth.getFullYear()} onChange={e => setCalendarMonth(m => { const year = Number(e.target.value); const month = year === today.getFullYear() ? Math.min(m.getMonth(), today.getMonth()) : m.getMonth(); return new Date(year, month, 1); })}>{Array.from({ length: 101 }, (_, i) => today.getFullYear() - i).map(year => <option key={year} value={year}>{year}</option>)}</select></div><button type="button" aria-label="Next month" disabled={calendarMonth.getFullYear() === today.getFullYear() && calendarMonth.getMonth() >= today.getMonth()} onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button></div><div className="mw-calendar-grid mw-calendar-weekdays">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => <span key={day}>{day}</span>)}</div><div className="mw-calendar-grid">{calendarCells.map((day, i) => { const valid = day > 0 && day <= daysInMonth; const date = valid ? new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day) : null; const value = date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}` : ""; const isFuture = !!date && date > today; const isSelected = value === draft.dob; return <button key={i} type="button" className={`${valid ? "" : "is-empty"} ${isSelected ? "is-selected" : ""}`} disabled={!valid || isFuture} aria-pressed={isSelected} aria-label={date ? date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : undefined} onClick={() => { update({ dob: value }); closeCalendar(); }}>{valid ? day : ""}</button>; })}</div></div>}
+    <div className="mw-input mw-dob-input"><input value={dobText} onChange={e => typeDob(e.target.value)} placeholder="DD/MM/YYYY" inputMode="numeric" autoComplete="bday" aria-label="Date of birth, day month year" aria-describedby={dobHintId} maxLength={10} /><button ref={dobTriggerRef} type="button" className="mw-dob-calendar-button" aria-label="Choose from calendar" aria-haspopup="dialog" aria-expanded={calendarOpen} aria-controls={calendarOpen ? calendarId : undefined} onClick={() => setCalendarOpen(v => !v)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M4 9.5h16"/></svg></button></div>
+    <small id={dobHintId}>{draft.dob ? new Date(`${draft.dob}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : "Type it, for example 21/04/1995, or pick it from the calendar."}</small>
+    {calendarOpen && <div id={calendarId} className="mw-calendar" role="dialog" aria-label="Choose date of birth" onKeyDown={onCalendarKey}><div className="mw-calendar-head"><button type="button" aria-label="Previous month" onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button><div className="mw-calendar-selects"><select aria-label="Month" value={calendarMonth.getMonth()} onChange={e => setCalendarMonth(m => new Date(m.getFullYear(), Number(e.target.value), 1))}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m} disabled={calendarMonth.getFullYear() === today.getFullYear() && m > today.getMonth()}>{new Date(2000, m, 1).toLocaleDateString(undefined, { month: "short" })}</option>)}</select><select aria-label="Year" value={calendarMonth.getFullYear()} onChange={e => setCalendarMonth(m => { const year = Number(e.target.value); const month = year === today.getFullYear() ? Math.min(m.getMonth(), today.getMonth()) : m.getMonth(); return new Date(year, month, 1); })}>{Array.from({ length: 101 }, (_, i) => today.getFullYear() - i).map(year => <option key={year} value={year}>{year}</option>)}</select></div><button type="button" aria-label="Next month" disabled={calendarMonth.getFullYear() === today.getFullYear() && calendarMonth.getMonth() >= today.getMonth()} onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button></div><div className="mw-calendar-grid mw-calendar-weekdays">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => <span key={day}>{day}</span>)}</div><div className="mw-calendar-grid">{calendarCells.map((day, i) => { const valid = day > 0 && day <= daysInMonth; const date = valid ? new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day) : null; const value = date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}` : ""; const isFuture = !!date && date > today; const isSelected = value === draft.dob; return <button key={i} type="button" className={`${valid ? "" : "is-empty"} ${isSelected ? "is-selected" : ""}`} disabled={!valid || isFuture} aria-pressed={isSelected} aria-label={date ? date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : undefined} onClick={() => { pickDob(value); closeCalendar(); }}>{valid ? day : ""}</button>; })}</div></div>}
   </div></div>;
   const consent = <div className="mw-consent-list"><label><input type="checkbox" checked={!!draft.terms} onChange={e => update({ terms: e.target.checked })}/><span><strong>I agree to the Terms of Use</strong><small>Required</small></span></label><label><input type="checkbox" checked={!!draft.privacy} onChange={e => update({ privacy: e.target.checked })}/><span><strong>I agree to the Privacy Policy</strong><small>Required</small></span></label><label><input type="checkbox" checked={!!draft.shareData} onChange={e => update({ shareData: e.target.checked })}/><span><strong>Share my data with my therapist</strong><small>Optional · change later in Privacy and data</small></span></label><p>Read the Terms of Use · Privacy Policy</p></div>;
   if (patient) {
@@ -191,7 +226,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === 2) { title = "Choose your gender"; subtitle = "Select an option to get started."; form = genderChoices; }
     if (step === 3) { title = "Date of birth?"; subtitle = "Enter your date of birth."; form = dobField; }
     if (step === 4) { title = "Do you have VR?"; subtitle = "Meta Quest or a similar headset."; form = <><div className="mw-interest-list mw-vr-options">{["Yes", "No"].map(v => <label key={v} className={draft.hasVr === v ? "selected" : ""}><input type="radio" name="vr" checked={draft.hasVr === v} onChange={() => update({ hasVr: v })}/><span>{v}</span></label>)}</div><div className="mw-vr-illustration"><img src={vrHeadset} alt="Purple virtual reality headset illustration" /></div></>; }
-    if (step === 5) { title = "Clinic location?"; subtitle = "Find your clinic on Google Maps, then add its address."; form = <div className="mw-clinic-location"><label className="mw-field"><span>Clinic address</span><div className="mw-input"><input value={draft.clinic || ""} onChange={e => update({ clinic: e.target.value })} placeholder="Paste or enter your clinic address" autoComplete="street-address" /></div></label><a className="mw-maps-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(draft.clinic?.trim() || "")}`} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Search with Google Maps</span><span aria-hidden="true">↗</span></a><p className="mw-maps-hint">Choose the clinic in Google Maps, copy its address, and paste it above.</p></div>; }
+    if (step === 5) { title = "Clinic location?"; subtitle = "Find your clinic on the map, or type its address."; form = <div className="mw-clinic-location"><ClinicLocationPicker value={draft.clinic || ""} onChange={clinic => update({ clinic })} /></div>; }
     if (step === 6) { title = "Your credentials?"; subtitle = "Enter your license number. You'll upload your certificate and ID after you sign in."; form = <div className="mw-flow-fields"><label className="mw-field"><span>Professional license number</span><div className="mw-input"><input value={draft.licenseNumber || ""} onChange={e => update({ licenseNumber: e.target.value })} placeholder="As shown on your license" autoComplete="off" /></div></label><p className="mw-form-copy">After you verify your email and sign in, upload your license or degree certificate under Verification. Our team reviews it before you can work with patients.</p></div>; }
     if (step === 7) { title = "Your data, your choice"; subtitle = "MindWell stores mental-health information. Please review and agree before you start."; form = consent; }
   }
@@ -200,7 +235,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if ((patient && step === 1 || !patient && step === 2) && !draft.gender) { setError("Please select an option to continue."); return; }
     if ((patient && step === 2 || !patient && step === 1) && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError("Enter your first and last name to continue."); return; }
     if ((patient && step === 2 || !patient && step === 1) && [draft.firstName, draft.lastName].some(n => { const len = (n || "").trim().length; return len < 2 || len > 50; })) { setError("First and last name must each be 2 to 50 characters."); return; }
-    if ((patient && step === 3 || !patient && step === 3) && !draft.dob) { setError("Please enter your date of birth."); return; }
+    if (step === 3 && !draft.dob) { setError(dobText ? "Enter a real date of birth as DD/MM/YYYY (not in the future)." : "Please enter your date of birth."); return; }
     if (!patient && step === 3 && draft.dob) { const dob = new Date(`${draft.dob}T12:00:00`); const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate()); if (adult > new Date()) { setError("Therapists must be at least 18 years old."); return; } }
     if (!patient && step === 4 && !draft.hasVr) { setError("Please select Yes or No."); return; }
     if (!patient && step === 5 && !draft.clinic?.trim()) { setError("Please enter your clinic address."); return; }

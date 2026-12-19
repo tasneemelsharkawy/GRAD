@@ -149,3 +149,7 @@ main:focus { outline: none; }
 }
 @media (max-width:600px) { .flower-petal:nth-child(n+11) { display:none; } }
 @media (prefers-reduced-motion:reduce) { .flower-petal { animation:none; display:none; } }
+
+/* Second nav button (Sign Up): keep the ghost text colour (.button--small would make it dark ink) */
+.button--ghost.button--small { color: #e4c6fb; }
+.nav__signup { min-width: 0; }
