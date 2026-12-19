@@ -36,6 +36,47 @@ namespace Aquaphobia
             return MakeLoop("IndoorPoolAmbience", d, fade);
         }
 
+        /// <summary>
+        /// A calm beach: small waves breaking and running up the sand every few seconds (the hiss of the swash, then
+        /// the softer draw back), a low sea rumble and a light breeze. Uneven timing so the loop is not noticed.
+        /// </summary>
+        public static AudioClip SeaAmbience(float seconds = 24f)
+        {
+            const float fade = 1f;
+            int n = (int)((seconds + fade) * Rate);
+            var d = new float[n];
+            var rng = new System.Random(71);
+            float low = 0f, rumble = 0f, mid = 0f, high = 0f, wind = 0f;
+            // wave break times (seconds), a little irregular
+            var breaks = new System.Collections.Generic.List<float>();
+            for (float t = 0.6f; t < seconds + fade; t += 5.2f + (float)rng.NextDouble() * 3.4f) breaks.Add(t);
+            for (int i = 0; i < n; i++)
+            {
+                float w = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float t = i / (float)Rate;
+                low += 0.004f * (w - low);
+                rumble += 0.02f * (w - rumble);
+                mid += 0.09f * (w - mid);
+                high += 0.35f * (w - high);
+                float swash = 0f, draw = 0f;
+                foreach (float b in breaks)
+                {
+                    float u = t - b;
+                    if (u < -0.4f || u > 6f) continue;
+                    // the crest tips over (short swell), the swash hisses up the sand, then drains back softly
+                    float crest = Mathf.Exp(-u * u / 0.08f);
+                    float run = u > 0f ? Mathf.SmoothStep(0f, 1f, u / 0.35f) * Mathf.Exp(-u * 0.9f) : 0f;
+                    float back = u > 1.4f ? Mathf.SmoothStep(0f, 1f, (u - 1.4f) / 0.8f) * Mathf.Exp(-(u - 1.4f) * 0.8f) : 0f;
+                    swash += crest * 0.9f + run;
+                    draw += back;
+                }
+                wind += 0.0015f * ((float)(rng.NextDouble() * 2.0 - 1.0) - wind);
+                float breeze = (high - mid) * (0.05f + Mathf.Abs(wind) * 6f);
+                d[i] = (mid - rumble) * swash * 0.9f + (high - mid) * draw * 0.45f + rumble * 0.25f + low * 2.2f + breeze;
+            }
+            return MakeLoop("SeaAmbience", d, fade);
+        }
+
         /// <summary>Compatibility entry point for callers that request generic room ambience.</summary>
         public static AudioClip RoomAmbience(float seconds = 6f)
         {

@@ -8,6 +8,15 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Aquaphobia/Scenes/AquaticCenter.unity
     guid: 0ef001552062227498fcab57ef98fd26
+  - enabled: 1
+    path: Assets/Aquaphobia/Scenes/Beach.unity
+    guid: d7f5a51287c24b3489f79c66a127a411
+  - enabled: 1
+    path: Assets/Aquaphobia/Scenes/DeepSea.unity
+    guid: f23ab4b4024297f4485c4e17be908fe2
+  - enabled: 1
+    path: Assets/Aquaphobia/Scenes/Sharks.unity
+    guid: 4315b2b238e4fae498c6e4fdea4ec30f
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: e629209aa095b4c428e6b75ad88a7038, type: 2}

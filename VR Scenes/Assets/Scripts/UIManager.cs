@@ -449,7 +449,7 @@ namespace Aquaphobia
                 if (inWater || dist <= 4f)
                 {
                     float d = inWater ? player.CurrentDepth : water.GetDepthAt(water.ClampToPool(player.FeetPosition));
-                    depthText.text = (inWater ? "Depth: " : "Pool depth: ") + d.ToString("0.0") + " m";
+                    depthText.text = (inWater ? "Depth: " : AquaphobiaSite.Current != null ? "Water depth: " : "Pool depth: ") + d.ToString("0.0") + " m";
                     depthText.gameObject.SetActive(true);
                     depthPanel.SetActive(true);
                     if (inWater)
@@ -620,7 +620,7 @@ namespace Aquaphobia
         {
             mainMenu = NewScreen("MainMenu", 0.45f);
             var p = NewPanel(mainMenu.transform, new Vector2(820f, 760f));
-            NewText(p, "Aquatic Center", 56, TextAnchor.MiddleCenter, 80, TextColor, FontStyle.Bold);
+            NewText(p, AquaphobiaSite.Current != null ? AquaphobiaSite.Current.venueTitle : "Aquatic Center", 56, TextAnchor.MiddleCenter, 80, TextColor, FontStyle.Bold);
             NewText(p, "Exposure therapy research prototype", 26, TextAnchor.MiddleCenter, 40, MutedText);
             menuScenarioText = NewText(p, "", 24, TextAnchor.MiddleCenter, 40, AccentColor);
             NewText(p, "You are always in control. Press Esc (in a headset: the left controller's menu button) to pause. " +

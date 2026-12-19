@@ -13,6 +13,8 @@ namespace Aquaphobia
     ///  - a faint humid haze in the hall;
     ///  - gentler exposure, a little contrast and a cool white balance in the above-water look.
     /// Everything follows the therapist's lighting setting. On Meta Quest bloom stays off to protect frame rate.
+    /// Outdoors (a scene with an outdoor AquaphobiaSite, the beach) it uses sea colours, sky light, a sea haze that
+    /// hides the horizon edge and a reflection probe that captures the sky instead of a hall.
     /// </summary>
     public class AquaphobiaLook : MonoBehaviour
     {
@@ -48,8 +50,22 @@ namespace Aquaphobia
         readonly System.Collections.Generic.List<Renderer> causticRenderers = new System.Collections.Generic.List<Renderer>();
         VolumeProfile lookProfile;
 
+        bool outdoor;
+
         void Start()
         {
+            outdoor = AquaphobiaSite.IsOutdoor;
+            if (outdoor)
+            {
+                ambientSky = new Color(0.60f, 0.70f, 0.84f);
+                ambientEquator = new Color(0.62f, 0.64f, 0.64f);
+                ambientGround = new Color(0.46f, 0.41f, 0.33f);   // light bounced off the sand
+                hazeColor = new Color(0.74f, 0.82f, 0.90f);
+                hazeDensity = 0.0022f;
+                rippleTiling = 1.4f;
+                lightGlints = 0.9f;
+                surfaceGloss = 0.95f;
+            }
             water = FindAnyObjectByType<WaterController>();
             underwater = FindAnyObjectByType<UnderwaterEffectController>();
             env = AquaphobiaEnvironment.Instance;
@@ -116,10 +132,20 @@ namespace Aquaphobia
             if (mat.HasProperty("_SpecularStrength")) mat.SetFloat("_SpecularStrength", lightGlints);
             if (mat.HasProperty("_Gloss")) mat.SetFloat("_Gloss", surfaceGloss);
 
-            // clear, lit pool water: light tiles make it turquoise, not navy (murky water still comes from the clarity setting)
-            water.shallowColor = new Color(0.10f, 0.50f, 0.60f, 1f);
-            water.deepColor = new Color(0.025f, 0.17f, 0.28f, 1f);
-            water.undersideColor = new Color(0.06f, 0.27f, 0.34f, 1f);
+            if (outdoor)
+            {
+                // sea water: green-turquoise over the sand, deep blue further out
+                water.shallowColor = new Color(0.14f, 0.52f, 0.52f, 1f);
+                water.deepColor = new Color(0.012f, 0.10f, 0.19f, 1f);
+                water.undersideColor = new Color(0.10f, 0.38f, 0.45f, 1f);
+            }
+            else
+            {
+                // clear, lit pool water: light tiles make it turquoise, not navy (murky water still comes from the clarity setting)
+                water.shallowColor = new Color(0.10f, 0.50f, 0.60f, 1f);
+                water.deepColor = new Color(0.025f, 0.17f, 0.28f, 1f);
+                water.undersideColor = new Color(0.06f, 0.27f, 0.34f, 1f);
+            }
             water.ApplyVisuals();
         }
 
@@ -262,6 +288,17 @@ namespace Aquaphobia
         {
             if (water == null || water.reflectionProbe == null) return;
             var probe = water.reflectionProbe;
+            if (outdoor)
+            {
+                // open sky: an infinite (not box-projected) capture of the sky, the coast and the beach
+                probe.boxProjection = false;
+                probe.importance = 2;
+                probe.hdr = true;
+                probe.resolution = 256;
+                probe.size = new Vector3(3000f, 800f, 3000f);
+                probe.center = Vector3.zero;
+                return;
+            }
             // captured from the water surface (water hidden during capture), projected onto the hall's box so that
             // reflections of the walls, windows and ceiling panels sit where they should; the deck tiles and metal
             // rails inside the hall use it as well
@@ -306,12 +343,12 @@ namespace Aquaphobia
             lookProfile.name = "AquaphobiaLook (runtime)";
 
             var colour = lookProfile.Add<ColorAdjustments>(true);
-            colour.postExposure.Override(-0.25f);   // white walls under 15 lights were blowing out
+            colour.postExposure.Override(outdoor ? 0f : -0.25f);   // indoors: white walls under 15 lights were blowing out
             colour.contrast.Override(14f);
             colour.saturation.Override(8f);
 
             var wb = lookProfile.Add<WhiteBalance>(true);
-            wb.temperature.Override(-6f);   // cool LED hall light
+            wb.temperature.Override(outdoor ? 2f : -6f);   // warm sunlight outside, cool LED hall light inside
 
             var bloom = lookProfile.Add<Bloom>(true);
             if (Application.isMobilePlatform) bloom.intensity.Override(0f);   // Quest: keep the frame budget for the water

@@ -32,6 +32,14 @@ namespace Aquaphobia
                 ? EnvironmentManager.Instance.player : FindAnyObjectByType<PlayerController>();
             var water = WaterController.Instance;
             if (water == null) { enabled = false; return; }
+            var site = AquaphobiaSite.Current;
+            if (site != null && site.gazePoints.Length >= 3)
+            {
+                Add("near_edge", site.gazePoints[0]);
+                Add("mid_pool", site.gazePoints[1]);
+                Add("deep_end", site.gazePoints[2]);
+                return;
+            }
             float midX = (water.poolMinXZ.x + water.poolMaxXZ.x) * 0.5f;
             Add("near_edge", new Vector3(midX - 4f, 0f, water.poolMinXZ.y + 1.5f));
             Add("mid_pool", new Vector3(midX + 1f, 0f, (water.poolMinXZ.y + water.poolMaxXZ.y) * 0.45f));

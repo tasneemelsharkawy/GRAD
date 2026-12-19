@@ -176,7 +176,7 @@ namespace Aquaphobia
             var root = new GameObject("EnvironmentAudio");
             root.transform.SetParent(transform, false);
 
-            ambientSource = MakeSource(root, "Ambience", ambienceClip != null ? ambienceClip : ProceduralAudio.IndoorPoolAmbience(), true, false);
+            ambientSource = MakeSource(root, "Ambience", ambienceClip != null ? ambienceClip : AquaphobiaSite.IsOutdoor ? ProceduralAudio.SeaAmbience() : ProceduralAudio.IndoorPoolAmbience(), true, false);
             lapSource = MakeSource(root, "WaterLapping", lappingClip != null ? lappingClip : ProceduralAudio.WaterLapping(), true, true);
             underSource = MakeSource(root, "Underwater", underwaterClip != null ? underwaterClip : ProceduralAudio.Underwater(), true, false);
             oneShotSource = MakeSource(root, "OneShots", wadeClip != null ? wadeClip : ProceduralAudio.SoftSplash(), false, false);
@@ -226,7 +226,7 @@ namespace Aquaphobia
             if (player != null)
             {
                 string zone = "Outside";
-                if (waterTrigger != null && waterTrigger.PlayerInWater) zone = "In the pool";
+                if (waterTrigger != null && waterTrigger.PlayerInWater) zone = AquaphobiaSite.Current != null ? "In the sea" : "In the pool";
                 else if (zones != null)
                 {
                     Vector3 p = player.FeetPosition + Vector3.up * 0.5f;

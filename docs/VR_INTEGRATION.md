@@ -19,7 +19,7 @@ Patient wearing headset → Unity VR app ──HTTPS──▶ MindWell backend �
 | Identifier | Where | Notes |
 |---|---|---|
 | `sessionId` (UUID) | `TherapySession.id` | One therapy session. The VR token is bound to it. |
-| `scene.slug` | `Scene.slug` | Stable id the Unity build uses to load a scene: `aquaphobia-poolside`, `acrophobia-heights`. |
+| `scene.slug` | `Scene.slug` | Stable id the Unity build uses to load a scene: `aquaphobia-poolside`, `aquaphobia-sea`, `thalassophobia-deep-sea`, `squalophobia-sharks`, `acrophobia-heights`. When a paired session names another scene than the one open, the headset loads it before the session starts. |
 | parameter `key` | `Scene.parameters[].key` | e.g. `distanceFromPool`, `waterDepth`, `floorLevel`. Defined in `Backend/src/scenes/catalog.ts`. |
 | `commandId` (UUID) | `SceneCommand.id` | One requested change to scene settings. |
 

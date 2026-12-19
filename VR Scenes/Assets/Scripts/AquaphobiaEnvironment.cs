@@ -13,7 +13,7 @@ namespace Aquaphobia
     public class AquaphobiaSettings
     {
         public string intensity = "MEDIUM";      // LOW, MEDIUM, HIGH
-        public int exposureStage = 1;             // 1-11
+        public int exposureStage = 1;             // 1 to the scene's stage count (11, or 10 for sharks)
         public float distanceFromPool = 4.5f;     // m
         public float waterDepth;                  // m, 0 = stays on the deck
         public bool deepWaterFloat;
@@ -32,6 +32,10 @@ namespace Aquaphobia
         public bool haptics = true;
         public bool submergedView;
         public float sudsPromptSeconds;           // s, 0 = only at stage changes
+        public float seaDepth = 12f;              // m, deep-sea scene only: how far below the seabed is
+        public float sharkCount;                  // shark scene only: sharks swimming (0-8)
+        public string sharkSize = "SMALL";        // SMALL, MEDIUM, LARGE
+        public float sharkDistance = 8f;          // m, no shark ever comes closer to the patient
 
         public AquaphobiaSettings Clone() => (AquaphobiaSettings)MemberwiseClone();
     }
@@ -78,8 +82,11 @@ namespace Aquaphobia
         static readonly string[] LightingOrder = { "BRIGHT", "NORMAL", "DIM" };
         static readonly string[] WeatherOrder = { "CLEAR", "OVERCAST", "RAIN" };
         static readonly string[] IntensityOrder = { "LOW", "MEDIUM", "HIGH" };
-        static readonly HashSet<string> DerivedKeys = new HashSet<string> { "distanceFromPool", "waterDepth", "deepWaterFloat", "submergedView" };
-        static List<StageInfo> stageInfos;
+        static readonly string[] SharkSizeOrder = { "SMALL", "MEDIUM", "LARGE" };
+        static readonly HashSet<string> DerivedKeys = new HashSet<string>
+            { "distanceFromPool", "waterDepth", "deepWaterFloat", "submergedView", "sharkCount", "sharkSize", "sharkDistance" };
+        static readonly HashSet<string> SharkKeys = new HashSet<string> { "sharkCount", "sharkSize", "sharkDistance" };
+        List<StageInfo> stageInfos;
 
         AquaphobiaSettings current = new AquaphobiaSettings();
         EnvironmentManager env;
@@ -98,9 +105,9 @@ namespace Aquaphobia
         bool seated;
         string lastReason = "scene";
 
-        public string EnvironmentId => "aquaphobia";
-        public string SceneSlug => Slug;
-        public string DisplayName => "Aquaphobia: indoor swimming pool";
+        public string EnvironmentId => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.environmentId : "aquaphobia";
+        public string SceneSlug => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.slug : Slug;
+        public string DisplayName => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.displayName : "Aquaphobia: indoor swimming pool";
         public int CurrentStageId => current.exposureStage;
         public string LastChangeReason => lastReason;
 
@@ -137,6 +144,7 @@ namespace Aquaphobia
             tracker = GetComponent<ExposureTracker>();
 
             current = ReadFromConfig(Cfg);
+            if (AquaphobiaSite.HasSeaDepth) current.seaDepth = AquaphobiaSite.Current.defaultSeaDepth;
             if (startAtStageOne)
             {
                 var stage = AquaphobiaStage.Get(1);
@@ -235,7 +243,9 @@ namespace Aquaphobia
                 // diving is offered only at the top stage (deep water + underwater view): the head rests above the
                 // surface, the patient dives only while holding the button, rises on release, and there is no breath limit
                 c.allowSwimming = s.submergedView && s.deepWaterFloat;
-                c.waterLevelFromRim = -Mathf.Clamp(s.waterLevel, 5f, 60f) / 100f;
+                c.waterLevelFromRim = AquaphobiaSite.Current != null
+                    ? AquaphobiaSite.Current.waterLevelFromRim
+                    : -Mathf.Clamp(s.waterLevel, 5f, 60f) / 100f;
                 c.waterClarity = s.waterClarity / 100f;
                 c.rippleStrength = s.waterMovement / 100f;
                 c.lightBrightness = s.lighting == "BRIGHT" ? 1.15f : s.lighting == "DIM" ? 0.5f : 0.85f;
@@ -252,6 +262,9 @@ namespace Aquaphobia
 
         static void SetDerived(AquaphobiaSettings s, AquaphobiaStage stage)
         {
+            s.sharkCount = stage.sharkCount;
+            s.sharkSize = stage.sharkSize;
+            s.sharkDistance = stage.sharkDistance;
             s.distanceFromPool = stage.minDistanceFromWater;
             s.waterDepth = stage.waterDepth;
             s.deepWaterFloat = stage.deepWaterFloat;
@@ -275,6 +288,7 @@ namespace Aquaphobia
                     s.lighting = "NORMAL"; s.weather = "CLEAR";
                     break;
             }
+            if (AquaphobiaSite.HasSeaDepth) s.seaDepth = level == "LOW" ? 8f : level == "HIGH" ? 40f : 16f;
             s.intensity = level;
         }
 
@@ -295,18 +309,25 @@ namespace Aquaphobia
             error = null;
             var p = current.Clone();
             var values = new Dictionary<string, object>();
+            var site = AquaphobiaSite.Current;
             foreach (var c in changes)
             {
                 if (string.IsNullOrEmpty(c.key)) continue;
-                if (!IsKnownKey(c.key))
+                // the beach calls some settings differently (distanceFromWater, waveHeight, beachActivity)
+                bool known = IsKnownKey(c.key) && (site == null || (!site.Excludes(c.key) && !site.IsRenamedAway(c.key)))
+                             && (c.key != "seaDepth" || AquaphobiaSite.HasSeaDepth)
+                             && (!SharkKeys.Contains(c.key) || AquaphobiaSite.HasSharks);
+                string key = site != null ? site.ToInternal(c.key) : c.key;
+                if (site != null && key != c.key) known = IsKnownKey(key);
+                if (!known)
                 {
                     if (planMode) continue;   // a newer website may know settings this app does not
-                    error = $"This headset app does not support the setting \"{c.key}\". Update the app.";
+                    error = $"This headset app does not support the setting \"{c.key}\" in this scene. Update the app.";
                     return null;
                 }
-                string valueError = CheckValue(c.key, c.value);
+                string valueError = CheckValue(key, c.value);
                 if (valueError != null) { error = valueError; return null; }
-                values[c.key] = c.value;
+                values[key] = c.value;
             }
 
             if (values.TryGetValue("intensity", out object level)) ApplyIntensityPreset(p, (string)level);
@@ -365,6 +386,9 @@ namespace Aquaphobia
             {
                 case "distanceFromPool": return 4.5;
                 case "waterDepth": return 0.0;
+                case "sharkCount": return 2.0;
+                case "sharkSize": return "SMALL";
+                case "sharkDistance": return 8.0;
                 default: return false;   // deepWaterFloat, submergedView
             }
         }
@@ -377,6 +401,7 @@ namespace Aquaphobia
                 case "waterLevel": case "waterClarity": case "waterMovement": case "lighting": case "weather":
                 case "ambientVolume": case "waterSoundVolume": case "hallEcho": case "poolActivity": case "gazeTargets":
                 case "breathingGuide": case "safetyReminders": case "haptics": case "submergedView": case "sudsPromptSeconds":
+                case "seaDepth": case "sharkCount": case "sharkSize": case "sharkDistance":
                     return true;
             }
             return false;
@@ -386,7 +411,7 @@ namespace Aquaphobia
         {
             switch (key)
             {
-                case "exposureStage": return Number(v, 1, 11, "The exposure stage", "", true);
+                case "exposureStage": return Number(v, 1, AquaphobiaStage.All.Count, "The exposure stage", "", true);
                 case "distanceFromPool": return Number(v, 0, 10, "The closest approach", " m");
                 case "waterDepth": return Number(v, 0, 1.3, "The deepest water", " m");
                 case "waterLevel": return Number(v, 5, 60, "The water level", " cm below the edge");
@@ -396,6 +421,10 @@ namespace Aquaphobia
                 case "waterSoundVolume": return Number(v, 0, 100, "Water sounds", " %");
                 case "poolActivity": return Number(v, 0, 100, "Other swimmers", " %");
                 case "sudsPromptSeconds": return Number(v, 0, 300, "Distress rating prompts", " s");
+                case "seaDepth": return Number(v, 6, 60, "The depth of the sea", " m");
+                case "sharkCount": return Number(v, 0, 8, "The number of sharks", "", true);
+                case "sharkDistance": return Number(v, 1, 100, "The closest a shark comes", " m");
+                case "sharkSize": return Option(v, SharkSizeOrder, "Shark size");
                 case "lighting": return Option(v, LightingOrder, "Lighting");
                 case "weather": return Option(v, WeatherOrder, "Weather");
                 case "intensity": return Option(v, IntensityOrder, "Intensity");
@@ -436,6 +465,10 @@ namespace Aquaphobia
                 case "haptics": s.haptics = (bool)v; break;
                 case "submergedView": s.submergedView = (bool)v; break;
                 case "sudsPromptSeconds": s.sudsPromptSeconds = (float)(double)v; break;
+                case "seaDepth": s.seaDepth = (float)(double)v; break;
+                case "sharkCount": s.sharkCount = (float)(double)v; break;
+                case "sharkSize": s.sharkSize = (string)v; break;
+                case "sharkDistance": s.sharkDistance = (float)(double)v; break;
             }
         }
 
@@ -462,6 +495,10 @@ namespace Aquaphobia
                 case "safetyReminders": return s.safetyReminders ? 0 : 1;     // less support = harder
                 case "haptics": return s.haptics ? 1 : 0;                     // more realism = harder
                 case "submergedView": return s.submergedView ? 1 : 0;
+                case "seaDepth": return s.seaDepth;                           // deeper and darker below = harder
+                case "sharkCount": return s.sharkCount;
+                case "sharkSize": return Array.IndexOf(SharkSizeOrder, s.sharkSize);
+                case "sharkDistance": return -s.sharkDistance;                // closer sharks = harder
                 default: return double.NaN;                                   // breathing guide, prompt interval
             }
         }
@@ -470,7 +507,7 @@ namespace Aquaphobia
         {
             "exposureStage", "distanceFromPool", "waterDepth", "deepWaterFloat", "waterLevel", "waterClarity", "waterMovement",
             "lighting", "weather", "intensity", "ambientVolume", "waterSoundVolume", "hallEcho", "poolActivity", "gazeTargets",
-            "safetyReminders", "haptics", "submergedView"
+            "safetyReminders", "haptics", "submergedView", "seaDepth", "sharkCount", "sharkSize", "sharkDistance"
         };
 
         static bool Raises(AquaphobiaSettings from, AquaphobiaSettings to)
@@ -547,7 +584,7 @@ namespace Aquaphobia
                 return $"Lowered to stage {to} ({stage.name}). The patient's position already fits it.";
             }
             if (limitsRaised)
-                ui?.ShowToast("Your therapist has opened more of the pool. Go only as far as you choose.", 6f);
+                ui?.ShowToast($"Your therapist has opened more of {AquaphobiaSite.WaterWord}. Go only as far as you choose.", 6f);
             return "Settings applied.";
         }
 
@@ -580,6 +617,13 @@ namespace Aquaphobia
         /// <summary>World position and facing of a stage spot, computed from the pool and the steps.</summary>
         public void GetSpot(StageSpot spot, out Vector3 pos, out float yaw)
         {
+            var site = AquaphobiaSite.Current;
+            if (site != null && site.TryGetSpot(spot, out pos, out yaw))
+            {
+                // outdoors the ground is uneven: stand on whatever is under the spot
+                pos.y = AquaphobiaSite.GroundY(pos, pos.y) + 0.05f + PlayerCapsuleHalfHeight();
+                return;
+            }
             var w = WaterController.Instance;
             Vector2 min = w != null ? w.poolMinXZ : new Vector2(-12f, 0f);
             Vector2 max = w != null ? w.poolMaxXZ : new Vector2(12f, 30f);
@@ -607,6 +651,8 @@ namespace Aquaphobia
 
         public Vector3 StepsPosition()
         {
+            if (AquaphobiaSite.Current != null && AquaphobiaSite.Current.TryGetSpot(StageSpot.StepsTop, out Vector3 entry, out _))
+                return entry;
             var w = WaterController.Instance;
             Vector2 min = w != null ? w.poolMinXZ : new Vector2(-12f, 0f);
             Vector2 max = w != null ? w.poolMaxXZ : new Vector2(12f, 30f);
@@ -634,7 +680,19 @@ namespace Aquaphobia
 
         // ------------------------------------------------------------------ state and safety
 
-        public void FillConfig(Dictionary<string, object> c)
+        public void FillConfig(Dictionary<string, object> config)
+        {
+            var c = new Dictionary<string, object>();
+            FillPoolConfig(c);
+            var site = AquaphobiaSite.Current;
+            foreach (var kv in c)
+            {
+                if (site != null && site.Excludes(kv.Key)) continue;
+                config[site != null ? site.ToCatalog(kv.Key) : kv.Key] = kv.Value;
+            }
+        }
+
+        void FillPoolConfig(Dictionary<string, object> c)
         {
             var s = current;
             c["intensity"] = s.intensity;
@@ -657,6 +715,13 @@ namespace Aquaphobia
             c["haptics"] = s.haptics;
             c["submergedView"] = s.submergedView;
             c["sudsPromptSeconds"] = Step(s.sudsPromptSeconds, 0, 300, 30);
+            if (AquaphobiaSite.HasSeaDepth) c["seaDepth"] = Step(s.seaDepth, 6, 60, 2);
+            if (AquaphobiaSite.HasSharks)
+            {
+                c["sharkCount"] = Step(s.sharkCount, 0, 8, 1);
+                c["sharkSize"] = s.sharkSize;
+                c["sharkDistance"] = Step(s.sharkDistance, 1, 100, 0.5);
+            }
         }
 
         /// <summary>Clamped to the catalog range and snapped to its step, so the website accepts the report.</summary>

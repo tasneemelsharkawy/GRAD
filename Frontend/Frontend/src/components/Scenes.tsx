@@ -4,6 +4,56 @@ import type { ParameterDefinition, SceneConfig } from "../lib/api";
 /** Illustrations for the scene cards (drawn, not screenshots of the VR scenes). */
 export function SceneArt({ slug, className = "" }: { slug: string; className?: string }) {
   const id = useId().replace(/:/g, "");
+  if (slug === "aquaphobia-sea") {
+    return (
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a beach and the sea">
+        <defs>
+          <linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#5b46b8" /></linearGradient>
+          <linearGradient id={`sea${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a8fd0" /><stop offset="1" stopColor="#7fd3f2" /></linearGradient>
+        </defs>
+        <rect width="320" height="180" fill={`url(#sky${id})`} />
+        <path d="M0 92h320v46H0z" fill={`url(#sea${id})`} />
+        <path d="M0 100l40-18 30 10v6H0zM320 98l-46-20-30 12v8h76z" fill="#3b2f7c" />
+        <path d="M0 138c40-8 80 4 120-2s90-10 130-4 50 4 70 2v48H0z" fill="#e9dcc0" />
+        <path d="M10 134c30-6 60 2 90-2s70-8 110-3 70 5 100 2" fill="none" stroke="#f4efff" strokeWidth="3" strokeLinecap="round" />
+        <path d="M232 150l14-22 14 22" fill="#f6e7b8" stroke="#f4efff" strokeWidth="2" strokeLinejoin="round" /><path d="M246 128v32" stroke="#f4efff" strokeWidth="2" />
+        <circle cx="64" cy="40" r="14" fill="#f6e7b8" opacity=".9" />
+      </svg>
+    );
+  }
+  if (slug.startsWith("thalassophobia")) {
+    return (
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a platform on the open sea">
+        <defs>
+          <linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#5b46b8" /></linearGradient>
+          <linearGradient id={`deep${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a8fd0" /><stop offset="1" stopColor="#0e1440" /></linearGradient>
+        </defs>
+        <rect width="320" height="180" fill={`url(#sky${id})`} />
+        <rect y="84" width="320" height="96" fill={`url(#deep${id})`} />
+        <path d="M0 92c30-4 60 4 90 0s60-4 90 0 60 4 90 0 40-4 50-2M0 104c34-4 64 4 96 0s64-4 96 0 64 4 96 0 26-2 32-1" fill="none" stroke="#e8f8ff" strokeWidth="2" opacity=".7" />
+        <path d="M112 96h96l-8 10h-80z" fill="#d9cdf6" stroke="#f4efff" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M120 96v-16M200 96v-16M120 82h80" stroke="#f4efff" strokeWidth="3" strokeLinecap="round" />
+        <path d="M160 108v60" stroke="#7fd3f2" strokeWidth="2" strokeDasharray="4 6" opacity=".6" />
+        <circle cx="64" cy="40" r="14" fill="#f6e7b8" opacity=".9" />
+      </svg>
+    );
+  }
+  if (slug.startsWith("squalophobia")) {
+    return (
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of an aquarium window with a shark">
+        <defs>
+          <linearGradient id={`tank${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7fd3f2" /><stop offset="1" stopColor="#2a4f9a" /></linearGradient>
+        </defs>
+        <rect width="320" height="180" fill="#2a2063" />
+        <rect x="28" y="24" width="264" height="120" rx="10" fill={`url(#tank${id})`} stroke="#f4efff" strokeWidth="4" />
+        <path d="M92 84c30-16 86-18 122-4l20-12-4 18 6 16-22-10c-36 12-90 10-122-8z" fill="#d9cdf6" />
+        <path d="M150 72l12-18 8 18z" fill="#d9cdf6" />
+        <circle cx="106" cy="83" r="2.5" fill="#2a2063" />
+        <path d="M48 136c10-8 18-8 28 0M244 136c8-10 18-12 28 0" fill="none" stroke="#3b2f7c" strokeWidth="6" strokeLinecap="round" />
+        <rect y="150" width="320" height="30" fill="#3b2f7c" />
+      </svg>
+    );
+  }
   if (slug.startsWith("aquaphobia")) {
     return (
       <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a poolside">

@@ -23,27 +23,36 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _NormalMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _ReflectionCube:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _WaterAlbedo:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: e69a3102bafe5ad46a508712bcb3b563, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AlbedoStrength: 0.18
+    - _AlbedoStrength: 0.22
+    - _CausticScale: 2.2
     - _CausticStrength: 0.5
     - _Clarity: 0.85
+    - _Gloss: 0.93
+    - _NormalTiling: 3.5
     - _Reflectivity: 0.5
     - _RefractionStrength: 0.045
+    - _SpecularStrength: 1.4
+    - _WaterLevelY: -0.15
     - _WaveScale: 1
     - _WaveSpeed: 0.5
     - _WaveStrength: 0.25
     m_Colors:
     - _DeepColor: {r: 0.008, g: 0.035, b: 0.089999996, a: 1}
-    - _ReflectionTint: {r: 0.02, g: 0.04, b: 0.049999982, a: 1}
+    - _ReflectionTint: {r: 0, g: 0, b: 0, a: 1}
     - _ShallowColor: {r: 0.079999976, g: 0.41999996, b: 0.54999995, a: 1}
     - _UnderColor: {r: 0.03, g: 0.17999998, b: 0.25999996, a: 1}
   m_BuildTextureStacks: []

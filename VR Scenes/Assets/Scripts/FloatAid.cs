@@ -79,6 +79,13 @@ namespace Aquaphobia
             float edgeX = water != null ? water.poolMinXZ.x : steps.x + 0.5f;
             restPosition = new Vector3(edgeX - 0.75f, rim + 0.03f, steps.z - 1.2f);
             restRotation = Quaternion.Euler(0f, 0f, 0f);
+            var site = AquaphobiaSite.Current;
+            if (site != null)
+            {
+                restPosition = site.floatRestPosition;
+                restPosition.y = AquaphobiaSite.GroundY(restPosition, restPosition.y) + 0.03f;
+                restRotation = Quaternion.Euler(site.floatRestEuler);
+            }
             board.transform.SetPositionAndRotation(restPosition, restRotation);
         }
 
