@@ -156,11 +156,12 @@ test("sessions: create with scene configuration, patient view hides private fiel
   const when = new Date(Date.now() + 2 * 3600_000).toISOString();
   let r = await call("POST", "/api/sessions", { cookie: state.therapist, body: { patientId: state.patientId, sceneId: state.aqua.id, scheduledAt: when, plannedMinutes: 20, goal: "Stay calm at 5 m", sceneConfig: { distanceFromPool: 50 } } });
   assert.equal(r.status, 400, "out-of-range parameter is rejected");
-  r = await call("POST", "/api/sessions", { cookie: state.therapist, body: { patientId: state.patientId, sceneId: state.aqua.id, scheduledAt: when, plannedMinutes: 20, goal: "Stay calm at 5 m", sceneConfig: { distanceFromPool: 6.5, crowdSize: 2 } } });
+  r = await call("POST", "/api/sessions", { cookie: state.therapist, body: { patientId: state.patientId, sceneId: state.aqua.id, scheduledAt: when, plannedMinutes: 20, goal: "Stay calm at 5 m", sceneConfig: { distanceFromPool: 6.5, poolActivity: 20 } } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   state.sessionId = r.body.session.id;
   assert.equal(r.body.session.sceneConfig.distanceFromPool, 6.5);
-  assert.equal(r.body.session.sceneConfig.waterDepth, 1.2, "defaults fill the rest");
+  assert.equal(r.body.session.sceneConfig.waterDepth, 0, "defaults fill the rest");
+  assert.equal(r.body.session.sceneConfig.exposureStage, 1);
   assert.equal(r.body.session.vr.status, "NOT_CONNECTED");
   r = await call("GET", `/api/sessions/${state.sessionId}`, { cookie: state.patient });
   assert.equal(r.status, 200);
@@ -179,9 +180,9 @@ test("starting requires the safety checklist; AI and scene commands are honest w
   r = await call("POST", `/api/sessions/${state.sessionId}/start`, { cookie: state.therapist });
   assert.equal(r.status, 200);
   assert.equal(r.body.session.status, "IN_PROGRESS");
-  r = await call("PATCH", `/api/sessions/${state.sessionId}`, { cookie: state.therapist, body: { sceneConfig: { crowdSize: 0 } } });
+  r = await call("PATCH", `/api/sessions/${state.sessionId}`, { cookie: state.therapist, body: { sceneConfig: { poolActivity: 0 } } });
   assert.equal(r.status, 409, "config is locked once started");
-  r = await call("POST", `/api/sessions/${state.sessionId}/commands`, { cookie: state.therapist, body: { changes: { crowdSize: 0 } } });
+  r = await call("POST", `/api/sessions/${state.sessionId}/commands`, { cookie: state.therapist, body: { changes: { poolActivity: 0 } } });
   assert.equal(r.status, 409);
   assert.equal(r.body.code, "VR_NOT_CONNECTED");
   r = await call("GET", "/api/assistant/status", { cookie: state.therapist });
@@ -220,20 +221,50 @@ test("VR client: pairing, heartbeat, telemetry, command delivery and confirmatio
   assert.deepEqual(r.body.command.changes, [{ parameter: "distanceFromPool", value: 8, previous: 6.5 }]);
   r = await call("GET", "/api/vr/commands", { bearer: vr });
   assert.equal(r.body.commands.length, 1);
+  assert.equal(typeof r.body.commands[0].ageSeconds, "number", "the headset gets the command's age to refuse stale increases");
+  assert.ok(r.body.commands[0].ageSeconds >= 0 && r.body.commands[0].ageSeconds < 60);
   const commandId = r.body.commands[0].id;
   assert.equal((await call("GET", "/api/vr/commands", { bearer: vr })).body.commands.length, 0, "delivered once");
   r = await call("POST", `/api/vr/commands/${commandId}/result`, { bearer: vr, body: { status: "APPLIED" } });
   assert.equal(r.status, 200);
   r = await call("GET", `/api/sessions/${state.sessionId}`, { cookie: state.therapist });
   assert.equal(r.body.session.sceneConfig.distanceFromPool, 8, "config follows what the VR app applied");
+
+  // A stage change implies other settings: the VR app reports everything it applied.
+  r = await call("POST", `/api/sessions/${state.sessionId}/commands`, { cookie: state.therapist, body: { changes: { exposureStage: 6 } } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await call("GET", "/api/vr/commands", { bearer: vr });
+  r = await call("POST", `/api/vr/commands/${r.body.commands[0].id}/result`, { bearer: vr, body: { status: "APPLIED", appliedConfig: { exposureStage: 6, distanceFromPool: 0, waterDepth: 0.25, notAKey: 1 } } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await call("GET", `/api/sessions/${state.sessionId}`, { cookie: state.therapist });
+  assert.equal(r.body.session.sceneConfig.waterDepth, 0.25, "config follows the applied configuration");
+  assert.equal(r.body.session.sceneConfig.notAKey, undefined, "unknown keys are ignored");
+
+  // Patient-side changes (here an exit lowers the stage) are reported as parameter.applied and update the config.
+  r = await call("POST", "/api/vr/telemetry", { bearer: vr, body: { events: [
+    { type: "patient.stop_requested", data: { signal: "emergency_exit" } },
+    { type: "parameter.applied", data: { reason: "emergency_exit", exposureStage: 1, distanceFromPool: 4.5, waterDepth: 0 } },
+    { type: "suds.reported", data: { value: 60, context: "stage_change", stage: 1 } },
+    { type: "stage.summary", data: { stage: 6, seconds: 240, sudsFirst: 70, sudsPeak: 80, sudsLast: 40 } },
+    { type: "cybersickness.reported", data: { level: 1 } },
+  ] } });
+  assert.equal(r.status, 202, JSON.stringify(r.body));
+  r = await call("GET", `/api/sessions/${state.sessionId}`, { cookie: state.therapist });
+  assert.equal(r.body.session.sceneConfig.exposureStage, 1);
+  assert.equal(r.body.session.sceneConfig.waterDepth, 0);
+  r = await call("POST", "/api/vr/telemetry", { bearer: vr, body: { events: [{ type: "parameter.applied", data: { waterDepth: 9 } }] } });
+  assert.equal(r.status, 202);
+  r = await call("GET", `/api/sessions/${state.sessionId}`, { cookie: state.therapist });
+  assert.equal(r.body.session.sceneConfig.waterDepth, 0, "invalid applied values don't change the stored config");
+
   r = await call("GET", `/api/sessions/${state.sessionId}/events`, { cookie: state.therapist });
   const types = r.body.events.map((e: any) => e.type);
-  for (const t of ["session.started", "vr.connected", "vr.scene.loaded", "command.approved", "command.applied"]) assert.ok(types.includes(t), `missing ${t}`);
+  for (const t of ["session.started", "vr.connected", "vr.scene.loaded", "command.approved", "command.applied", "vr.suds.reported", "vr.stage.summary", "vr.cybersickness.reported"]) assert.ok(types.includes(t), `missing ${t}`);
   state.vr = vr;
 });
 
 test("completing a session ends the VR link and shares the summary only when chosen", async () => {
-  let r = await call("POST", `/api/sessions/${state.sessionId}/complete`, { cookie: state.therapist, body: { anxietyPeak: 8, anxietyAfter: 4, notes: "Private note", nextStep: "REPEAT", summaryShared: true } });
+  let r = await call("POST", `/api/sessions/${state.sessionId}/complete`, { cookie: state.therapist, body: { anxietyPeak: 8, anxietyAfter: 4, notes: "Private note", realWaterTest: "Stood at the edge of a real pool for 5 minutes", nextStep: "REPEAT", summaryShared: true } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.session.status, "COMPLETED");
   assert.equal((await call("POST", "/api/vr/heartbeat", { bearer: state.vr, body: {} })).status, 401, "VR token revoked");
@@ -241,6 +272,7 @@ test("completing a session ends the VR link and shares the summary only when cho
   assert.equal(r.body.session.summary.anxietyBefore, 7);
   assert.equal(r.body.session.summary.anxietyAfter, 4);
   assert.equal(r.body.session.notes, undefined);
+  assert.equal(r.body.session.realWaterTest, undefined, "the real-water test result is private to the therapist");
   r = await call("GET", "/api/dashboard", { cookie: state.patient });
   assert.equal(r.body.progress.completedSessions, 1);
   assert.equal(r.body.progress.latestAnxietyChange, -3);

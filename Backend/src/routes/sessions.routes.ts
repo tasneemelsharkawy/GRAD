@@ -55,6 +55,7 @@ export function serializeSession(s: SessionWithRelations, role: string) {
       anxietyPeak: s.anxietyPeak,
       anxietyAfter: s.anxietyAfter,
       notes: s.notes,
+      realWaterTest: s.realWaterTest,
       nextStep: s.nextStep,
       summaryShared: s.summaryShared,
       durationMinutes: minutesBetween(s.startedAt, s.endedAt),
@@ -226,6 +227,8 @@ const updateSchema = z.object({
   anxietyPeak: anxiety.optional(),
   anxietyAfter: anxiety.optional(),
   notes: z.string().trim().max(5000).nullable().optional(),
+  // Result of a behavioural test in real water after VR treatment (research brief 6.4). Private to the therapist.
+  realWaterTest: z.string().trim().max(2000).nullable().optional(),
   nextStep: z.enum(["REPEAT", "RAISE", "LOWER", "OTHER"]).nullable().optional(),
   summaryShared: z.boolean().optional(),
 }).strict();
@@ -236,7 +239,7 @@ router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) =>
   requireStatus(session, ["SCHEDULED", "IN_PROGRESS", "COMPLETED"], "edit");
   const planning = ["scheduledAt", "plannedMinutes", "goal", "sceneId", "sceneConfig"].filter((k) => k in input);
   const preparation = ["checklist", "anxietyBefore"].filter((k) => k in input);
-  const results = ["anxietyPeak", "anxietyAfter", "notes", "nextStep", "summaryShared"].filter((k) => k in input);
+  const results = ["anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared"].filter((k) => k in input);
   if (planning.length && session.status !== "SCHEDULED") throw conflict("The plan and scene settings can be changed only before the session starts. During a session, send scene changes to the VR application instead.", "INVALID_STATUS");
   if (preparation.length && session.status === "COMPLETED") throw conflict("Preparation can't be changed after the session ended.", "INVALID_STATUS");
   if (results.length && session.status === "SCHEDULED") throw conflict("Results can be recorded once the session has started.", "INVALID_STATUS");
@@ -257,7 +260,7 @@ router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) =>
     data.sceneConfig = configFor(session.scene, input.sceneConfig, session.sceneConfig as SceneConfig | null);
   }
   if (input.checklist) data.checklist = input.checklist;
-  for (const key of ["anxietyBefore", "anxietyPeak", "anxietyAfter", "notes", "nextStep", "summaryShared"] as const) {
+  for (const key of ["anxietyBefore", "anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared"] as const) {
     if (input[key] !== undefined) (data as Record<string, unknown>)[key] = input[key];
   }
   const updated = await prisma.therapySession.update({ where: { id: session.id }, data, include: sessionInclude });
@@ -290,6 +293,8 @@ const completeSchema = z.object({
   anxietyPeak: anxiety.optional(),
   anxietyAfter: anxiety.optional(),
   notes: z.string().trim().max(5000).nullable().optional(),
+  // Result of a behavioural test in real water after VR treatment (research brief 6.4). Private to the therapist.
+  realWaterTest: z.string().trim().max(2000).nullable().optional(),
   nextStep: z.enum(["REPEAT", "RAISE", "LOWER", "OTHER"]).nullable().optional(),
   summaryShared: z.boolean().optional(),
 }).strict();

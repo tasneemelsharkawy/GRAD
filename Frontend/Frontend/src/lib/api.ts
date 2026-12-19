@@ -94,7 +94,7 @@ export type TherapySession = {
   goal?: string | null; sceneConfig?: SceneConfig | null; sceneParameters?: ParameterDefinition[];
   checklist?: { consent: boolean; healthScreening: boolean; stopSignal: boolean };
   anxietyBefore?: number | null; anxietyPeak?: number | null; anxietyAfter?: number | null; notes?: string | null;
-  nextStep?: "REPEAT" | "RAISE" | "LOWER" | "OTHER" | null; summaryShared?: boolean; durationMinutes?: number | null;
+  nextStep?: "REPEAT" | "RAISE" | "LOWER" | "OTHER" | null; summaryShared?: boolean; realWaterTest?: string | null; durationMinutes?: number | null;
   vr?: { status: VrStatus; pairingExpiresAt: string | null; connectedAt: string | null; lastSeenAt: string | null; deviceName: string | null; clientState: string | null; streamAvailable: boolean };
   // Patient view only
   summary?: { durationMinutes: number | null; anxietyBefore: number | null; anxietyAfter: number | null; anxietyPeak: number | null } | null;

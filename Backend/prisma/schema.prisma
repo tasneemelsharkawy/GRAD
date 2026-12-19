@@ -293,6 +293,8 @@ model TherapySession {
   anxietyAfter   Int?
   // Private to the therapist.
   notes          String?
+  // Behavioural test in real water after VR treatment (whether gains transfer). Private to the therapist.
+  realWaterTest  String?
   nextStep       String?
   // When true the patient sees the summary (scene, duration, anxiety change).
   summaryShared  Boolean       @default(false)
