@@ -1,0 +1,550 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace MindWell
+{
+    public enum LinkState
+    {
+        /// <summary>No pairing code entered yet. The app works fully on its own.</summary>
+        NotPaired,
+        Connecting,
+        Connected,
+        /// <summary>The connection dropped. The scene stays stable; the link keeps retrying.</summary>
+        Reconnecting,
+        /// <summary>The therapist disconnected or the session ended. A new pairing code is needed.</summary>
+        Ended
+    }
+
+    /// <summary>
+    /// Connects the headset to the MindWell website (GRAD backend) using its VR contract, docs/VR_INTEGRATION.md:
+    ///   POST /api/vr/connect   pairing code -> session-scoped token, session plan and scene configuration
+    ///   POST /api/vr/heartbeat every few seconds with the app state (LOADING, READY, RUNNING, PAUSED, STOPPED)
+    ///   GET  /api/vr/commands  therapist-approved setting changes (delivered once), then
+    ///   POST /api/vr/commands/{id}/result APPLIED or FAILED, with the configuration actually applied
+    ///   POST /api/vr/telemetry session events (SUDS, stages, comfort, interactions)
+    ///   POST /api/vr/disconnect
+    ///
+    /// Safety: the link can only deliver setting changes, which the router and the scene validate. When the
+    /// connection drops, nothing is replayed: a change that raises exposure and may have waited offline is refused,
+    /// the scene stays as it is, and the patient is told. The emergency exit never depends on this link.
+    ///
+    /// Server address: Application.persistentDataPath/mindwell_link.json  {"baseUrl":"https://api.example.org"}
+    /// or the inspector value. Plain http is accepted only for this computer or the local network (testing).
+    /// </summary>
+    [DefaultExecutionOrder(-190)]
+    public class GradLink : MonoBehaviour
+    {
+        public static GradLink Instance { get; private set; }
+
+        [Tooltip("Backend address without /api. Overridden by mindwell_link.json in the persistent data folder.")]
+        public string baseUrl = "http://localhost:3000";
+        [Tooltip("How often approved therapist commands are fetched while the session is in progress.")]
+        public float commandPollSeconds = 2f;
+        [Tooltip("How often queued telemetry is sent.")]
+        public float telemetryFlushSeconds = 2f;
+        [Tooltip("Retry interval while the connection is lost.")]
+        public float reconnectRetrySeconds = 3f;
+        [Tooltip("A command that raises exposure and is older than this (seconds since the therapist approved it) is refused.")]
+        public float maxRaiseCommandAgeSeconds = 45f;
+        public float requestTimeoutSeconds = 8f;
+
+        public LinkState State { get; private set; } = LinkState.NotPaired;
+        public bool IsConnected => State == LinkState.Connected;
+        public string StatusMessage { get; private set; } = "Not connected to a therapist. The exercise works on its own.";
+        public string SessionStatus { get; private set; }
+        public string SceneSlug { get; private set; }
+        public string SceneName { get; private set; }
+        public int PlannedMinutes { get; private set; }
+        public string ServerHost { get { try { return new Uri(baseUrl).Host; } catch { return baseUrl; } } }
+
+        public event Action Changed;
+
+        const int MaxQueuedEvents = 1000;
+        const int MaxEventsPerRequest = 50;
+
+        string token;
+        float heartbeatInterval = 10f, nextHeartbeat, nextPoll, nextFlush;
+        bool heartbeatBusy, pollBusy, flushBusy, resultBusy, firstPollAfterReconnect;
+        string lastClientState, lastSentConfigJson;
+        readonly List<Dictionary<string, object>> telemetryQueue = new List<Dictionary<string, object>>();
+        readonly List<PendingResult> pendingResults = new List<PendingResult>();
+
+        class PendingResult { public string id; public string json; }
+
+        // ------------------------------------------------------------------ lifecycle
+
+        void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(this); return; }
+            Instance = this;
+            LoadConfig();
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        void OnEnable()
+        {
+            if (SessionCommandRouter.Instance != null) SessionCommandRouter.Instance.StateChanged += OnRouterStateChanged;
+        }
+
+        void Start()
+        {
+            // the router is created in the same bootstrap, so subscribe again once both exist
+            if (SessionCommandRouter.Instance != null)
+            {
+                SessionCommandRouter.Instance.StateChanged -= OnRouterStateChanged;
+                SessionCommandRouter.Instance.StateChanged += OnRouterStateChanged;
+            }
+        }
+
+        void OnDisable()
+        {
+            if (SessionCommandRouter.Instance != null) SessionCommandRouter.Instance.StateChanged -= OnRouterStateChanged;
+        }
+
+        void OnApplicationQuit()
+        {
+            if (string.IsNullOrEmpty(token)) return;
+            // best effort: the backend also notices the missing heartbeat
+            var req = MakeRequest("POST", "/api/vr/disconnect", "{}");
+            req.SendWebRequest();
+        }
+
+        void LoadConfig()
+        {
+            try
+            {
+                string path = Path.Combine(Application.persistentDataPath, "mindwell_link.json");
+                if (!File.Exists(path)) return;
+                var d = MiniJson.ParseObject(File.ReadAllText(path));
+                string url = MiniJson.Str(d, "baseUrl");
+                if (!string.IsNullOrEmpty(url)) baseUrl = url.TrimEnd('/');
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("MindWell: could not read mindwell_link.json: " + e.Message);
+            }
+        }
+
+        /// <summary>https anywhere; http only for this computer or private network addresses (development).</summary>
+        public static bool IsAllowedServer(string url, out string error)
+        {
+            error = null;
+            Uri uri;
+            try { uri = new Uri(url); }
+            catch { error = "The server address is not valid."; return false; }
+            if (uri.Scheme == Uri.UriSchemeHttps) return true;
+            if (uri.Scheme != Uri.UriSchemeHttp) { error = "The server address must start with https://."; return false; }
+            string h = uri.Host;
+            bool local = h == "localhost" || h.EndsWith(".local") || h.StartsWith("127.") || h.StartsWith("10.") || h.StartsWith("192.168.");
+            if (!local && h.StartsWith("172."))
+            {
+                var parts = h.Split('.');
+                if (parts.Length > 1 && int.TryParse(parts[1], out int second)) local = second >= 16 && second <= 31;
+            }
+            if (!local) error = "Use an https:// server address. Plain http is only allowed on the local network.";
+            return local;
+        }
+
+        // ------------------------------------------------------------------ pairing
+
+        public void Pair(string pairingCode)
+        {
+            string code = (pairingCode ?? "").Trim().ToUpperInvariant();
+            if (code.Length != 6) { SetStatus(State, "A pairing code has 6 characters."); return; }
+            if (!IsAllowedServer(baseUrl, out string urlError)) { SetStatus(LinkState.NotPaired, urlError); return; }
+            if (State == LinkState.Connecting) return;
+            StartCoroutine(PairRoutine(code));
+        }
+
+        IEnumerator PairRoutine(string code)
+        {
+            SetStatus(LinkState.Connecting, "Connecting to your therapist...");
+            var body = new Dictionary<string, object>
+            {
+                { "pairingCode", code },
+                { "deviceName", Truncate(SystemInfo.deviceModel, 80) },
+                { "clientVersion", Truncate("mindwell-unity/" + Application.version, 40) }
+            };
+            using (var req = MakeRequest("POST", "/api/vr/connect", MiniJson.Serialize(body), authorised: false))
+            {
+                yield return req.SendWebRequest();
+                if (req.result != UnityWebRequest.Result.Success)
+                {
+                    string msg = ErrorMessage(req, "Could not connect. Check the code and the network, then try again.");
+                    SetStatus(LinkState.NotPaired, msg);
+                    SessionLog.Event("PairingFailed", msg);
+                    yield break;
+                }
+                Dictionary<string, object> d;
+                try { d = MiniJson.ParseObject(req.downloadHandler.text); }
+                catch { SetStatus(LinkState.NotPaired, "The server sent an unexpected answer."); yield break; }
+
+                token = MiniJson.Str(d, "token");
+                heartbeatInterval = Mathf.Clamp((float)MiniJson.Num(d, "heartbeatIntervalSeconds", 10), 2f, 30f);
+                if (string.IsNullOrEmpty(token)) { SetStatus(LinkState.NotPaired, "The server did not accept the pairing."); yield break; }
+
+                lastSentConfigJson = null;
+                lastClientState = null;
+                firstPollAfterReconnect = false;
+                SetStatus(LinkState.Connected, "Connected to your therapist.");
+                SessionLog.Event("TherapistLinkPaired");
+                ApplySession(MiniJson.Obj(d, "session"));
+                nextHeartbeat = Time.unscaledTime + heartbeatInterval;
+                nextPoll = Time.unscaledTime + 0.5f;
+            }
+        }
+
+        /// <summary>The therapist's plan: scene check, planned length, and the configuration if the exposure has not started.</summary>
+        void ApplySession(Dictionary<string, object> session)
+        {
+            if (session == null) return;
+            SessionStatus = MiniJson.Str(session, "status");
+            PlannedMinutes = (int)MiniJson.Num(session, "plannedMinutes", 0);
+            var scene = MiniJson.Obj(session, "scene");
+            SceneSlug = MiniJson.Str(scene, "slug");
+            SceneName = MiniJson.Str(scene, "name");
+
+            var router = SessionCommandRouter.Instance;
+            var env = router != null ? router.Environment : null;
+            if (scene == null) { SetStatus(State, "Connected. Your therapist has not chosen a scene yet."); return; }
+            if (env == null) return;
+            if (SceneSlug != env.SceneSlug)
+            {
+                SetStatus(State, $"Connected, but this session uses \"{SceneName}\", which is not the scene open in this app.");
+                QueueTelemetry("error", new Dictionary<string, object> { { "message", $"Scene mismatch: session uses {SceneSlug}, headset runs {env.SceneSlug}" } });
+                return;
+            }
+            env.OnSessionLinked(PlannedMinutes);
+            // the router's own scene.loaded fires before pairing and is dropped, so confirm the scene now
+            QueueTelemetry("scene.loaded", new Dictionary<string, object> { { "sceneSlug", env.SceneSlug }, { "stage", env.CurrentStageId } });
+
+            var config = MiniJson.Obj(session, "sceneConfig");
+            string hostState = router.Host != null ? router.Host.SessionStateName : "NotStarted";
+            if (config != null && hostState == "NotStarted")
+            {
+                var changes = new List<ParameterChange>();
+                foreach (var kv in config) changes.Add(new ParameterChange(kv.Key, kv.Value));
+                var r = router.HandleChanges("plan", changes, CommandOrigin.Plan);
+                if (!r.ok) QueueTelemetry("error", new Dictionary<string, object> { { "message", "Session plan not applied: " + r.message } });
+            }
+            // in every case report what the scene really runs with (after an offline exit this differs from the plan)
+            ReportConfig(hostState == "NotStarted" ? "plan" : "reconnected", force: true);
+        }
+
+        /// <summary>Ends the connection from the headset (menu button).</summary>
+        public void Disconnect()
+        {
+            if (string.IsNullOrEmpty(token)) { SetStatus(LinkState.NotPaired, "Not connected."); return; }
+            var req = MakeRequest("POST", "/api/vr/disconnect", "{}");
+            req.SendWebRequest().completed += _ => req.Dispose();
+            End(LinkState.NotPaired, "Disconnected from your therapist. The exercise works on its own.", notifyPatient: false);
+        }
+
+        void End(LinkState state, string message, bool notifyPatient)
+        {
+            token = null;
+            pendingResults.Clear();
+            SetStatus(state, message);
+            if (notifyPatient) SessionCommandRouter.Instance?.OnLinkEnded(message);
+        }
+
+        // ------------------------------------------------------------------ loop
+
+        void Update()
+        {
+            if (string.IsNullOrEmpty(token)) return;
+            float now = Time.unscaledTime;
+
+            if (!heartbeatBusy && now >= nextHeartbeat) StartCoroutine(Heartbeat());
+
+            if (State != LinkState.Connected) return;
+            if (!pollBusy && now >= nextPoll && SessionStatus == "IN_PROGRESS") StartCoroutine(PollCommands());
+            if (!resultBusy && pendingResults.Count > 0) StartCoroutine(SendPendingResults());
+            if (!flushBusy && now >= nextFlush && telemetryQueue.Count > 0) StartCoroutine(FlushTelemetry());
+        }
+
+        string ClientState()
+        {
+            var host = SessionCommandRouter.Instance != null ? SessionCommandRouter.Instance.Host : null;
+            if (host == null) return "LOADING";
+            switch (host.SessionStateName)
+            {
+                case "Running": return "RUNNING";
+                case "Paused": return "PAUSED";
+                case "Stopped": return "STOPPED";
+                default: return "READY";
+            }
+        }
+
+        void OnRouterStateChanged()
+        {
+            if (string.IsNullOrEmpty(token)) return;
+            // a new app state is reported right away rather than at the next regular heartbeat
+            if (ClientState() != lastClientState) nextHeartbeat = Mathf.Min(nextHeartbeat, Time.unscaledTime + 0.2f);
+            ReportConfig(null, force: false);
+        }
+
+        IEnumerator Heartbeat()
+        {
+            heartbeatBusy = true;
+            string state = ClientState();
+            using (var req = MakeRequest("POST", "/api/vr/heartbeat", MiniJson.Serialize(new Dictionary<string, object> { { "state", state } })))
+            {
+                yield return req.SendWebRequest();
+                heartbeatBusy = false;
+                if (string.IsNullOrEmpty(token)) yield break;   // disconnected meanwhile
+
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    lastClientState = state;
+                    nextHeartbeat = Time.unscaledTime + heartbeatInterval;
+                    Dictionary<string, object> d = null;
+                    try { d = MiniJson.ParseObject(req.downloadHandler.text); } catch { /* keep going */ }
+                    string status = MiniJson.Str(d, "sessionStatus");
+                    if (!string.IsNullOrEmpty(status)) SessionStatus = status;
+
+                    if (State == LinkState.Reconnecting)
+                    {
+                        // nothing that queued while offline may raise exposure (see PollCommands)
+                        firstPollAfterReconnect = true;
+                        SetStatus(LinkState.Connected, "Connected to your therapist again.");
+                        SessionCommandRouter.Instance?.OnLinkRestored();
+                        ReportConfig("reconnected", force: true);
+                    }
+                    if (status == "COMPLETED" || status == "CANCELLED")
+                    {
+                        End(LinkState.Ended, "Your therapist has ended the session online. You can keep going here or finish when you are ready.", true);
+                        yield break;
+                    }
+                    if (MiniJson.Num(d, "pendingCommands") > 0) nextPoll = Time.unscaledTime;
+                }
+                else if (req.responseCode == 401)
+                {
+                    End(LinkState.Ended, "The connection to your therapist has ended. The scene stays as it is. You can pause or finish at any time.", true);
+                }
+                else
+                {
+                    nextHeartbeat = Time.unscaledTime + reconnectRetrySeconds;
+                    if (State == LinkState.Connected)
+                    {
+                        SetStatus(LinkState.Reconnecting, "Connection lost. Trying again... Nothing changes in the scene meanwhile.");
+                        SessionCommandRouter.Instance?.OnLinkLost();
+                    }
+                }
+            }
+        }
+
+        IEnumerator PollCommands()
+        {
+            pollBusy = true;
+            using (var req = MakeRequest("GET", "/api/vr/commands", null))
+            {
+                yield return req.SendWebRequest();
+                nextPoll = Time.unscaledTime + commandPollSeconds;
+                pollBusy = false;
+                if (req.result != UnityWebRequest.Result.Success) yield break;   // the heartbeat handles lost connections
+
+                List<object> commands = null;
+                try { commands = MiniJson.Arr(MiniJson.ParseObject(req.downloadHandler.text), "commands"); }
+                catch { yield break; }
+                bool afterReconnect = firstPollAfterReconnect;
+                firstPollAfterReconnect = false;
+                if (commands == null) yield break;
+
+                foreach (var o in commands)
+                {
+                    if (!(o is Dictionary<string, object> cmd)) continue;
+                    string id = MiniJson.Str(cmd, "id");
+                    if (string.IsNullOrEmpty(id)) continue;
+                    var changes = new List<ParameterChange>();
+                    var list = MiniJson.Arr(cmd, "changes");
+                    if (list != null)
+                        foreach (var c in list)
+                            if (c is Dictionary<string, object> ch && MiniJson.Str(ch, "parameter") is string key)
+                                changes.Add(new ParameterChange(key, ch.TryGetValue("value", out object v) ? v : null));
+
+                    double age = MiniJson.Num(cmd, "ageSeconds", -1);
+                    bool stale = afterReconnect || age > maxRaiseCommandAgeSeconds;
+                    var router = SessionCommandRouter.Instance;
+                    ChangeResult r = router != null
+                        ? router.HandleChanges(id, changes, CommandOrigin.Therapist, stale)
+                        : ChangeResult.Fail("The headset is still loading.");
+
+                    var config = router != null ? router.CurrentConfig() : null;
+                    string configJson = config != null ? MiniJson.Serialize(config) : null;
+                    if (configJson != null) lastSentConfigJson = configJson;
+                    var body = new Dictionary<string, object>
+                    {
+                        { "status", r.ok ? "APPLIED" : "FAILED" },
+                        { "message", Truncate(r.message, 500) }
+                    };
+                    if (config != null) body["appliedConfig"] = config;
+                    pendingResults.Add(new PendingResult { id = id, json = MiniJson.Serialize(body) });
+                }
+            }
+        }
+
+        IEnumerator SendPendingResults()
+        {
+            resultBusy = true;
+            while (pendingResults.Count > 0 && State == LinkState.Connected)
+            {
+                var p = pendingResults[0];
+                using (var req = MakeRequest("POST", "/api/vr/commands/" + UnityWebRequest.EscapeURL(p.id) + "/result", p.json))
+                {
+                    yield return req.SendWebRequest();
+                    if (req.result == UnityWebRequest.Result.Success || (req.responseCode >= 400 && req.responseCode < 500))
+                        pendingResults.Remove(p);   // done, or the server will never accept it (e.g. already reported)
+                    else break;                      // network trouble: retry later
+                }
+            }
+            resultBusy = false;
+        }
+
+        // ------------------------------------------------------------------ telemetry and configuration reports
+
+        public void QueueTelemetry(string type, Dictionary<string, object> data)
+        {
+            if (State == LinkState.NotPaired || State == LinkState.Ended || State == LinkState.Connecting) return;
+            var e = new Dictionary<string, object>
+            {
+                { "type", type },
+                { "occurredAt", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
+                { "data", Sanitise(data) }
+            };
+            telemetryQueue.Add(e);
+            if (telemetryQueue.Count > MaxQueuedEvents) telemetryQueue.RemoveAt(0);
+        }
+
+        static Dictionary<string, object> Sanitise(Dictionary<string, object> data)
+        {
+            var clean = new Dictionary<string, object>();
+            if (data == null) return clean;
+            foreach (var kv in data)
+            {
+                object v = kv.Value;
+                switch (v)
+                {
+                    case null: case bool _: case double _: break;
+                    case float f: v = Math.Round(f, 3); break;
+                    case int n: v = (double)n; break;
+                    case long l: v = (double)l; break;
+                    case string s: v = Truncate(s, 500); break;
+                    default: v = Truncate(MiniJson.Serialize(v), 500); break;
+                }
+                clean[Truncate(kv.Key, 60)] = v;
+            }
+            return clean;
+        }
+
+        IEnumerator FlushTelemetry()
+        {
+            flushBusy = true;
+            int count = Mathf.Min(MaxEventsPerRequest, telemetryQueue.Count);
+            var batch = telemetryQueue.GetRange(0, count);
+            string json = MiniJson.Serialize(new Dictionary<string, object> { { "events", batch } });
+            using (var req = MakeRequest("POST", "/api/vr/telemetry", json))
+            {
+                yield return req.SendWebRequest();
+                if (req.result == UnityWebRequest.Result.Success || req.responseCode == 400)
+                {
+                    // 400 = the server rejected the batch (e.g. an unknown type in an older backend): drop it, the
+                    // local session log still has every event
+                    if (req.responseCode == 400) Debug.LogWarning("MindWell: telemetry batch rejected: " + req.downloadHandler.text);
+                    telemetryQueue.RemoveRange(0, Mathf.Min(count, telemetryQueue.Count));
+                    nextFlush = Time.unscaledTime + (telemetryQueue.Count > 0 ? 0.2f : telemetryFlushSeconds);
+                }
+                else nextFlush = Time.unscaledTime + telemetryFlushSeconds;
+            }
+            flushBusy = false;
+        }
+
+        /// <summary>
+        /// Sends the configuration the scene actually runs with (parameter.applied) when it changed for a reason the
+        /// dashboard did not request: a stage implied other settings, the patient used the exit, or a reconnection.
+        /// </summary>
+        void ReportConfig(string reason, bool force)
+        {
+            var router = SessionCommandRouter.Instance;
+            if (router == null || router.Environment == null || State == LinkState.NotPaired || State == LinkState.Ended) return;
+            if (SceneSlug != null && SceneSlug != router.Environment.SceneSlug) return;
+            var config = router.CurrentConfig();
+            string json = MiniJson.Serialize(config);
+            if (!force && json == lastSentConfigJson) return;
+            string previous = lastSentConfigJson;
+            lastSentConfigJson = json;
+
+            var data = new Dictionary<string, object>(config)
+            {
+                ["parameter"] = ChangedKeys(previous, config),
+                ["reason"] = reason ?? router.Environment.LastChangeReason ?? "scene"
+            };
+            QueueTelemetry("parameter.applied", data);
+        }
+
+        static string ChangedKeys(string previousJson, Dictionary<string, object> now)
+        {
+            Dictionary<string, object> before = null;
+            try { before = previousJson != null ? MiniJson.ParseObject(previousJson) : null; } catch { }
+            if (before == null) return "all";
+            var keys = new List<string>();
+            foreach (var kv in now)
+                if (!before.TryGetValue(kv.Key, out object old) || MiniJson.Serialize(old) != MiniJson.Serialize(kv.Value))
+                    keys.Add(kv.Key);
+            return keys.Count == 0 ? "none" : string.Join(", ", keys);
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        UnityWebRequest MakeRequest(string method, string path, string json, bool authorised = true)
+        {
+            var req = new UnityWebRequest(baseUrl.TrimEnd('/') + path, method)
+            {
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = Mathf.CeilToInt(requestTimeoutSeconds)
+            };
+            if (json != null)
+            {
+                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
+                req.SetRequestHeader("Content-Type", "application/json");
+            }
+            req.SetRequestHeader("Accept", "application/json");
+            if (authorised && !string.IsNullOrEmpty(token)) req.SetRequestHeader("Authorization", "Bearer " + token);
+            return req;
+        }
+
+        static string ErrorMessage(UnityWebRequest req, string fallback)
+        {
+            try
+            {
+                string msg = MiniJson.Str(MiniJson.ParseObject(req.downloadHandler.text), "message");
+                if (!string.IsNullOrEmpty(msg)) return msg;
+            }
+            catch { }
+            return req.result == UnityWebRequest.Result.ConnectionError ? "The server could not be reached. Check the network and try again." : fallback;
+        }
+
+        static string Truncate(string s, int max) => s == null ? null : s.Length <= max ? s : s.Substring(0, max);
+
+        void SetStatus(LinkState state, string message)
+        {
+            bool changed = state != State || message != StatusMessage;
+            State = state;
+            StatusMessage = message;
+            if (changed)
+            {
+                SessionCommandRouter.Instance?.MarkDirty();
+                Changed?.Invoke();
+            }
+        }
+    }
+}

@@ -1,11 +1,12 @@
 # MindWell
 
 A therapist-guided mental-health platform. The website manages patients, therapists, sessions and VR scene
-settings. A Unity VR application (not built yet) will run the immersive scenes, and an AI assistant (not connected
-yet) will turn therapist instructions into validated scene changes. The website is prepared for both.
+settings. The Unity VR application in `VR Scenes/` runs the immersive scenes on Meta Quest (aquaphobia so far), and
+an AI assistant (not connected yet) will turn therapist instructions into validated scene changes.
 
 - `Backend/`: Express 5 + Prisma 7 + PostgreSQL API (port 3000).
 - `Frontend/Frontend/`: React 19 + Vite site (port 5173).
+- `VR Scenes/`: Unity 6 project for Meta Quest with the VR scenes ([how to open it](VR%20Scenes/README.md)).
 - `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md).
 
 ## Running locally
@@ -83,6 +84,6 @@ npm run build             # type-check + production build
 
 ## Not available yet
 
-Email delivery (links are printed in development), the Unity VR application, live video from the headset, the AI
+Email delivery (links are printed in development), VR scenes for phobias other than aquaphobia, live video from the headset, the AI
 scene assistant, patient booking and payments, mood check-ins, language settings and email changes. The interface
 labels each of these instead of simulating them.

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7024a677492a19d43a8043ed6a2661b9, type: 3}
+  m_Name: Config_Poolside_Distant
+  m_EditorClassIdentifier: Assembly-CSharp::Aquaphobia.ExposureConfiguration
+  scenarioName: Poolside, at a distance
+  scenarioDescription: Walk through the centre and view the pool from a set distance. No water entry.
+  scenarioDurationMinutes: 10
+  startLocation: 0
+  waterLevelFromRim: -0.15
+  allowWaterEntry: 0
+  maxWadingDepth: 0.6
+  minDistanceFromWater: 4
+  waterClarity: 0.85
+  surfaceReflectivity: 0.5
+  rippleStrength: 0.25
+  underwaterVisibilityDistance: 14
+  environmentalSoundsEnabled: 1
+  ambientVolume: 0.35
+  waterSoundVolume: 0.35
+  immersionMode: 0
+  underwaterEffectStrength: 0.6
+  transitionSeconds: 1.5
+  lightBrightness: 1
+  showDepthReadout: 1
+  enableDiscomfortRating: 1
+  discomfortPromptIntervalMinutes: 0
