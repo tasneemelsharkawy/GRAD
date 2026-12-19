@@ -35,6 +35,19 @@ namespace Aquaphobia
         public Color deepColor = new Color(0.02f, 0.18f, 0.30f, 1f);
         public Color undersideColor = new Color(0.05f, 0.30f, 0.40f, 1f);
 
+        [Header("Open sea (0 = indoor pool)")]
+        [Tooltip("0 = one flat quad (pool). Above 0: a grid this many cells across, finer near the shore and the " +
+                 "middle, so the swell can move the surface.")]
+        public int surfaceGridCells;
+        [Tooltip("Swell height in metres at full water movement. 0 = no swell (pool).")]
+        public float swellAtFullMovement;
+        [Tooltip("Wavelength of the main swell, metres.")]
+        public float swellLength = 16f;
+        [Tooltip("Foam where the water thins out over the sand (sea only).")]
+        [Range(0f, 1f)] public float shoreFoam;
+        [Tooltip("Open ocean with no shore: the swell does not fade out at the -Z edge of the water.")]
+        public bool openOcean;
+
         [Header("Behaviour")]
         [Tooltip("Metres per second the surface moves when the configured water level changes. Kept slow on purpose.")]
         public float levelChangeSpeed = 0.05f;
@@ -189,6 +202,33 @@ namespace Aquaphobia
             return Mathf.Max(0f, SurfaceY - GetFloorY(p));
         }
 
+        static readonly Vector2[] SwellDirs = { new Vector2(0.25f, -1f).normalized, new Vector2(-0.55f, -1f).normalized, new Vector2(0.9f, -1f).normalized };
+        static readonly float[] SwellLens = { 1f, 0.53f, 0.31f };
+        static readonly float[] SwellAmps = { 0.62f, 0.26f, 0.12f };
+
+        /// <summary>
+        /// Height of the open-sea swell above SurfaceY at a point (0 in the pool). The same waves the water shader
+        /// draws (SeaSwell in AquaWater.shader), so buoys and boats ride on the visible surface.
+        /// </summary>
+        public float SwellAt(float x, float z)
+        {
+            if (mat == null || swellAtFullMovement <= 0f) return 0f;
+            float height = mat.GetFloat("_SwellHeight");
+            if (height <= 0.0001f) return 0f;
+            float length = Mathf.Max(2f, mat.GetFloat("_SwellLength"));
+            float shore = Mathf.Clamp01((z - mat.GetFloat("_ShoreZ")) / 10f);
+            float amp = height * 0.5f * shore;
+            float t = Time.timeSinceLevelLoad;   // the shader's _Time.y
+            float h = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                float k = 2f * Mathf.PI / (length * SwellLens[i]);
+                float w = Mathf.Sqrt(9.81f * k);
+                h += SwellAmps[i] * amp * Mathf.Sin((x * SwellDirs[i].x + z * SwellDirs[i].y) * k - w * t);
+            }
+            return h;
+        }
+
         public static string FormatDepth(float metres)
         {
             metres = Mathf.Max(0f, metres);
@@ -208,6 +248,7 @@ namespace Aquaphobia
             const float inset = 0.005f;
             float hx = (poolMaxXZ.x - poolMinXZ.x) * 0.5f - inset;
             float hz = (poolMaxXZ.y - poolMinXZ.y) * 0.5f - inset;
+            if (surfaceGridCells > 0) { mf.sharedMesh = BuildGridMesh(hx, hz, Mathf.Clamp(surfaceGridCells, 8, 250)); return; }
             var mesh = new Mesh { name = "WaterSurface" };
             mesh.vertices = new[]
             {
@@ -220,10 +261,58 @@ namespace Aquaphobia
             mf.sharedMesh = mesh;
         }
 
+        /// <summary>
+        /// Sea surface grid: cells grow quadratically away from the shore (the -Z edge) and away from the middle, so
+        /// the swell is smooth where the patient is and the far sea costs few vertices.
+        /// </summary>
+        public static Mesh BuildGridMesh(float hx, float hz, int cells)
+        {
+            int n = cells + 1;
+            var verts = new Vector3[n * n];
+            var uvs = new Vector2[n * n];
+            var normals = new Vector3[n * n];
+            for (int j = 0; j < n; j++)
+            {
+                float v = j / (float)cells;
+                float z = -hz + 2f * hz * v * v;
+                for (int i = 0; i < n; i++)
+                {
+                    float u = i / (float)cells * 2f - 1f;
+                    float x = hx * Mathf.Sign(u) * u * u;
+                    int k = j * n + i;
+                    verts[k] = new Vector3(x, 0f, z);
+                    uvs[k] = new Vector2((x / hx + 1f) * 0.5f, (z / hz + 1f) * 0.5f);
+                    normals[k] = Vector3.up;
+                }
+            }
+            var tris = new int[cells * cells * 6];
+            int t = 0;
+            for (int j = 0; j < cells; j++)
+                for (int i = 0; i < cells; i++)
+                {
+                    int a = j * n + i, b = a + n;
+                    tris[t++] = a; tris[t++] = b; tris[t++] = b + 1;
+                    tris[t++] = a; tris[t++] = b + 1; tris[t++] = a + 1;
+                }
+            var mesh = new Mesh { name = "SeaSurface", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.normals = normals;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            var bounds = mesh.bounds;
+            bounds.Expand(new Vector3(0f, 3f, 0f));   // the swell moves vertices in the shader
+            mesh.bounds = bounds;
+            return mesh;
+        }
+
         void PositionSurface()
         {
             transform.position = new Vector3((poolMinXZ.x + poolMaxXZ.x) * 0.5f, SurfaceY, (poolMinXZ.y + poolMaxXZ.y) * 0.5f);
         }
+
+        /// <summary>The live water material (an instance), for extra surfaces that must look the same (SharedWaterSurface).</summary>
+        public Material SurfaceMaterial => mat;
 
         public void ApplyVisuals()
         {
@@ -241,6 +330,14 @@ namespace Aquaphobia
             mat.SetFloat("_Reflectivity", refl);
             mat.SetFloat("_WaveStrength", ripple);
             mat.SetFloat("_CausticStrength", Mathf.Lerp(0.1f, 1.15f, clarity));
+            if (swellAtFullMovement > 0f)
+            {
+                // the sea: the movement setting is the wave height (always a little swell, never a flat sea)
+                mat.SetFloat("_SwellHeight", Mathf.Lerp(0.05f, swellAtFullMovement, ripple));
+                mat.SetFloat("_SwellLength", Mathf.Lerp(swellLength * 0.8f, swellLength * 1.4f, ripple));
+                mat.SetFloat("_ShoreZ", openOcean ? -100000f : poolMinXZ.y);
+                mat.SetFloat("_FoamStrength", shoreFoam);
+            }
 
             // lighting changes alter what the surface reflects; re-capture shortly after the last change
             reflectionRefreshAt = Time.unscaledTime + 0.8f;

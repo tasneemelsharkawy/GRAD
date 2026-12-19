@@ -87,7 +87,9 @@ namespace Aquaphobia
             if (sun != null)
             {
                 float k = weatherLevel <= 1f ? Mathf.Lerp(1f, 0.45f, weatherLevel) : Mathf.Lerp(0.45f, 0.28f, weatherLevel - 1f);
-                sun.intensity = sunBaseIntensity * k;
+                // outdoors the sun is the only light, so the therapist's lighting setting dims it (dusk at DIM)
+                float daylight = AquaphobiaSite.IsOutdoor && cfg != null ? Mathf.Clamp(cfg.lightBrightness / 0.85f, 0.4f, 1.4f) : 1f;
+                sun.intensity = sunBaseIntensity * k * daylight;
                 sun.color = Color.Lerp(sunBaseColor, new Color(0.72f, 0.77f, 0.84f), Mathf.Clamp01(weatherLevel));
             }
             if (skybox != null)
@@ -95,10 +97,11 @@ namespace Aquaphobia
             float rainTarget = sounds && s.weather == "RAIN" ? Mathf.Clamp01(s.ambientVolume / 100f) * 0.6f : 0f;
             rain.volume = Mathf.MoveTowards(rain.volume, rainTarget, dt * 0.15f);
 
-            // hall echo
-            reverb.enabled = s.hallEcho;
+            // hall echo (there is none under the open sky)
+            bool echo = s.hallEcho && !AquaphobiaSite.IsOutdoor;
+            reverb.enabled = echo;
             if (director != null && directorHallBase >= 0f)
-                director.hallVolume = Mathf.MoveTowards(director.hallVolume, s.hallEcho ? directorHallBase : 0f, dt * 0.2f);
+                director.hallVolume = Mathf.MoveTowards(director.hallVolume, echo ? directorHallBase : 0f, dt * 0.2f);
 
             UpdatePoolActivity(s, sounds);
         }
@@ -144,10 +147,12 @@ namespace Aquaphobia
 
         bool TryFarPoint(WaterController water, out Vector3 p)
         {
+            var site = AquaphobiaSite.Current;
+            Vector2 min = site != null ? site.activityMin : water.poolMinXZ + Vector2.one;
+            Vector2 max = site != null ? site.activityMax : water.poolMaxXZ - Vector2.one;
             for (int i = 0; i < 8; i++)
             {
-                p = new Vector3(Random.Range(water.poolMinXZ.x + 1f, water.poolMaxXZ.x - 1f), water.SurfaceY,
-                                Random.Range(water.poolMinXZ.y + 1f, water.poolMaxXZ.y - 1f));
+                p = new Vector3(Random.Range(min.x, max.x), water.SurfaceY, Random.Range(min.y, max.y));
                 if (FarEnough(p)) return true;
             }
             p = Vector3.zero;

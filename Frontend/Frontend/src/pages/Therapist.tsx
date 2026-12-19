@@ -796,7 +796,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
               </div>
             </section>
 
-            {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && s.scene?.slug === "aquaphobia-poolside" && <ExposureMonitor session={s} events={events.data?.events ?? []} />}
+            {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && s.scene?.slug && STAGE_NAMES_BY_SCENE[s.scene.slug] && <ExposureMonitor session={s} events={events.data?.events ?? []} />}
 
             {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} onSent={() => { void commands.reload(); }} />}
 
@@ -876,16 +876,34 @@ function PlanSummary({ session }: { session: TherapySession }) {
   );
 }
 
-const STAGE_NAMES: Record<number, string> = {
-  1: "Watch the pool from 5 m", 2: "Walk to 2 m from the edge", 3: "Stand at the edge", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
-  6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Look into deeper water", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+/** Stage names per scene, as the VR app numbers them (see the scene catalog). */
+const STAGE_NAMES_BY_SCENE: Record<string, Record<number, string>> = {
+  "aquaphobia-poolside": {
+    1: "Watch the pool from 5 m", 2: "Walk to 2 m from the edge", 3: "Stand at the edge", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
+    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Look into deeper water", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+  },
+  "aquaphobia-sea": {
+    1: "Watch the sea from the boardwalk", 2: "Walk onto the beach, to 2 m", 3: "Stand at the waterline", 4: "Sit as the waves reach the feet", 5: "Reach in and touch the water",
+    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Chest depth by the buoy line", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+  },
+  "thalassophobia-deep-sea": {
+    1: "Watch the open sea from mid-platform", 2: "Walk toward the edge", 3: "Stand at the edge and look down", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
+    6: "First swim step (ankle deep)", 7: "Knee deep on the steps", 8: "Waist deep on the steps", 9: "Landing over deep water", 10: "Float over the deep water", 11: "Therapist-approved challenge",
+  },
+  "squalophobia-sharks": {
+    1: "Pictures of sharks", 2: "Small sharks far away behind glass", 3: "Small sharks close to the glass", 4: "Larger sharks behind glass", 5: "Larger sharks close to the glass",
+    6: "Walk through the shark tunnel", 7: "Big sharks over the tunnel", 8: "A fin far out at sea", 9: "Knee-deep, fin far out", 10: "Waist-deep, shark passing at a distance",
+  },
 };
+/** Scenes where a real-water behavioural test is a natural follow-up. */
+const WATER_SCENES = new Set(["aquaphobia-poolside", "aquaphobia-sea", "thalassophobia-deep-sea"]);
 
 /**
- * Live aquaphobia exposure view built only from what the headset reported.
+ * Live exposure view (water and shark scenes) built only from what the headset reported.
  * Nothing here is estimated: missing data is shown as missing.
  */
 function ExposureMonitor({ session, events }: { session: TherapySession; events: SessionEvent[] }) {
+  const STAGE_NAMES = STAGE_NAMES_BY_SCENE[session.scene?.slug ?? ""] ?? {};
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (session.status !== "IN_PROGRESS") return; const t = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(t); }, [session.status]);
   const vrEvents = events.filter((e) => e.source === "VR_CLIENT");
@@ -946,7 +964,7 @@ function ExposureMonitor({ session, events }: { session: TherapySession; events:
           </ol>
         </>
       )}
-      <p className="th-fineprint">Moving on once distress falls below 30 / 100 is a common rule of thumb but is untested for VR aquaphobia; the decision stays yours. This module is evidence-informed, not evidence-based. Follow a session with real-water practice when the patient is ready.</p>
+      <p className="th-fineprint">Moving on once distress falls below 30 / 100 is a common rule of thumb but is untested for these VR scenes; the decision stays yours. This module is evidence-informed, not evidence-based. Follow a session with real-life practice when the patient is ready.</p>
     </section>
   );
 }
@@ -958,7 +976,7 @@ function ResultsForm({ session, busy, onComplete, onSave }: { session: TherapySe
   const [share, setShare] = useState(session.summaryShared ?? false);
   const completed = session.status === "COMPLETED";
   const [realWater, setRealWater] = useState(session.realWaterTest ?? "");
-  const aquatic = session.scene?.slug === "aquaphobia-poolside";
+  const aquatic = WATER_SCENES.has(session.scene?.slug ?? "");
   const body = { anxietyPeak: peak, anxietyAfter: after, notes: notes.trim() || null, nextStep: nextStep || null, summaryShared: share, ...(aquatic ? { realWaterTest: realWater.trim() || null } : {}) };
   const change = session.anxietyBefore != null && after != null ? after - session.anxietyBefore : null;
   return (

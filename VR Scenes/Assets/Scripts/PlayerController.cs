@@ -490,6 +490,8 @@ namespace Aquaphobia
             {
                 // with swimming enabled there is no wading cap: the swim state takes over past swimEnterDepth
                 float maxDepth = cfg == null ? 0.6f : (cfg.SwimmingEnabled || FloatSupport ? float.MaxValue : cfg.maxWadingDepth);
+                // a beach has no steps to close: with water entry off, the patient can stand on the wet sand only
+                if (cfg != null && !cfg.WaterEntryEffectivelyAllowed && AquaphobiaSite.Current != null) maxDepth = 0.03f;
                 float next = water.GetDepthAt(to);
                 if (next > maxDepth && next > CurrentDepth + 0.0001f) return false;
             }

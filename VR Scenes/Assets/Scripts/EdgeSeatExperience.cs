@@ -58,8 +58,17 @@ namespace Aquaphobia
                 thigh.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 thigh.localScale = new Vector3(0.15f, 0.22f, 0.15f);
                 var shin = Limb(legs.transform, "Shin", skin, 0.11f);
-                shin.localPosition = new Vector3(side, -0.17f, 0.47f);
-                shin.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                if (AquaphobiaSite.LegsOutstretched)
+                {
+                    // sitting on the sand: legs stretched out towards the waves
+                    shin.localPosition = new Vector3(side, 0.06f, 0.62f);
+                    shin.localRotation = Quaternion.Euler(88f, 0f, 0f);
+                }
+                else
+                {
+                    shin.localPosition = new Vector3(side, -0.17f, 0.47f);
+                    shin.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                }
                 shin.localScale = new Vector3(0.11f, 0.25f, 0.11f);
                 if (side < 0f) leftShin = shin; else rightShin = shin;
             }
@@ -148,7 +157,9 @@ namespace Aquaphobia
             Vector3 fwd = player.transform.forward, right = player.transform.right;
             Vector3 start = player.EyePosition + fwd * 0.3f + right * 0.22f + Vector3.down * 0.45f;
             Vector3 inWater = player.FeetPosition + fwd * 0.55f + right * 0.3f;
-            inWater.y = water.SurfaceY - 0.06f;
+            inWater.y = AquaphobiaSite.LegsOutstretched
+                ? Mathf.Max(water.SurfaceY, AquaphobiaSite.GroundY(inWater, water.SurfaceY)) + 0.01f   // the wet sand the waves run over
+                : water.SurfaceY - 0.06f;
             float k = t < 0.4f ? Mathf.SmoothStep(0f, 1f, t / 0.4f) : t < 0.7f ? 1f : Mathf.SmoothStep(1f, 0f, (t - 0.7f) / 0.3f);
             desktopHand.SetActive(t < 1f);
             desktopHand.transform.position = Vector3.Lerp(start, inWater, k);

@@ -219,7 +219,23 @@ namespace MindWell
             if (env == null) return;
             if (SceneSlug != env.SceneSlug)
             {
-                SetStatus(State, $"Connected, but this session uses \"{SceneName}\", which is not the scene open in this app.");
+                // before the exposure starts, open the session's scene (behind a fade) and apply the plan there
+                string state = router.Host != null ? router.Host.SessionStateName : "NotStarted";
+                if (state == "NotStarted" && SceneRegistry.TryGetScene(SceneSlug, out string unityScene))
+                {
+                    if (pendingSession == null)
+                    {
+                        pendingSession = session;
+                        pendingSince = Time.unscaledTime;
+                        SetStatus(State, $"Connected. Opening \"{SceneName}\" for this session...");
+                        SessionLog.Event("SceneChange", unityScene + " (session scene " + SceneSlug + ")");
+                        ScreenFader.Ensure().FadeOutIn(() => UnityEngine.SceneManagement.SceneManager.LoadScene(unityScene), 1.0f, 0.6f);
+                    }
+                    return;
+                }
+                SetStatus(State, state == "NotStarted"
+                    ? $"Connected, but this session uses \"{SceneName}\", which is not part of this app. Update the app."
+                    : $"Connected, but this session uses \"{SceneName}\". Finish or stop the current exercise first; the app will not change scene during an exposure.");
                 QueueTelemetry("error", new Dictionary<string, object> { { "message", $"Scene mismatch: session uses {SceneSlug}, headset runs {env.SceneSlug}" } });
                 return;
             }
@@ -259,8 +275,29 @@ namespace MindWell
 
         // ------------------------------------------------------------------ loop
 
+        // a session whose scene is being loaded: applied once that scene's environment has registered
+        Dictionary<string, object> pendingSession;
+        float pendingSince;
+
         void Update()
         {
+            if (pendingSession != null)
+            {
+                var env = SessionCommandRouter.Instance != null ? SessionCommandRouter.Instance.Environment : null;
+                if (env != null && env.SceneSlug == SceneSlug)
+                {
+                    var s = pendingSession;
+                    pendingSession = null;
+                    SetStatus(State, "Connected to your therapist.");
+                    ApplySession(s);
+                }
+                else if (Time.unscaledTime - pendingSince > 30f)
+                {
+                    pendingSession = null;
+                    SetStatus(State, $"Connected, but \"{SceneName}\" could not be opened.");
+                    QueueTelemetry("error", new Dictionary<string, object> { { "message", $"Could not open the session scene {SceneSlug}" } });
+                }
+            }
             if (string.IsNullOrEmpty(token)) return;
             float now = Time.unscaledTime;
 

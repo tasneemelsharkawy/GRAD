@@ -58,6 +58,7 @@ namespace Aquaphobia
             stroke = CreateVariants(ProceduralSfx.SwimmingStroke);
             moveClip = ProceduralSfx.WaterMovement();
             hallClip = ProceduralSfx.PoolHall();
+            if (AquaphobiaSite.IsOutdoor) hallVolume = 0f;   // no hall echo under the open sky
             knockClip = ProceduralSfx.Knock();
             breathIn = ProceduralSfx.BreathCue(true);
             breathOut = ProceduralSfx.BreathCue(false);

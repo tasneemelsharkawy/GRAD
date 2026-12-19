@@ -157,7 +157,8 @@ namespace Aquaphobia
             bool xr = player != null && player.XRMode;
             briefTitle.text = "Before we begin";
             briefBody.text =
-                "•  This is practice in a virtual pool. The water may look real, but it cannot harm you.\n" +
+                (AquaphobiaSite.Current != null ? "•  This is practice on a virtual beach. The sea may look real, but it cannot harm you.\n"
+                                                : "•  This is practice in a virtual pool. The water may look real, but it cannot harm you.\n") +
                 "•  Some anxiety is normal and expected. It usually rises, then settles if you stay with it.\n" +
                 "•  You decide how close you go. Nothing will push you into the water.\n" +
                 (xr ? "•  To pause: press the left menu button, or raise a hand above your head.\n"

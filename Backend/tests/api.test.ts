@@ -55,7 +55,7 @@ after(async () => { server.close(); await prisma.$disconnect(); console.log = or
 test("scenes are public and come from the catalog", async () => {
   const r = await call("GET", "/api/scenes");
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.scenes.map((s: any) => s.slug), ["aquaphobia-poolside", "acrophobia-heights"]);
+  assert.deepEqual(r.body.scenes.map((s: any) => s.slug), ["aquaphobia-poolside", "aquaphobia-sea", "thalassophobia-deep-sea", "squalophobia-sharks", "acrophobia-heights"]);
   state.aqua = r.body.scenes[0];
   assert.ok(state.aqua.parameters.find((p: any) => p.key === "distanceFromPool"));
 });

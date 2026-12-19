@@ -31,6 +31,11 @@ Shader "Aquaphobia/AquaWater"
         _Gloss ("Surface Gloss", Range(0.5, 1)) = 0.93
         _WaterLevelY ("Water Level Y (caustics pass)", Float) = -0.15
         _CausticScale ("Caustic Pattern Size (m)", Float) = 2.2
+        [Header(Open sea)]
+        _SwellHeight ("Swell Height (m, 0 = flat pool)", Range(0, 1.5)) = 0
+        _SwellLength ("Swell Wavelength (m)", Float) = 16
+        _ShoreZ ("Shoreline World Z", Float) = -10000
+        _FoamStrength ("Shore Foam", Range(0, 1)) = 0
     }
 
     SubShader
@@ -59,7 +64,35 @@ Shader "Aquaphobia/AquaWater"
                 half _Gloss;
                 float _WaterLevelY;
                 float _CausticScale;
+                float _SwellHeight;
+                float _SwellLength;
+                float _ShoreZ;
+                half _FoamStrength;
             CBUFFER_END
+
+            // Open-sea swell rolling in towards the shore (-Z): three long waves. Returns the height and its slope.
+            // It fades out over the last metres before the shoreline, so the water meets the sand exactly.
+            float SeaSwell(float2 p, float t, out float2 grad)
+            {
+                grad = 0;
+                if (_SwellHeight <= 0.0001) return 0;
+                float L = max(2.0, _SwellLength);
+                float shore = saturate((p.y - _ShoreZ) / 10.0);
+                float amp = _SwellHeight * 0.5 * shore;
+                float2 dirs[3] = { normalize(float2(0.25, -1.0)), normalize(float2(-0.55, -1.0)), normalize(float2(0.9, -1.0)) };
+                float lens[3] = { 1.0, 0.53, 0.31 };
+                float amps[3] = { 0.62, 0.26, 0.12 };
+                float h = 0;
+                [unroll] for (int i = 0; i < 3; i++)
+                {
+                    float k = 6.2831853 / (L * lens[i]);
+                    float w = sqrt(9.81 * k);                       // deep-water dispersion: long waves travel faster
+                    float ph = dot(p, dirs[i]) * k - w * t;
+                    h += amps[i] * amp * sin(ph);
+                    grad += dirs[i] * (amps[i] * amp * k * cos(ph));
+                }
+                return h;
+            }
 
             // Tileable caustic web (after joltz0r's well-known "Tileable Water Caustic"): uv in pattern tiles.
             float CausticPattern(float2 uv, float time)
@@ -140,6 +173,8 @@ Shader "Aquaphobia/AquaWater"
                 ZERO_INITIALIZE(Varyings, OUT);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
                 OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float2 swellGrad;
+                OUT.positionWS.y += SeaSwell(OUT.positionWS.xz, _Time.y, swellGrad);
                 OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
                 OUT.screenPos = ComputeScreenPos(OUT.positionCS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _WaterAlbedo);
@@ -174,6 +209,8 @@ Shader "Aquaphobia/AquaWater"
                 strength *= lerp(1.0, 0.35, far);
 
                 float2 g = SwellGrad(p, t) * 2.0;
+                float2 seaGrad;
+                SeaSwell(p, _Time.y, seaGrad);
                 if (_NormalMap_TexelSize.z > 4.0)
                 {
                     float tile = max(0.5, _NormalTiling) / s;
@@ -189,6 +226,7 @@ Shader "Aquaphobia/AquaWater"
                     g += WaveGrad(p, normalize(float2(-1.0, -0.5)), 7.3 * s, 4.7, 0.006, t);
                 }
                 g *= strength * 1.5;
+                g += seaGrad;   // the open-sea swell is real geometry: its slope is not scaled by the ripple setting
                 return normalize(float3(-g.x, 1.0, -g.y));
             }
 
@@ -307,6 +345,26 @@ Shader "Aquaphobia/AquaWater"
                 // light glints, a touch of brightness along the walls where the water is thin
                 col += SurfaceLights(IN.positionWS, N, V, screenUV) * (0.35 + 0.65 * fres);
                 col += (1.0 - saturate(thickness / 0.12)) * below * 0.05;
+
+                // open sea: lacy foam where the water thins out over the sand at the shoreline
+                if (_FoamStrength > 0.001)
+                {
+                    float shoreFade = saturate(1.0 - (IN.positionWS.z - _ShoreZ) / 6.0);
+                    float thin = 1.0 - saturate(thickness / 0.07);
+                    float2 fuv = IN.positionWS.xz * 0.35 + float2(0.0, _Time.y * 0.05);
+                    float lace = 0.5;
+                    if (_NormalMap_TexelSize.z > 4.0)
+                    {
+                        float2 n1 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, fuv)).xy;
+                        float2 n2 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, fuv * 2.3 + 0.37)).xy;
+                        lace = saturate(0.5 + (n1.x + n2.y) * 1.6);
+                    }
+                    float pulse = 0.65 + 0.35 * sin(_Time.y * 0.9 + IN.positionWS.x * 0.15);
+                    float foam = saturate(thin * shoreFade * pulse * 1.3 - (1.0 - lace) * 1.1) * _FoamStrength;
+                    Light sunL = GetMainLight();
+                    half3 foamCol = sunL.color * (0.55 * saturate(sunL.direction.y + 0.2)) + half3(0.42, 0.45, 0.48);
+                    col = lerp(col, foamCol, foam);
+                }
 
                 col = MixFog(col, IN.fogFactor);
                 return half4(col, 1.0);
