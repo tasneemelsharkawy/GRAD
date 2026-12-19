@@ -106,7 +106,29 @@ router.post("/heartbeat", async (req: VrRequest, res) => {
 });
 
 /* POST /api/vr/telemetry — supported session events reported by the VR app. */
-const TELEMETRY_TYPES = ["scene.loaded", "scene.started", "scene.paused", "scene.resumed", "scene.stopped", "patient.stop_requested", "parameter.applied", "error"] as const;
+const TELEMETRY_TYPES = [
+  "scene.loaded", "scene.started", "scene.paused", "scene.resumed", "scene.stopped", "patient.stop_requested", "parameter.applied", "error",
+  // Exposure monitoring (research brief 6.4-6.8): distress ratings, stage changes, time in stage, comfort and consent.
+  "suds.reported", "stage.changed", "stage.summary", "cybersickness.reported", "patient.interaction", "briefing.completed", "consent.confirmed",
+] as const;
+
+/*
+ * The VR app reports the settings it actually runs with, so the stored configuration (and the therapist's page) show
+ * the real scene, including changes the patient made (an exit lowers the stage) or that a stage implies.
+ * Only keys of the session's scene are kept; anything invalid is ignored and the stored configuration is unchanged.
+ */
+async function syncAppliedConfig(tx: Prisma.TransactionClient | typeof prisma, sessionId: string, applied: Record<string, unknown>) {
+  const session = await tx.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true } });
+  if (!session.scene) return false;
+  const parameters = sceneParameters(session.scene);
+  const keys = new Set(parameters.map((p) => p.key));
+  const changes = Object.fromEntries(Object.entries(applied).filter(([k]) => keys.has(k)));
+  if (!Object.keys(changes).length) return false;
+  const merged = validateConfig(parameters, changes, session.sceneConfig as SceneConfig | null);
+  if (!merged.ok) return false;
+  await tx.therapySession.update({ where: { id: session.id }, data: { sceneConfig: merged.config } });
+  return true;
+}
 router.post("/telemetry", async (req: VrRequest, res) => {
   const { events } = parse(z.object({
     events: z.array(z.object({
@@ -115,10 +137,13 @@ router.post("/telemetry", async (req: VrRequest, res) => {
       data: z.record(z.string(), z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).optional(),
     }).strict()).min(1).max(50),
   }).strict(), req.body);
+  let configChanged = false;
   for (const event of events) {
     await recordEvent(req.vr!.sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) } as Prisma.InputJsonValue);
+    if (event.type === "parameter.applied" && event.data) configChanged = (await syncAppliedConfig(prisma, req.vr!.sessionId, event.data)) || configChanged;
   }
-  await prisma.therapySession.update({ where: { id: req.vr!.sessionId }, data: { vrLastSeenAt: new Date() } });
+  const touched = await prisma.therapySession.update({ where: { id: req.vr!.sessionId }, data: { vrLastSeenAt: new Date() } });
+  if (configChanged) publish(touched.id, { type: "session.updated", status: touched.status });
   res.status(202).json({ accepted: events.length });
 });
 
@@ -129,12 +154,25 @@ router.get("/commands", async (req: VrRequest, res) => {
     await prisma.sceneCommand.updateMany({ where: { id: { in: commands.map((c) => c.id) } }, data: { status: "DELIVERED", deliveredAt: new Date() } });
     for (const c of commands) publish(req.vr!.sessionId, { type: "command.updated", command: { id: c.id, status: "DELIVERED" } });
   }
-  res.json({ commands: commands.map((c) => ({ id: c.id, changes: (c.changes as { parameter: string; value: unknown }[]).map(({ parameter, value }) => ({ parameter, value })) })) });
+  // ageSeconds lets the headset refuse an exposure increase that waited while it was offline (it never replays those).
+  const now = Date.now();
+  res.json({
+    commands: commands.map((c) => ({
+      id: c.id,
+      changes: (c.changes as { parameter: string; value: unknown }[]).map(({ parameter, value }) => ({ parameter, value })),
+      ageSeconds: Math.max(0, Math.round((now - (c.approvedAt ?? c.createdAt).getTime()) / 1000)),
+    })),
+  });
 });
 
 /* POST /api/vr/commands/:id/result — the VR app reports whether it applied a change. */
 router.post("/commands/:commandId/result", async (req: VrRequest, res) => {
-  const { status, message } = parse(z.object({ status: z.enum(["APPLIED", "FAILED"]), message: z.string().trim().max(300).optional() }).strict(), req.body);
+  const { status, message, appliedConfig } = parse(z.object({
+    status: z.enum(["APPLIED", "FAILED"]),
+    message: z.string().trim().max(300).optional(),
+    // Optional: every setting as the VR app now runs it (a stage also changes distance, depth and float settings).
+    appliedConfig: z.record(z.string(), z.union([z.number(), z.boolean(), z.string().max(40)])).optional(),
+  }).strict(), req.body);
   const command = await prisma.sceneCommand.findFirst({ where: { id: param(req, "commandId"), sessionId: req.vr!.sessionId } });
   if (!command) throw notFound("Command");
   if (command.status !== "DELIVERED") throw conflict("This command is not waiting for a result.", "INVALID_STATUS");
@@ -148,6 +186,7 @@ router.post("/commands/:commandId/result", async (req: VrRequest, res) => {
         const merged = validateConfig(sceneParameters(session.scene), requested, session.sceneConfig as SceneConfig | null);
         if (merged.ok) await tx.therapySession.update({ where: { id: session.id }, data: { sceneConfig: merged.config } });
       }
+      if (appliedConfig) await syncAppliedConfig(tx, command.sessionId, appliedConfig);
     }
   });
   await recordEvent(command.sessionId, "VR_CLIENT", status === "APPLIED" ? "command.applied" : "command.failed", { commandId: command.id, ...(message ? { message } : {}) });

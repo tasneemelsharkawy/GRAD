@@ -21,13 +21,22 @@ the API answers `503 AI_NOT_CONFIGURED`, and no AI responses are generated or sh
 ## Supported parameters
 Defined per scene in `Backend/src/scenes/catalog.ts` (the same list therapists use manually):
 
-- **Aquaphobia · Poolside:** `intensity` (LOW/MEDIUM/HIGH), `distanceFromPool` (0.5–10 m), `waterDepth` (0.3–3 m),
-  `crowdSize` (0–20), `ambientVolume` (0–100 %), `gazeTargets` (on/off).
+- **Aquaphobia · Indoor pool:** `intensity` (LOW/MEDIUM/HIGH preset for the water and pool), `exposureStage` (1–11),
+  `distanceFromPool` (0–10 m), `waterDepth` (0–1.3 m, 0 = on the deck), `deepWaterFloat`, `waterLevel` (5–60 cm below
+  the edge), `waterClarity`, `waterMovement`, `lighting` (BRIGHT/NORMAL/DIM), `weather` (CLEAR/OVERCAST/RAIN),
+  `ambientVolume`, `waterSoundVolume`, `hallEcho`, `poolActivity`, `gazeTargets`, `breathingGuide`, `safetyReminders`,
+  `haptics`, `submergedView`, `pauseExposure`, `sudsPromptSeconds`.
 - **Acrophobia · Heights:** `intensity`, `floorLevel` (1–30), `distanceFromEdge` (0.5–5 m), `safetyRail` (on/off),
   `crowdSize`, `ambientVolume`, `gazeTargets`.
 
-Example mappings a provider should produce: "make the environment quieter" → lower `ambientVolume`; "reduce the number
-of people" → lower `crowdSize`; "increase the height exposure gradually" → `floorLevel` + 1 or 2.
+Example mappings a provider should produce: "make the environment quieter" → lower `ambientVolume` (and
+`poolActivity`); "move the patient further from the pool" → raise `distanceFromPool` or lower `exposureStage`;
+"go back one step" → `exposureStage` − 1; "keep the water at ankle depth" → `waterDepth` 0.25; "make the water calmer"
+→ lower `waterMovement`; "reduce the number of people" in the acrophobia scene → lower `crowdSize`; "increase the
+height exposure gradually" → `floorLevel` + 1 or 2.
+
+The assistant never diagnoses, never decides progression, and never treats a distress rating as a reason to move on:
+a SUDS below 30 is a common rule of thumb that is untested for VR aquaphobia. Every proposal waits for the therapist.
 
 ## Connecting a provider
 1. Implement `SceneAssistantProvider` (`Backend/src/services/assistant/types.ts`) in a new file, for example

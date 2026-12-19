@@ -62,8 +62,8 @@ Response:
   "token": "<jwt>", "tokenType": "Bearer", "expiresInSeconds": 14400, "heartbeatIntervalSeconds": 10,
   "session": {
     "sessionId": "…", "status": "SCHEDULED", "plannedMinutes": 20,
-    "scene": { "slug": "aquaphobia-poolside", "name": "Aquaphobia · Poolside", "parameters": [ { "key": "distanceFromPool", "type": "number", "min": 0.5, "max": 10, "step": 0.5, "unit": "m", "default": 5, "label": "…", "description": "…" } ] },
-    "sceneConfig": { "intensity": "LOW", "distanceFromPool": 7, "waterDepth": 1.2, "crowdSize": 0, "ambientVolume": 40, "gazeTargets": true }
+    "scene": { "slug": "aquaphobia-poolside", "name": "Aquaphobia · Indoor pool", "parameters": [ { "key": "exposureStage", "type": "number", "min": 1, "max": 11, "step": 1, "default": 1, "label": "…", "description": "…" } ] },
+    "sceneConfig": { "intensity": "MEDIUM", "exposureStage": 4, "distanceFromPool": 4.5, "waterDepth": 0, "waterClarity": 85, "…": "…" }
   }
 }
 ```
@@ -81,19 +81,49 @@ Supported session events only (no physiological data is defined yet):
 { "events": [ { "type": "scene.loaded", "occurredAt": "2026-12-15T10:00:00Z", "data": { "sceneSlug": "aquaphobia-poolside" } } ] }
 ```
 Types: `scene.loaded`, `scene.started`, `scene.paused`, `scene.resumed`, `scene.stopped`, `patient.stop_requested`,
-`parameter.applied`, `error`. `data` values are strings (≤ 500 chars), numbers, booleans or null. Max 50 events per call.
+`parameter.applied`, `error`, and for exposure monitoring `suds.reported`, `stage.changed`, `stage.summary`,
+`cybersickness.reported`, `patient.interaction`, `briefing.completed`, `consent.confirmed`.
+`data` values are strings (≤ 500 chars), numbers, booleans or null. Max 50 events per call.
+
+`parameter.applied` carries the **whole configuration the scene actually runs with** (catalog keys), plus `parameter`
+(the keys that changed) and `reason` (`plan`, `therapist`, `patient_exit`, `reconnected`, …). The backend stores the
+scene's keys as the session configuration (invalid values are ignored), so the therapist page shows the real scene, for
+example after the patient's emergency exit lowered the stage while offline.
+
+Event data the Unity app sends (all optional except where noted):
+
+| Type | Data |
+|---|---|
+| `scene.started` | `stage`, `label`, `headset`, `plannedMinutes` |
+| `scene.paused` / `scene.resumed` | `by` (`patient`, `therapist`, `emergency`), `stage`, `activeSeconds` |
+| `scene.stopped` | `reason`, `stage`, `activeSeconds`, `lastSuds` |
+| `patient.stop_requested` | `method` (`hold_menu`, `hand_raised`), `stage`, `emergencyExit` |
+| `suds.reported` | `suds` (0–100, required), `stage`, `context` (`pre`, `stage`, `interval`, `patient`, `post`), `activeSeconds`; `rawRating` + `scale` when given on a 0–10 scale |
+| `stage.changed` | `from`, `to`, `label`, `reason`, `activeSeconds` |
+| `stage.summary` | `stage`, `label`, `seconds` (active time in the stage), `sudsFirst`, `sudsPeak`, `sudsLast`, `sudsCount`, `gazeSeconds`, `endedBy` |
+| `cybersickness.reported` | `level` (`none`, `mild`, `strong`), `stage`, `activeSeconds`, `pausedForPatient` |
+| `patient.interaction` | `kind` (`touched_water`, `held_float`, `released_float`, `floating_deep`, `gaze_target`, `accepted_stage`, `stood_up`), `stage`, … |
+| `briefing.completed` | `breathingCycles`, `skipped`, `seconds` |
+| `consent.confirmed` | `method`, `stage` |
+
+No physiological data is sent: the website shows heart rate as unavailable.
 To support new telemetry (for example heart rate from a headset that provides it), add the type to `TELEMETRY_TYPES`
 in `vr.routes.ts`, a label in the website, and document it here.
 
 ### `GET /api/vr/commands`
 Approved scene changes, oldest first. Each is returned once (status becomes `DELIVERED`).
 ```json
-{ "commands": [ { "id": "…", "changes": [ { "parameter": "distanceFromPool", "value": 8 } ] } ] }
+{ "commands": [ { "id": "…", "changes": [ { "parameter": "distanceFromPool", "value": 8 } ], "ageSeconds": 3 } ] }
 ```
+`ageSeconds` is the time since the therapist approved the command. The Unity app refuses a change that raises the
+exposure when it is older than 45 s or arrives in the first fetch after a lost connection: queued increases are never
+replayed. Lowering is always applied.
 
 ### `POST /api/vr/commands/:id/result`
-`{ "status": "APPLIED" }` or `{ "status": "FAILED", "message": "Reason" }`. On `APPLIED` the session's stored
-configuration is updated to what the VR app applied.
+`{ "status": "APPLIED" }` or `{ "status": "FAILED", "message": "Reason" }`, optionally with `appliedConfig`: the whole
+configuration the scene now runs with. On `APPLIED` the requested changes are merged into the stored configuration;
+then `appliedConfig` (if valid) replaces the scene's keys, so settings implied by the change (a stage sets distance and
+depth) show up on the therapist page. A command is applied completely or not at all.
 
 ### `POST /api/vr/disconnect`
 The VR app is closing. Status becomes `DISCONNECTED`; the token stops working.
