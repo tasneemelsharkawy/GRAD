@@ -76,7 +76,7 @@ export const SCENE_CATALOG: SceneDefinition[] = [
         key: "exposureStage",
         label: "Exposure stage",
         description:
-          "1 watch from 5 m · 2 approach to 2 m · 3 stand at the edge · 4 sit at the edge, feet in the water · 5 touch the water · 6 ankle-deep (0.2 m) · 7 knee-deep (0.5 m) · 8 toward waist depth (0.9 m) · 9 view deeper water (shallow floor 1.2 m) · 10 deep water holding a float (no floor beneath, head always above water) · 11 therapist-approved challenge. Stages are a menu, not a fixed sequence. A stage sets the closest approach, deepest water, float and underwater view; in the session plan the stage decides them (a planned distance larger than the default is kept), and during the session you can fine-tune them after choosing the stage.",
+          "1 watch from 5 m · 2 approach to 2 m · 3 stand at the edge · 4 sit at the edge, feet in the water · 5 touch the water · 6 ankle-deep (0.2 m) · 7 knee-deep (0.5 m) · 8 toward waist depth (0.9 m) · 9 view deeper water (shallow floor 1.2 m) · 10 deep water holding a float (no floor beneath, head always above water) · 11 therapist-approved challenge (deep water plus diving: the patient goes under only while holding a button, rises on release, back up automatically after 20 s). Stages are a menu, not a fixed sequence. A stage sets the closest approach, deepest water, float and underwater view; in the session plan the stage decides them (a planned distance larger than the default is kept), and during the session you can fine-tune them after choosing the stage.",
         type: "number", min: 1, max: 11, step: 1, default: 1,
       },
       {
@@ -180,7 +180,7 @@ export const SCENE_CATALOG: SceneDefinition[] = [
       {
         key: "submergedView",
         label: "Optional underwater view",
-        description: "Lets the patient lower their view below the surface while they hold a button, from water at least 0.75 m deep.",
+        description: "Lets the patient lower their view below the surface while they hold a button, from water at least 0.75 m deep. Together with deep water and the float (stage 11) the patient can also dive under in the deep end: only while holding the button, rising again on release, with no breath limit.",
         type: "boolean", default: false,
       },
       {
