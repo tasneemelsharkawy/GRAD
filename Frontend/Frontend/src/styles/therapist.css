@@ -424,3 +424,7 @@
 .th-row .th-status--in_progress { color: #2a1d05; }
 .th-row .th-status { font-size: 12px; font-weight: 700; }
 .th-patient-details div { flex: 1 1 150px; min-width: 0; }
+
+/* Live SUDS trend in the exposure panel; dashed line marks 30 / 100. */
+.th-suds-chart { color: var(--th-kicker); margin: 12px 0 4px; }
+.th-suds-chart svg { display: block; overflow: visible; }

@@ -653,9 +653,29 @@ const EVENT_TEXT: Record<string, string> = {
   "command.applied": "VR application applied a scene change", "command.failed": "VR application could not apply a change",
   "vr.scene.loaded": "Scene loaded in VR", "vr.scene.started": "Scene started in VR", "vr.scene.paused": "Scene paused in VR", "vr.scene.resumed": "Scene resumed in VR",
   "vr.scene.stopped": "Scene stopped in VR", "vr.patient.stop_requested": "Patient asked to stop", "vr.parameter.applied": "Setting applied in VR", "vr.error": "VR application reported an error",
+  "vr.suds.reported": "Patient rated distress", "vr.stage.changed": "Exposure stage changed", "vr.stage.summary": "Stage finished",
+  "vr.cybersickness.reported": "Patient reported how their body feels", "vr.patient.interaction": "Patient interacted with the water",
+  "vr.briefing.completed": "Breathing briefing completed", "vr.consent.confirmed": "Patient confirmed they are ready",
 };
+const INTERACTION_TEXT: Record<string, string> = { touched_water: "touched the water", held_float: "took hold of the float", released_float: "let go of the float", entered_water: "stepped into the water", sat_at_edge: "sat at the edge" };
+
+/** Extra detail for VR events, so the activity list reads on its own. */
+function eventDetail(e: SessionEvent): string {
+  const p = e.payload ?? {};
+  switch (e.type) {
+    case "vr.state_changed": return p.state ? `: ${String(p.state).toLowerCase()}` : "";
+    case "vr.suds.reported": return typeof p.suds === "number" ? `: ${p.suds} / 100` : "";
+    case "vr.stage.changed": return typeof p.to === "number" ? `: stage ${p.to}${p.label ? ` (${String(p.label)})` : ""}` : "";
+    case "vr.stage.summary": return typeof p.stage === "number" ? `: stage ${p.stage}, ${formatSeconds(Number(p.seconds ?? 0))}${typeof p.sudsPeak === "number" ? `, peak ${p.sudsPeak}` : ""}` : "";
+    case "vr.cybersickness.reported": return p.level ? `: ${String(p.level)}` : "";
+    case "vr.patient.interaction": return p.kind ? `: ${INTERACTION_TEXT[String(p.kind)] ?? String(p.kind)}` : "";
+    case "vr.parameter.applied": return p.parameter ? `: ${String(p.parameter)}` : "";
+    default: return "";
+  }
+}
+function formatSeconds(total: number): string { const m = Math.floor(total / 60); const sec = Math.round(total % 60); return m > 0 ? `${m} min ${sec} s` : `${sec} s`; }
 const NEXT_STEPS = [{ value: "REPEAT", label: "Repeat this level" }, { value: "RAISE", label: "Raise intensity" }, { value: "LOWER", label: "Lower intensity" }, { value: "OTHER", label: "Other (see notes)" }];
-const EXAMPLES = ["Move the patient further away from the pool.", "Reduce the water depth.", "Make the environment quieter.", "Increase the height exposure gradually.", "Reduce the number of people in the environment."];
+const EXAMPLES = ["Move the patient further away from the pool.", "Reduce the water depth.", "Go back one exposure stage.", "Make the pool hall quieter.", "Make the water calmer and clearer.", "Turn on the breathing guide.", "Ask for a distress rating every minute."];
 
 function AnxietyScale({ value, onChange, label, disabled }: { value: number | null | undefined; onChange: (v: number) => void; label: string; disabled?: boolean }) {
   return (
@@ -729,7 +749,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
             {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && (
               <section className="th-panel th-panel--auto" aria-labelledby="prep-title">
                 <div className="th-panel-head"><h2 id="prep-title">Before you start</h2>{ready && <span className="th-tag is-ok">Ready</span>}</div>
-                {([["consent", "Consent on file", "Signed for VR exposure sessions"], ["healthScreening", "Health screening reviewed", "Seizures, dizziness, motion sickness"], ["stopSignal", "Stop signal agreed", "For example, the patient raises a hand to pause"]] as const).map(([key, title, hint]) => (
+                {([["consent", "Consent on file", "Signed for VR exposure sessions"], ["healthScreening", "Health screening reviewed", "Seizures, dizziness, motion sickness, claustrophobia, panic attacks, heart conditions"], ["stopSignal", "Stop signal agreed", "The patient raises a hand or holds the menu button for one second to pause"]] as const).map(([key, title, hint]) => (
                   <label key={key} className="th-check-row">
                     <input type="checkbox" checked={checklist[key]} disabled={busy === "patch"} onChange={(e) => patch({ checklist: { ...checklist, [key]: e.target.checked } })} />
                     <span><strong>{title}</strong><small>{hint}</small></span>
@@ -768,13 +788,15 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
                     {(vrStatus === "CONNECTED" || vrStatus === "WAITING" || vrStatus === "DISCONNECTED") && <button type="button" className="th-button th-button--outline th-button--small" onClick={() => setConfirm("disconnect")}>{vrStatus === "CONNECTED" ? "Disconnect" : "Cancel pairing"}</button>}
                   </div>
                   {!s.scene && <p className="th-fineprint">Choose a scene before connecting.</p>}
-                  <p className="th-fineprint">The MindWell VR application isn't released yet. Until it is, the status stays “Not connected” or “Waiting”. Pausing or stopping the scene happens in the VR application.</p>
+                  <p className="th-fineprint">On the headset, open the MindWell VR app and enter the code under “Connect to your therapist” on its main menu. The patient can pause or leave at any time in the headset; you can pause with “Pause the exposure” in the live settings.</p>
                 </>
               )}
               <div className="th-live-view" aria-label="Live view">
                 <VrIcon /><span>Live view from the headset isn't available yet. It will appear here once VR streaming is integrated.</span>
               </div>
             </section>
+
+            {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && s.scene?.slug === "aquaphobia-poolside" && <ExposureMonitor session={s} events={events.data?.events ?? []} />}
 
             {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} onSent={() => { void commands.reload(); }} />}
 
@@ -786,7 +808,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
               <ol className="th-events">
                 {events.data?.events.slice().reverse().map((e) => (
                   <li key={e.id}><span className={`th-event-source is-${e.source.toLowerCase()}`}>{e.source === "VR_CLIENT" ? "VR" : e.source === "THERAPIST" ? "You" : "System"}</span>
-                    <span>{EVENT_TEXT[e.type] ?? e.type}{e.type === "vr.state_changed" && e.payload?.state ? `: ${String(e.payload.state).toLowerCase()}` : ""}</span>
+                    <span>{EVENT_TEXT[e.type] ?? e.type}{eventDetail(e)}</span>
                     <time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time></li>
                 ))}
               </ol>
@@ -854,13 +876,90 @@ function PlanSummary({ session }: { session: TherapySession }) {
   );
 }
 
+const STAGE_NAMES: Record<number, string> = {
+  1: "Watch the pool from 5 m", 2: "Walk to 2 m from the edge", 3: "Stand at the edge", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
+  6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Look into deeper water", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+};
+
+/**
+ * Live aquaphobia exposure view built only from what the headset reported.
+ * Nothing here is estimated: missing data is shown as missing.
+ */
+function ExposureMonitor({ session, events }: { session: TherapySession; events: SessionEvent[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (session.status !== "IN_PROGRESS") return; const t = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(t); }, [session.status]);
+  const vrEvents = events.filter((e) => e.source === "VR_CLIENT");
+  const at = (e: SessionEvent) => new Date(typeof e.payload?.occurredAt === "string" ? e.payload.occurredAt : e.createdAt).getTime();
+  const suds = vrEvents.filter((e) => e.type === "vr.suds.reported" && typeof e.payload?.suds === "number").map((e) => ({ value: Number(e.payload!.suds), at: at(e), stage: typeof e.payload?.stage === "number" ? Number(e.payload.stage) : null }));
+  const stageEvents = vrEvents.filter((e) => e.type === "vr.stage.changed" && typeof e.payload?.to === "number");
+  const lastStage = stageEvents[stageEvents.length - 1];
+  const configStage = typeof session.sceneConfig?.exposureStage === "number" ? Number(session.sceneConfig.exposureStage) : null;
+  const stage = lastStage ? Number(lastStage.payload!.to) : configStage;
+  const end = session.endedAt ? new Date(session.endedAt).getTime() : now;
+  const stageSince = lastStage ? at(lastStage) : session.startedAt ? new Date(session.startedAt).getTime() : null;
+  const summaries = vrEvents.filter((e) => e.type === "vr.stage.summary");
+  const sickness = vrEvents.filter((e) => e.type === "vr.cybersickness.reported").pop();
+
+  // Active exposure: running time minus paused time, from the headset's own state events.
+  let active = 0; let runningSince: number | null = null;
+  for (const e of vrEvents) {
+    if (e.type === "vr.scene.started" || e.type === "vr.scene.resumed") runningSince ??= at(e);
+    if ((e.type === "vr.scene.paused" || e.type === "vr.scene.stopped" || e.type === "vr.patient.stop_requested") && runningSince != null) { active += at(e) - runningSince; runningSince = null; }
+  }
+  if (runningSince != null) active += end - runningSince;
+  const activeMin = active / 60000;
+
+  const stageSuds = stage != null ? suds.filter((x) => x.stage === stage) : [];
+  const peakInStage = stageSuds.length ? Math.max(...stageSuds.map((x) => x.value)) : null;
+  const latest = suds[suds.length - 1] ?? null;
+  const habituating = peakInStage != null && latest != null && stageSuds.length >= 2 && latest.stage === stage && latest.value <= peakInStage * 0.5;
+  const max = 100;
+
+  return (
+    <section className="th-panel th-panel--auto" aria-labelledby="exposure-title" aria-live="polite">
+      <div className="th-panel-head"><h2 id="exposure-title">Exposure</h2>{stage != null && <span className="th-tag">Stage {stage}</span>}</div>
+      <dl className="th-kv">
+        <div><dt>Current stage</dt><dd>{stage != null ? `${stage}. ${STAGE_NAMES[stage] ?? ""}` : "Not reported yet"}</dd></div>
+        <div><dt>Time in this stage</dt><dd>{stageSince != null && stage != null ? formatSeconds((end - stageSince) / 1000) : "—"}</dd></div>
+        <div><dt>Latest distress (SUDS)</dt><dd>{latest ? `${latest.value} / 100 · ${timeAgo(new Date(latest.at).toISOString())}` : "Not rated yet"}</dd></div>
+        <div><dt>Peak in this stage</dt><dd>{peakInStage != null ? `${peakInStage} / 100` : "—"}</dd></div>
+        <div><dt>Active exposure</dt><dd>{formatSeconds(active / 1000)} <small className="th-muted">(guide: 10–20 min{activeMin > 20 ? ", now over 20" : activeMin >= 10 ? ", in range" : ""})</small></dd></div>
+        <div><dt>Cybersickness</dt><dd>{sickness?.payload?.level ? String(sickness.payload.level) : "No report yet"}</dd></div>
+        <div><dt>Heart rate</dt><dd>Unavailable (no sensor connected)</dd></div>
+      </dl>
+      {suds.length > 0 && (
+        <div className="th-suds-chart" role="img" aria-label={`Distress ratings over the session: ${suds.map((x) => x.value).join(", ")}`}>
+          <svg viewBox={`0 0 ${Math.max(suds.length - 1, 1) * 24 + 8} 64`} preserveAspectRatio="none" width="100%" height="64">
+            <line x1="0" x2="100%" y1={60 - 30 / max * 56} y2={60 - 30 / max * 56} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+            <polyline fill="none" stroke="currentColor" strokeWidth="2" points={suds.map((x, i) => `${4 + i * 24},${60 - x.value / max * 56}`).join(" ")} />
+            {suds.map((x, i) => <circle key={i} cx={4 + i * 24} cy={60 - x.value / max * 56} r="3" fill="currentColor"><title>{`${x.value} / 100${x.stage != null ? `, stage ${x.stage}` : ""}`}</title></circle>)}
+          </svg>
+        </div>
+      )}
+      {habituating && <Notice kind="info">Distress in this stage has dropped to half its peak or less. This may be habituation; you decide whether to stay or move on.</Notice>}
+      {sickness?.payload?.level === "strong" && <Notice kind="error">The patient reported strong discomfort (dizziness or nausea). Consider pausing or ending the session.</Notice>}
+      {summaries.length > 0 && (
+        <>
+          <h3 className="th-subtitle">Stages so far</h3>
+          <ol className="th-events">
+            {summaries.map((e) => <li key={e.id}><span className="th-event-source is-vr_client">{String(e.payload?.stage ?? "?")}</span><span>{STAGE_NAMES[Number(e.payload?.stage)] ?? "Stage"} · {formatSeconds(Number(e.payload?.seconds ?? 0))}{typeof e.payload?.sudsFirst === "number" ? ` · SUDS ${e.payload.sudsFirst} → ${e.payload.sudsLast ?? "?"} (peak ${e.payload.sudsPeak ?? "?"})` : ""}</span><time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time></li>)}
+          </ol>
+        </>
+      )}
+      <p className="th-fineprint">Moving on once distress falls below 30 / 100 is a common rule of thumb but is untested for VR aquaphobia; the decision stays yours. This module is evidence-informed, not evidence-based. Follow a session with real-water practice when the patient is ready.</p>
+    </section>
+  );
+}
+
 function ResultsForm({ session, busy, onComplete, onSave }: { session: TherapySession; busy: string; onComplete: (body: Record<string, unknown>) => void; onSave: (body: Record<string, unknown>) => void }) {
   const [peak, setPeak] = useState<number | null>(session.anxietyPeak ?? null);
   const [after, setAfter] = useState<number | null>(session.anxietyAfter ?? null);
   const [notes, setNotes] = useState(session.notes ?? ""); const [nextStep, setNextStep] = useState(session.nextStep ?? "");
   const [share, setShare] = useState(session.summaryShared ?? false);
   const completed = session.status === "COMPLETED";
-  const body = { anxietyPeak: peak, anxietyAfter: after, notes: notes.trim() || null, nextStep: nextStep || null, summaryShared: share };
+  const [realWater, setRealWater] = useState(session.realWaterTest ?? "");
+  const aquatic = session.scene?.slug === "aquaphobia-poolside";
+  const body = { anxietyPeak: peak, anxietyAfter: after, notes: notes.trim() || null, nextStep: nextStep || null, summaryShared: share, ...(aquatic ? { realWaterTest: realWater.trim() || null } : {}) };
   const change = session.anxietyBefore != null && after != null ? after - session.anxietyBefore : null;
   return (
     <form className="th-panel th-panel--auto" onSubmit={(e) => { e.preventDefault(); if (completed) onSave(body); else onComplete(body); }} aria-labelledby="results-title">
@@ -871,6 +970,7 @@ function ResultsForm({ session, busy, onComplete, onSave }: { session: TherapySe
       <h3 className="th-subtitle">Anxiety at the end (0–10)</h3>
       <AnxietyScale label="Anxiety after the session" value={after} onChange={setAfter} />
       <label className="th-field"><span>Session notes (private)</span><textarea className="th-textarea" rows={4} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Write what you observed…" /></label>
+      {aquatic && <label className="th-field"><span>Real-water behavioural test (private, optional)</span><textarea className="th-textarea" rows={3} maxLength={2000} value={realWater} onChange={(e) => setRealWater(e.target.value)} placeholder="If you did one: how close to real water the patient went, how long they stayed, distress 0–100…" /></label>}
       <label className="th-field"><span>Plan for next session</span><select className="th-select" value={nextStep} onChange={(e) => setNextStep(e.target.value)}><option value="">Not decided</option>{NEXT_STEPS.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}</select></label>
       <label className="th-check-row"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span><strong>Share summary with patient</strong><small>Scene, duration and anxiety change. Your notes stay private.</small></span></label>
       <button className="th-button th-button--primary" disabled={busy === "complete" || busy === "patch"}>{completed ? (busy === "patch" ? "Saving…" : "Save results") : busy === "complete" ? "Completing…" : "Complete session"}</button>

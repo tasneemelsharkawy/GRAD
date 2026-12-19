@@ -57,7 +57,7 @@ Roles: `PATIENT`, `THERAPIST`, `ADMIN`. "Verified therapist" means an administra
 | POST | `/sessions` | verified therapist | `{ patientId, scheduledAt, plannedMinutes?, goal?, sceneId?, sceneConfig? }`. Requires active access. |
 | PATCH | `/sessions/:id` | verified therapist | Plan and scene settings (before start), checklist and baseline anxiety (before end), results (after start). |
 | POST | `/sessions/:id/start` | verified therapist | Requires a scene and the safety checklist. |
-| POST | `/sessions/:id/complete` | verified therapist | `{ anxietyPeak?, anxietyAfter?, notes?, nextStep?, summaryShared? }`. Revokes the VR link. |
+| POST | `/sessions/:id/complete` | verified therapist | `{ anxietyPeak?, anxietyAfter?, notes?, nextStep?, summaryShared?, realWaterTest? }`. Revokes the VR link. `realWaterTest` (≤ 2000 chars, therapist-only) records an optional real-water behavioural test. |
 | POST | `/sessions/:id/cancel` | therapist or patient | Scheduled sessions only. Notifies the other side. |
 | GET | `/sessions/:id/events` | therapist | Session activity (therapist, VR client and system events). |
 | GET | `/sessions/:id/stream` | therapist | Server-Sent Events: `vr.status`, `session.event`, `command.updated`, `session.updated`. |
