@@ -36,6 +36,10 @@ Shader "Aquaphobia/AquaWater"
         _SwellLength ("Swell Wavelength (m)", Float) = 16
         _ShoreZ ("Shoreline World Z", Float) = -10000
         _FoamStrength ("Shore Foam", Range(0, 1)) = 0
+        _BreakerHeight ("Breaking Wave Height (m, 0 = none)", Range(0, 1.5)) = 0
+        _BreakerPeriod ("Breaking Wave Period (s)", Float) = 7.5
+        _BreakerLength ("Breaking Wave Spacing (m)", Float) = 16
+        _ShoreBend ("Curved Shoreline (beach)", Range(0, 1)) = 0
     }
 
     SubShader
@@ -68,7 +72,22 @@ Shader "Aquaphobia/AquaWater"
                 float _SwellLength;
                 float _ShoreZ;
                 half _FoamStrength;
+                float _BreakerHeight;
+                float _BreakerPeriod;
+                float _BreakerLength;
+                float _ShoreBend;
             CBUFFER_END
+
+            // The beach's shoreline curves out to sea towards the headlands (BeachShape.ShoreOffset, same numbers).
+            float ShoreCurve(float x)
+            {
+                float u = clamp(x / 70.0, -1.3, 1.3);
+                float wobble = (sin(x * 0.083 + 0.7) + 1.5 * sin(x * 0.031 + 2.1) + 2.5) * 0.6 * smoothstep(8.0, 30.0, abs(x));
+                return 9.0 * u * u + wobble;
+            }
+
+            // metres out to sea from the shoreline
+            float ShoreDist(float2 p) { return p.y - _ShoreZ - _ShoreBend * ShoreCurve(p.x); }
 
             // Open-sea swell rolling in towards the shore (-Z): three long waves. Returns the height and its slope.
             // It fades out over the last metres before the shoreline, so the water meets the sand exactly.
@@ -77,7 +96,7 @@ Shader "Aquaphobia/AquaWater"
                 grad = 0;
                 if (_SwellHeight <= 0.0001) return 0;
                 float L = max(2.0, _SwellLength);
-                float shore = saturate((p.y - _ShoreZ) / 10.0);
+                float shore = saturate(ShoreDist(p) / 10.0);
                 float amp = _SwellHeight * 0.5 * shore;
                 float2 dirs[3] = { normalize(float2(0.25, -1.0)), normalize(float2(-0.55, -1.0)), normalize(float2(0.9, -1.0)) };
                 float lens[3] = { 1.0, 0.53, 0.31 };
@@ -93,6 +112,41 @@ Shader "Aquaphobia/AquaWater"
                 }
                 return h;
             }
+
+            // Waves breaking on the beach: a train of crests rolling in towards the shoreline (-Z), one every
+            // _BreakerPeriod seconds, every crest a slightly different size. They grow as the seabed shoals, their
+            // shoreward face steepens, they break into whitewater about 4-9 m out and run out as the swash on the sand
+            // (BeachSwash uses the same timing). Mirrored on the CPU in WaterController.BreakerAt.
+            float BreakerHash(float n) { return frac(sin(n * 12.9898) * 43758.5453); }
+
+            float Breaker(float2 p, float t, out float foam)
+            {
+                foam = 0;
+                if (_BreakerHeight <= 0.0001) return 0;
+                // distance from the shoreline, with curved crest lines whose bend drifts slowly
+                float d = ShoreDist(p) + sin(p.x * 0.045) * 1.2 + sin(p.x * 0.11 + 1.3) * 0.4 + sin(p.x * 0.021 + t * 0.045) * 1.8;
+                if (d < 0.0 || d > 30.0) return 0;
+                float L = max(4.0, _BreakerLength);
+                float P = max(3.0, _BreakerPeriod);
+                float u = d / L + t / P;
+                float v = frac(u);                                   // 0 at a crest, rising seawards
+                float id = floor(u) + (v > 0.85 ? 1.0 : 0.0);        // the crest this point belongs to
+                // each wave peaks in different places along its crest, so it breaks in sections, not one straight line
+                float peaks = saturate(0.55 + 0.3 * sin(p.x * 0.05 + id * 2.39) + 0.25 * sin(p.x * 0.13 - id * 1.7));
+                float size = (0.7 + 0.6 * BreakerHash(id)) * lerp(0.1, 1.2, peaks * peaks);
+                float breaking = smoothstep(9.0, 4.0, d);
+                float front = lerp(0.14, 0.06, breaking);            // the shoreward face gets steeper
+                float shape = v < 1.0 - front ? pow(1.0 - v / (1.0 - front), 2.2) : smoothstep(1.0 - front, 1.0, v);
+                float amp = _BreakerHeight * size * smoothstep(28.0, 10.0, d) * smoothstep(0.3, 3.5, d)
+                          * (1.0 + 0.35 * smoothstep(10.0, 4.0, d));
+                // whitewater: the curling face and a trail behind each breaking crest, then broken foam inshore
+                float crest = smoothstep(1.0 - front * 1.3, 1.0, v) + (1.0 - smoothstep(0.0, 0.25, v));
+                foam = saturate(breaking * crest * size * smoothstep(0.3, 2.0, d)
+                       + smoothstep(4.5, 0.8, d) * 0.55 * (1.0 - smoothstep(0.0, 0.6, v)));
+                return amp * shape;
+            }
+
+            float BreakerHeightOnly(float2 p, float t) { float f; return Breaker(p, t, f); }
 
             // Tileable caustic web (after joltz0r's well-known "Tileable Water Caustic"): uv in pattern tiles.
             float CausticPattern(float2 uv, float time)
@@ -174,7 +228,7 @@ Shader "Aquaphobia/AquaWater"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
                 OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float2 swellGrad;
-                OUT.positionWS.y += SeaSwell(OUT.positionWS.xz, _Time.y, swellGrad);
+                OUT.positionWS.y += SeaSwell(OUT.positionWS.xz, _Time.y, swellGrad) + BreakerHeightOnly(OUT.positionWS.xz, _Time.y);
                 OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
                 OUT.screenPos = ComputeScreenPos(OUT.positionCS);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _WaterAlbedo);
@@ -227,6 +281,12 @@ Shader "Aquaphobia/AquaWater"
                 }
                 g *= strength * 1.5;
                 g += seaGrad;   // the open-sea swell is real geometry: its slope is not scaled by the ripple setting
+                if (_BreakerHeight > 0.0001)
+                {
+                    const float e = 0.12;
+                    float h0 = BreakerHeightOnly(p, _Time.y);
+                    g += float2(BreakerHeightOnly(p + float2(e, 0), _Time.y) - h0, BreakerHeightOnly(p + float2(0, e), _Time.y) - h0) / e;
+                }
                 return normalize(float3(-g.x, 1.0, -g.y));
             }
 
@@ -342,6 +402,18 @@ Shader "Aquaphobia/AquaWater"
                 float weight = saturate(fres * lerp(0.65, 1.35, _Reflectivity));
                 half3 col = lerp(body, env, weight);
 
+                // a breaking wave's face is thin water lit from behind: it glows green-blue, not dark
+                float breakFoam = 0;
+                float breakH = Breaker(IN.positionWS.xz, _Time.y, breakFoam);
+                if (_BreakerHeight > 0.0001)
+                {
+                    // the whole raised face glows, not only its top (sqrt): no dark band along the crest
+                    float lift = sqrt(saturate(breakH / max(0.05, 0.7 * _BreakerHeight)));
+                    Light sunB = GetMainLight();
+                    half3 glow = _ShallowColor.rgb * 1.9 * (0.6 + 0.4 * sunB.color) + half3(0.03, 0.08, 0.06);
+                    col = lerp(col, glow, lift * 0.72);
+                }
+
                 // light glints, a touch of brightness along the walls where the water is thin
                 col += SurfaceLights(IN.positionWS, N, V, screenUV) * (0.35 + 0.65 * fres);
                 col += (1.0 - saturate(thickness / 0.12)) * below * 0.05;
@@ -349,7 +421,7 @@ Shader "Aquaphobia/AquaWater"
                 // open sea: lacy foam where the water thins out over the sand at the shoreline
                 if (_FoamStrength > 0.001)
                 {
-                    float shoreFade = saturate(1.0 - (IN.positionWS.z - _ShoreZ) / 6.0);
+                    float shoreFade = saturate(1.0 - ShoreDist(IN.positionWS.xz) / 6.0);
                     float thin = 1.0 - saturate(thickness / 0.07);
                     float2 fuv = IN.positionWS.xz * 0.35 + float2(0.0, _Time.y * 0.05);
                     float lace = 0.5;
@@ -361,6 +433,8 @@ Shader "Aquaphobia/AquaWater"
                     }
                     float pulse = 0.65 + 0.35 * sin(_Time.y * 0.9 + IN.positionWS.x * 0.15);
                     float foam = saturate(thin * shoreFade * pulse * 1.3 - (1.0 - lace) * 1.1) * _FoamStrength;
+                    // whitewater of the breaking waves, broken up by the same lace
+                    foam = max(foam, saturate(breakFoam * (0.45 + 0.75 * lace) - 0.08));   // dense whitewater, mottled
                     Light sunL = GetMainLight();
                     half3 foamCol = sunL.color * (0.55 * saturate(sunL.direction.y + 0.2)) + half3(0.42, 0.45, 0.48);
                     col = lerp(col, foamCol, foam);

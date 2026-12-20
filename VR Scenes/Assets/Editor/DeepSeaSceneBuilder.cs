@@ -26,6 +26,11 @@ namespace Aquaphobia.EditorTools
         [MenuItem("MindWell/Build Deep Sea Scene (thalassophobia-deep-sea)")]
         public static void BuildFromMenu()
         {
+            if (EditorApplication.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Deep sea scene", "Stop Play Mode first, then build the scene again.", "OK");
+                return;
+            }
             if (!EditorUtility.DisplayDialog("Deep sea scene", "This creates (or replaces) " + ScenePath +
                     " and the assets in Assets/Aquaphobia/DeepSea. Other scenes are not changed.", "Build", "Cancel")) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -35,8 +40,6 @@ namespace Aquaphobia.EditorTools
         public static void Build()
         {
             B.Folder = "Assets/Aquaphobia/DeepSea";
-            B.canopyMesh = null;
-            B.grassMeshCache = null;
             BuilderAssets.EnsureFolder(B.Folder);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             B.root = new GameObject("DeepSea").transform;
@@ -51,14 +54,30 @@ namespace Aquaphobia.EditorTools
             var seabedMat = B.Lit("Seabed", new Color(0.62f, 0.58f, 0.50f), 0.2f,
                 AssetDatabase.LoadAssetAtPath<Texture2D>(B.Folder + "/SandAlbedo.png"),
                 AssetDatabase.LoadAssetAtPath<Texture2D>(B.Folder + "/SandRipples.png"), 0.4f, new Vector2(0.25f, 0.25f));
+            // photo-scanned CC0 materials (Poly Haven) where present
+            deck = PolyHavenAssets.Pbr("weathered_planks", "PlatformDeckScan", new Color(1.55f, 1.62f, 1.66f), new Vector2(5f, 4.5f)) ?? deck;
+            seabedMat = PolyHavenAssets.Pbr("aerial_beach_01", "SeabedScan", new Color(0.95f, 0.9f, 0.8f), new Vector2(0.15f, 0.15f)) ?? seabedMat;
 
             var parts = BuildPlatform(deck, pontoon);
             var water = BuildSea(parts.gate, parts.anchor, out var trigger);
             BuildSeabed(seabedMat, chain);
             BuildProps(pontoon);
             var underwater = B.BuildVolumes();
-            underwater.clearWaterFog = new Color(0.03f, 0.20f, 0.32f);
-            underwater.murkyWaterFog = new Color(0.03f, 0.08f, 0.12f);
+            // open-ocean blue: the deep stays unseen (short visibility) but reads as blue water, not as a black void
+            underwater.clearWaterFog = new Color(0.07f, 0.42f, 0.62f);
+            underwater.murkyWaterFog = new Color(0.06f, 0.22f, 0.28f);
+            // water this deep swallows red light: near things turn blue-green too, not only distant ones
+            if (underwater.underwaterVolume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade))
+            {
+                grade.colorFilter.Override(new Color(0.62f, 0.90f, 1f));
+                grade.postExposure.Override(1.0f);
+                EditorUtility.SetDirty(grade);
+            }
+            if (underwater.underwaterVolume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.Vignette edge))
+            {
+                edge.intensity.Override(0.28f);
+                EditorUtility.SetDirty(edge);
+            }
             BuildSystems(water, trigger, underwater);
 
             RenderSettings.sun = sun;
@@ -106,6 +125,8 @@ namespace Aquaphobia.EditorTools
             Rail(new Vector3(-4.95f, 0f, -0.1f), new Vector3(-4.95f, 0f, -8.95f));
             Rail(new Vector3(4.95f, 0f, -0.1f), new Vector3(4.95f, 0f, -8.95f));
             Rail(new Vector3(-4.95f, 0f, -8.95f), new Vector3(4.95f, 0f, -8.95f));
+            // a real lifebuoy on the right-hand railing, facing the deck
+            PolyHavenAssets.Prop("lifebuoy", g, new Vector3(4.88f, DeckTop + 0.42f, -5f), -90f);
 
             // the open front edge: an invisible barrier except at the steps (it also stops a floating patient from
             // drifting under the deck; they come back by the steps)
@@ -178,7 +199,7 @@ namespace Aquaphobia.EditorTools
             water.surfaceRenderer = mr;
             water.reflectionProbe = probe;
             water.shallowColor = new Color(0.08f, 0.40f, 0.50f);
-            water.deepColor = new Color(0.005f, 0.06f, 0.14f);
+            water.deepColor = new Color(0.010f, 0.11f, 0.22f);
             water.undersideColor = new Color(0.08f, 0.32f, 0.42f);
             water.surfaceGridCells = 250;
             water.swellAtFullMovement = 0.8f;
@@ -206,13 +227,19 @@ namespace Aquaphobia.EditorTools
             return water;
         }
 
+        /// <summary>The sand relative to the sea depth: never above 0 (PerlinNoise can slightly leave 0-1).</summary>
+        static float SeabedHeight(float x, float z)
+            => -1.6f * Mathf.Clamp01(Mathf.PerlinNoise(x * 0.02f + 5f, z * 0.02f)) - 0.45f * Mathf.Clamp01(Mathf.PerlinNoise(x * 0.12f, z * 0.12f)) - 0.05f;
+
         static void BuildSeabed(Material sand, Material chainMat)
         {
             var seabed = new GameObject("Seabed").transform;
             seabed.SetParent(B.root, false);
             seabed.position = new Vector3(0f, -DefaultDepth, 0f);
 
-            // rolling sand to the horizon (finest around the platform), with a few rock outcrops
+            // rolling sand to the horizon (finest around the platform), with a few rock outcrops. Its highest points are
+            // at the stated depth and the hollows below it: when it rolled above and below that depth, a diver at the
+            // bottom was level with the sand, partly under it, and saw the sheet edge-on as a pale line across the view.
             const int n = 161;
             const float half = 1600f;
             var verts = new Vector3[n * n];
@@ -222,7 +249,7 @@ namespace Aquaphobia.EditorTools
                 for (int i = 0; i < n; i++)
                 {
                     float x = Spread(i), z = Spread(j);
-                    float y = (Mathf.PerlinNoise(x * 0.02f + 5f, z * 0.02f) - 0.5f) * 3f + (Mathf.PerlinNoise(x * 0.12f, z * 0.12f) - 0.5f) * 0.6f;
+                    float y = SeabedHeight(x, z);
                     verts[j * n + i] = new Vector3(x, y, z);
                     uvs[j * n + i] = new Vector2(x, z);
                 }
@@ -260,19 +287,27 @@ namespace Aquaphobia.EditorTools
             ground.AddComponent<MeshRenderer>().sharedMaterial = sand;
             ground.AddComponent<MeshCollider>().sharedMesh = mesh;
 
+            // life on the seabed, where a diver can get to it (the rest is hidden by the water): rocks, small coral reefs
+            // and stands of kelp, with open sand between them and nothing right under the swim steps
             var rnd = new System.Random(31);
-            for (int i = 0; i < 40; i++)
+            float Ground(float x, float z) => seabed.position.y + SeabedHeight(x, z);
+            for (int i = 0; i < 22; i++)
             {
-                float x = -80f + (float)rnd.NextDouble() * 160f, z = -40f + (float)rnd.NextDouble() * 160f;
-                var r = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                r.name = "SeabedRock";
-                r.transform.SetParent(seabed, false);
-                float s = 1f + (float)rnd.NextDouble() * 4f;
-                r.transform.localPosition = new Vector3(x, s * 0.1f, z);
-                r.transform.localRotation = Quaternion.Euler((float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f, 0f);
-                r.transform.localScale = new Vector3(s * 1.4f, s * 0.6f, s);
-                r.GetComponent<MeshRenderer>().sharedMaterial = B.rock;
-                Object.DestroyImmediate(r.GetComponent<Collider>());
+                float x = -42f + (float)rnd.NextDouble() * 84f, z = -14f + (float)rnd.NextDouble() * 70f;
+                float size = (1f + (float)rnd.NextDouble() * 3.4f) * 1.3f;
+                if (Mathf.Abs(x) < 4f && z > 0f && z < 10f) continue;
+                var scanned = PolyHavenAssets.Rock(i % 2 == 0 ? "namaqualand_boulder_02" : "rock_09", seabed,
+                    new Vector3(x, Ground(x, z), z), new Vector3(0f, (float)rnd.NextDouble() * 360f, 0f), size, false);
+                if (scanned != null) scanned.name = "SeabedRock";
+            }
+            foreach (var r in new[] { new Vector3(5f, 15f, 2.6f), new Vector3(-7f, 21f, 3.0f), new Vector3(13f, 27f, 2.4f), new Vector3(-16f, 33f, 2.8f), new Vector3(3f, 38f, 2.6f), new Vector3(-14f, 8f, 2.2f) })
+                Scenery.Reef(seabed, new Vector2(r.x, r.y), r.z, 9, Ground, rnd, true, 1.25f);
+            foreach (var k in new[] { new Vector3(-2.5f, 28f, 2.4f), new Vector3(10f, 19f, 2.0f), new Vector3(-13f, 15f, 2.6f), new Vector3(19f, 34f, 2.6f), new Vector3(-24f, 25f, 2.4f) })
+                Scenery.KelpStand(seabed, new Vector2(k.x, k.y), k.z, 6, 5f, Ground, rnd);
+            for (int i = 0; i < 26; i++)
+            {
+                float x = -22f + (float)rnd.NextDouble() * 44f, z = 4f + (float)rnd.NextDouble() * 38f;
+                Scenery.SeaGrass(seabed, new Vector3(x, Ground(x, z), z), 0.7f + (float)rnd.NextDouble() * 0.6f, (float)rnd.NextDouble() * 360f, i);
             }
 
             // the platform's anchor chain, hanging from its front-right corner down to the seabed
@@ -289,7 +324,7 @@ namespace Aquaphobia.EditorTools
             var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
             block.name = "AnchorBlock";
             block.transform.SetParent(seabed, false);
-            block.transform.localPosition = new Vector3(4.4f, 0.3f, -0.4f);
+            block.transform.localPosition = new Vector3(4.4f, SeabedHeight(4.4f, -0.4f) + 0.25f, -0.4f);
             block.transform.localScale = new Vector3(1f, 0.6f, 1f);
             block.GetComponent<MeshRenderer>().sharedMaterial = B.rock;
             Object.DestroyImmediate(block.GetComponent<Collider>());
@@ -302,22 +337,17 @@ namespace Aquaphobia.EditorTools
         static void BuildProps(Material pontoon)
         {
             var g = B.Group("Props");
-            // dive flag and life ring on the platform
+            // dive flag on the platform (the lifebuoy hangs on the railing, see BuildPlatform)
             B.Box(g, "FlagPole", new Vector3(-4.6f, DeckTop + 1.6f, -8.6f), new Vector3(0.06f, 3.2f, 0.06f), B.metal, false);
             B.Box(g, "DiveFlag", new Vector3(-4.15f, DeckTop + 2.9f, -8.6f), new Vector3(0.9f, 0.6f, 0.02f), B.red, false);
             B.Box(g, "DiveFlagStripe", new Vector3(-4.15f, DeckTop + 2.9f, -8.61f), new Vector3(0.95f, 0.1f, 0.025f), B.white, false)
                 .transform.rotation = Quaternion.Euler(0f, 0f, 33f);
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "LifeRing";
-            ring.transform.SetParent(g, false);
-            ring.transform.position = new Vector3(4.9f, DeckTop + 0.75f, -5f);
-            ring.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
-            ring.transform.localScale = new Vector3(0.6f, 0.04f, 0.6f);
-            ring.GetComponent<MeshRenderer>().sharedMaterial = B.buoyOrange;
-            Object.DestroyImmediate(ring.GetComponent<Collider>());
             // a bench at the back, facing the open edge
-            B.Box(g, "BenchSeat", new Vector3(0f, DeckTop + 0.45f, -8.2f), new Vector3(2f, 0.06f, 0.45f), B.wood);
-            B.Box(g, "BenchBack", new Vector3(0f, DeckTop + 0.75f, -8.42f), new Vector3(2f, 0.4f, 0.05f), B.wood);
+            if (PolyHavenAssets.Prop("painted_wooden_bench", g, new Vector3(0f, DeckTop, -8.2f), 0f, true) == null)
+            {
+                B.Box(g, "BenchSeat", new Vector3(0f, DeckTop + 0.45f, -8.2f), new Vector3(2f, 0.06f, 0.45f), B.wood);
+                B.Box(g, "BenchBack", new Vector3(0f, DeckTop + 0.75f, -8.42f), new Vector3(2f, 0.4f, 0.05f), B.wood);
+            }
             // the boat that brought the patient, moored beside the platform, and ships far away
             B.Boat(g, new Vector3(-8.5f, 0f, -5f), 5f, false);
             B.Boat(g, new Vector3(-300f, 0f, 700f), 70f, true);

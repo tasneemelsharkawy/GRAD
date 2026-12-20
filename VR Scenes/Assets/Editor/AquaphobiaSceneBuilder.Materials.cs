@@ -147,13 +147,17 @@ namespace Aquaphobia.EditorTools
                 Progress("Player, managers and UI", 0.90f);
                 BuildSystems(pool, env);
 
+                Progress("Materials, equipment and plants", 0.94f);
+                PoolUpgrade.Apply(sRoot);
+
                 Progress("Saving", 0.97f);
                 EditorSceneManager.SaveScene(scene, ScenePath);
 
-                EditorBuildSettings.scenes = new[]
-                {
-                    new EditorBuildSettingsScene(ScenePath, true)
-                };
+                // the pool comes first; the other scenes stay in the build (this used to drop them)
+                var scenes = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };
+                foreach (var s in EditorBuildSettings.scenes)
+                    if (s.path != ScenePath) scenes.Add(s);
+                EditorBuildSettings.scenes = scenes.ToArray();
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();

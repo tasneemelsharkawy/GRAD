@@ -4,7 +4,8 @@ namespace Aquaphobia
 {
     /// <summary>
     /// The shape of the beach scene (aquaphobia-sea), in one place so the generated sand, the wading limits and
-    /// the wave run-up all agree. World layout: the shoreline runs along X at z = 0, the sea is +Z, the beach -Z.
+    /// the wave run-up all agree. World layout: the shoreline runs along X near z = 0 (exactly at z = 0 by the
+    /// wading area, then curving out to sea towards the headlands, see ShoreOffset), the sea is +Z, the beach -Z.
     ///  - z 0 to -6: the beach slopes up to 0.54 m; the boardwalk lies at z -6 to -8.5;
     ///  - behind it dunes rise to 2-3 m and hide what is inland;
     ///  - under water the seabed follows SeaFloor (0.25 m at 4 m out ... 1.25 m at 18 m, then it drops away);
@@ -25,6 +26,20 @@ namespace Aquaphobia
         public const float BoardwalkTopY = 0.62f;
         public const float HeadlandX = 70f;
 
+        /// <summary>
+        /// Where the shoreline is at x (world Z). The bay is a cove: the waterline curves out to sea towards the
+        /// headlands, with a few gentle bays and points along the way. Exactly 0 around the wading area (|x| < 8)
+        /// so the wading depths stay as tuned. Never negative (the sea's surface mesh starts at z = 0).
+        /// Mirrored in AquaWater.shader (ShoreCurve).
+        /// </summary>
+        public static float ShoreOffset(float x)
+        {
+            float u = Mathf.Clamp(x / HeadlandX, -1.3f, 1.3f);
+            float t = Mathf.Clamp01((Mathf.Abs(x) - 8f) / 22f);
+            float wobble = (Mathf.Sin(x * 0.083f + 0.7f) + 1.5f * Mathf.Sin(x * 0.031f + 2.1f) + 2.5f) * 0.6f * (t * t * (3f - 2f * t));
+            return 9f * u * u + wobble;
+        }
+
         public static float SeaFloorY(float z)
         {
             if (z <= SeaFloor[0].x) return SeaFloor[0].y;
@@ -43,16 +58,19 @@ namespace Aquaphobia
         public static float HeightAt(float x, float z)
         {
             float y;
-            if (z >= 0f)
+            float shore = ShoreOffset(x);
+            if (z >= shore)
             {
-                y = SeaFloorY(z);
+                float out_ = z - shore;
+                y = SeaFloorY(out_);
                 // gentle sand ripples only beyond standing depth, so the wading limits stay exact
-                if (z > 20f) y += (Mathf.PerlinNoise(x * 0.11f + 3f, z * 0.11f) - 0.5f) * Mathf.Min(1f, (z - 20f) / 20f) * 0.8f;
+                if (out_ > 20f) y += (Mathf.PerlinNoise(x * 0.11f + 3f, z * 0.11f) - 0.5f) * Mathf.Min(1f, (out_ - 20f) / 20f) * 0.8f;
             }
             else
             {
                 float d = -z;
-                if (d <= 6f) y = d * 0.09f;
+                // the beach slopes from the waterline up to the boardwalk (wider where the shore curves out)
+                if (d <= 6f) y = 0.54f * (shore - z) / (shore + 6f);
                 else if (d <= 9f) y = 0.54f + (d - 6f) * 0.01f;   // nearly flat under the boardwalk
                 else
                 {
@@ -61,7 +79,7 @@ namespace Aquaphobia
                         + (Mathf.PerlinNoise(x * 0.18f, d * 0.18f) - 0.5f) * 0.5f * Mathf.Clamp01((d - 10f) / 4f);
                 }
                 // fine unevenness in the dry sand (none on the wet sand by the water)
-                y += (Mathf.PerlinNoise(x * 0.9f + 11f, z * 0.9f) - 0.5f) * 0.05f * Mathf.Clamp01((d - 2.5f) / 2f);
+                y += (Mathf.PerlinNoise(x * 0.9f + 11f, z * 0.9f) - 0.5f) * 0.05f * Mathf.Clamp01((shore - z - 2.5f) / 2f);
             }
             return y + HeadlandRise(x, z);
         }
