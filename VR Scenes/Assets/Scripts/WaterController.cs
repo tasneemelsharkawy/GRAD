@@ -47,6 +47,14 @@ namespace Aquaphobia
         [Range(0f, 1f)] public float shoreFoam;
         [Tooltip("Open ocean with no shore: the swell does not fade out at the -Z edge of the water.")]
         public bool openOcean;
+        [Tooltip("Height in metres of the waves breaking on the beach at full water movement. 0 = none (pool, open ocean).")]
+        public float breakerAtFullMovement;
+        [Tooltip("Seconds between breaking waves.")]
+        public float breakerPeriod = 7.5f;
+        [Tooltip("Metres between breaking crests.")]
+        public float breakerSpacing = 16f;
+        [Tooltip("The shoreline follows BeachShape.ShoreOffset (the beach scenes) instead of the straight -Z edge.")]
+        public bool curvedShore;
 
         [Header("Behaviour")]
         [Tooltip("Metres per second the surface moves when the configured water level changes. Kept slow on purpose.")]
@@ -212,11 +220,75 @@ namespace Aquaphobia
         /// </summary>
         public float SwellAt(float x, float z)
         {
+            return SeaSwellAt(x, z) + BreakerAt(x, z, out _);
+        }
+
+        static float Hash(float n) { float v = Mathf.Sin(n * 12.9898f) * 43758.5453f; return v - Mathf.Floor(v); }
+
+        /// <summary>Metres out to sea from the shoreline (which curves along the beach when curvedShore is set).</summary>
+        public float ShoreDistance(float x, float z) => z - ShoreZ - (curvedShore ? BeachShape.ShoreOffset(x) : 0f);
+
+        /// <summary>How the crest lines bend along the beach; the bend drifts slowly, so no two sets look alike.</summary>
+        static float CrestBend(float x, float t) =>
+            Mathf.Sin(x * 0.045f) * 1.2f + Mathf.Sin(x * 0.11f + 1.3f) * 0.4f + Mathf.Sin(x * 0.021f + t * 0.045f) * 1.8f;
+
+        /// <summary>
+        /// Each wave peaks in different places along its crest and is low in between, so it breaks in sections
+        /// instead of as one straight line. 0.1-1.2. Same as the shader's Breaker.
+        /// </summary>
+        static float CrestPeaks(float x, float id)
+        {
+            float p = Mathf.Clamp01(0.55f + 0.3f * Mathf.Sin(x * 0.05f + id * 2.39f) + 0.25f * Mathf.Sin(x * 0.13f - id * 1.7f));
+            return Mathf.Lerp(0.1f, 1.2f, p * p);
+        }
+
+        /// <summary>Shoreline distance used by the breaking waves, including the crest bend.</summary>
+        public float BreakerDistance(float x, float z) => ShoreDistance(x, z) + CrestBend(x, Time.timeSinceLevelLoad);
+        public float ShoreZ => mat != null ? mat.GetFloat("_ShoreZ") : poolMinXZ.y;
+        public bool HasBreakers => mat != null && breakerAtFullMovement > 0f && mat.GetFloat("_BreakerHeight") > 0.0001f;
+
+        /// <summary>
+        /// For the swash at x: how far (0-1) the current wave's run-up has got, counted from the moment its crest
+        /// reaches the shoreline, and the relative size (0.7-1.3) of that wave. Same timing as the shader.
+        /// </summary>
+        public void BreakerArrival(float x, out float phase, out float size)
+        {
+            float L = Mathf.Max(4f, breakerSpacing), P = Mathf.Max(3f, breakerPeriod);
+            float t = Time.timeSinceLevelLoad;
+            float u = (CrestBend(x, t) - 0.4f) / L + t / P;   // at the shoreline itself
+            phase = u - Mathf.Floor(u);
+            size = (0.7f + 0.6f * Hash(Mathf.Floor(u))) * CrestPeaks(x, Mathf.Floor(u));
+        }
+
+        /// <summary>CPU copy of the shader's breaking waves (AquaWater.shader, Breaker).</summary>
+        public float BreakerAt(float x, float z, out float foam)
+        {
+            foam = 0f;
+            if (!HasBreakers) return 0f;
+            float d = BreakerDistance(x, z);
+            if (d < 0f || d > 30f) return 0f;
+            float L = Mathf.Max(4f, mat.GetFloat("_BreakerLength")), P = Mathf.Max(3f, mat.GetFloat("_BreakerPeriod"));
+            float u = d / L + Time.timeSinceLevelLoad / P;
+            float v = u - Mathf.Floor(u);
+            float id = Mathf.Floor(u) + (v > 0.85f ? 1f : 0f);
+            float size = (0.7f + 0.6f * Hash(id)) * CrestPeaks(x, id);
+            float breaking = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(9f, 4f, d));
+            float front = Mathf.Lerp(0.14f, 0.06f, breaking);
+            float shape = v < 1f - front ? Mathf.Pow(1f - v / (1f - front), 2.2f) : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f - front, 1f, v));
+            float amp = mat.GetFloat("_BreakerHeight") * size
+                        * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f, 10f, d)) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 3.5f, d))
+                        * (1f + 0.35f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 4f, d)));
+            foam = breaking * size;
+            return amp * shape;
+        }
+
+        float SeaSwellAt(float x, float z)
+        {
             if (mat == null || swellAtFullMovement <= 0f) return 0f;
             float height = mat.GetFloat("_SwellHeight");
             if (height <= 0.0001f) return 0f;
             float length = Mathf.Max(2f, mat.GetFloat("_SwellLength"));
-            float shore = Mathf.Clamp01((z - mat.GetFloat("_ShoreZ")) / 10f);
+            float shore = Mathf.Clamp01(ShoreDistance(x, z) / 10f);
             float amp = height * 0.5f * shore;
             float t = Time.timeSinceLevelLoad;   // the shader's _Time.y
             float h = 0f;
@@ -338,6 +410,11 @@ namespace Aquaphobia
                 mat.SetFloat("_ShoreZ", openOcean ? -100000f : poolMinXZ.y);
                 mat.SetFloat("_FoamStrength", shoreFoam);
             }
+            // waves breaking on the beach: never fully flat, bigger with the movement setting
+            mat.SetFloat("_BreakerHeight", breakerAtFullMovement > 0f && !openOcean ? Mathf.Lerp(0.08f, breakerAtFullMovement, ripple) : 0f);
+            mat.SetFloat("_BreakerPeriod", breakerPeriod);
+            mat.SetFloat("_BreakerLength", breakerSpacing);
+            mat.SetFloat("_ShoreBend", curvedShore && !openOcean ? 1f : 0f);
 
             // lighting changes alter what the surface reflects; re-capture shortly after the last change
             reflectionRefreshAt = Time.unscaledTime + 0.8f;

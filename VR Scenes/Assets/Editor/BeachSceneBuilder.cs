@@ -28,11 +28,16 @@ namespace Aquaphobia.EditorTools
 
         internal static Transform root;
         internal const string PlayerPrefabPath = PlayerPrefab;
-        internal static Material deckWood, sandDry, sandWet, rock, wood, woodDark, white, red, yellow, navy, towelA, towelB, grass, metal, sea, swash, buoyOrange;
+        internal static Material deckWood, sandDry, sandWet, rock, wood, woodDark, white, red, yellow, navy, metal, sea, swash, buoyOrange;
 
         [MenuItem("MindWell/Build Beach Scene (aquaphobia-sea)")]
         public static void BuildFromMenu()
         {
+            if (EditorApplication.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Beach scene", "Stop Play Mode first, then build the scene again.", "OK");
+                return;
+            }
             if (!EditorUtility.DisplayDialog("Beach scene", "This creates (or replaces) " + ScenePath +
                     " and the assets in " + Folder + ". The pool scene is not changed.", "Build", "Cancel")) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -83,16 +88,20 @@ namespace Aquaphobia.EditorTools
             rock = Lit("Rock", Color.white, 0.18f, rockTex, null, 0f, new Vector2(0.08f, 0.08f));
             wood = Lit("BoardwalkWood", new Color(0.80f, 0.70f, 0.58f), 0.22f, plankTex, null, 0f, new Vector2(1f, 1f));
             deckWood = Lit("DeckPlanks", new Color(0.80f, 0.70f, 0.58f), 0.22f, plankTex, null, 0f, new Vector2(20f, 4.2f));
-            woodDark = Lit("WoodDark", new Color(0.36f, 0.27f, 0.20f), 0.25f);
+            woodDark = Lit("WoodDark", new Color(0.50f, 0.42f, 0.34f), 0.2f);
             white = Lit("PaintWhite", new Color(0.92f, 0.92f, 0.90f), 0.45f);
             red = Lit("PaintRed", new Color(0.78f, 0.13f, 0.10f), 0.5f);
             yellow = Lit("FabricYellow", new Color(0.95f, 0.76f, 0.20f), 0.2f);
             navy = Lit("FabricNavy", new Color(0.12f, 0.20f, 0.38f), 0.2f);
-            towelA = Lit("TowelStripes", new Color(0.20f, 0.55f, 0.70f), 0.1f);
-            towelB = Lit("TowelCoral", new Color(0.92f, 0.45f, 0.38f), 0.1f);
-            grass = Lit("DuneGrass", new Color(0.55f, 0.58f, 0.32f), 0.15f);
             metal = Lit("Metal", new Color(0.7f, 0.72f, 0.74f), 0.7f, null, null, 0f, Vector2.one, 0.8f);
             buoyOrange = Lit("BuoyOrange", new Color(1f, 0.45f, 0.08f), 0.55f);
+
+            // photo-scanned CC0 materials (Poly Haven) where they are present; the generated ones above otherwise
+            sandDry = PolyHavenAssets.Pbr("aerial_beach_01", "SandDryScan", new Color(1f, 0.92f, 0.78f), new Vector2(0.2f, 0.2f)) ?? sandDry;
+            sandWet = PolyHavenAssets.Pbr("aerial_beach_01", "SandWetScan", new Color(0.78f, 0.72f, 0.62f), new Vector2(0.2f, 0.2f), false, 0.45f) ?? sandWet;
+            rock = PolyHavenAssets.Pbr("rock_face_03", "RockScan", Color.white, new Vector2(0.12f, 0.12f)) ?? rock;
+            wood = PolyHavenAssets.Pbr("weathered_planks", "BoardwalkScan", new Color(1.45f, 1.46f, 1.44f), new Vector2(1f, 1f)) ?? wood;
+            deckWood = PolyHavenAssets.Pbr("weathered_planks", "DeckPlanksScan", new Color(1.45f, 1.46f, 1.44f), new Vector2(12f, 2.5f)) ?? deckWood;
 
             var waterShader = Shader.Find("Aquaphobia/AquaWater");
             sea = new Material(waterShader) { name = "Sea" };
@@ -282,10 +291,33 @@ namespace Aquaphobia.EditorTools
             sun.intensity = 1.35f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.85f;
+
+            // the photographed sky (HDRI) where present: skybox and reflections; ambient colours taken from it
+            var hdri = PolyHavenAssets.Sky(go.transform, out Color skyAvg, out Color horizonAvg);
+            if (hdri != null)
+            {
+                RenderSettings.skybox = hdri;
+                float k = 0.62f / Mathf.Max(0.05f, skyAvg.maxColorComponent);   // keep the ambient brightness the scenes were tuned for
+                RenderSettings.ambientSkyColor = skyAvg * k;
+                RenderSettings.ambientEquatorColor = Color.Lerp(horizonAvg * (0.64f / Mathf.Max(0.05f, horizonAvg.maxColorComponent)), new Color(0.62f, 0.64f, 0.64f), 0.4f);
+                RenderSettings.fogColor = Color.Lerp(horizonAvg * (0.86f / Mathf.Max(0.05f, horizonAvg.maxColorComponent)), new Color(0.74f, 0.82f, 0.90f), 0.3f);
+            }
             return sun;
         }
 
         // ------------------------------------------------------------------ sand, seabed and headlands
+
+        /// <summary>One material for dry and wet sand, with the textures of the dry one.</summary>
+        static Material BeachSand()
+        {
+            var m = new Material(Shader.Find("Aquaphobia/BeachSand")) { name = "BeachSand" };
+            foreach (var map in new[] { "_BaseMap", "_BumpMap", "_OcclusionMap" }) m.SetTexture(map, sandDry.GetTexture(map));
+            m.SetTextureScale("_BaseMap", sandDry.GetTextureScale("_BaseMap"));
+            m.SetFloat("_BumpScale", sandDry.GetFloat("_BumpScale"));
+            m.SetColor("_BaseColor", sandDry.GetColor("_BaseColor"));
+            m.SetColor("_WetColor", sandWet.GetColor("_BaseColor"));
+            return SaveAsset(m, "BeachSand.mat");
+        }
 
         internal static void BuildSand()
         {
@@ -307,27 +339,31 @@ namespace Aquaphobia.EditorTools
                     verts[j * nx + i] = new Vector3(x, BeachShape.HeightAt(x, z), z);
                     uvs[j * nx + i] = new Vector2(x, z);
                 }
-            var dry = new List<int>();
-            var wet = new List<int>();
+            // wetness in the vertex colour: the sand darkens smoothly over the last metres above the waterline,
+            // along a slightly uneven edge (it used to change material from one grid square to the next)
+            var wetness = new Color[verts.Length];
+            for (int k = 0; k < verts.Length; k++)
+            {
+                float above = verts[k].z - BeachShape.ShoreOffset(verts[k].x) + (Mathf.PerlinNoise(verts[k].x * 0.35f + 50f, verts[k].z * 0.35f + 50f) - 0.5f) * 1.1f;
+                wetness[k] = new Color(1f, 1f, 1f, Mathf.InverseLerp(-3.4f, -1.6f, above));
+            }
+            var ground = new List<int>();
             var stone = new List<int>();
             for (int j = 0; j < nz - 1; j++)
                 for (int i = 0; i < nx - 1; i++)
                 {
                     int a = j * nx + i, b = a + nx;
                     float cx = (xs[i] + xs[i + 1]) * 0.5f, cz = (zs[j] + zs[j + 1]) * 0.5f;
-                    List<int> target;
-                    if (BeachShape.IsRock(cx, cz)) target = stone;
-                    else if (cz > -2.5f) target = wet;   // along a mesh row: a clean tide line
-                    else target = dry;
+                    var target = BeachShape.IsRock(cx, cz) ? stone : ground;
                     target.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
                 }
             var mesh = new Mesh { name = "BeachGround", indexFormat = IndexFormat.UInt32 };
             mesh.vertices = verts;
             mesh.uv = uvs;
-            mesh.subMeshCount = 3;
-            mesh.SetTriangles(dry, 0);
-            mesh.SetTriangles(wet, 1);
-            mesh.SetTriangles(stone, 2);
+            mesh.colors = wetness;
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(ground, 0);
+            mesh.SetTriangles(stone, 1);
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
@@ -338,7 +374,7 @@ namespace Aquaphobia.EditorTools
             go.isStatic = true;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = new[] { sandDry, sandWet, rock };
+            mr.sharedMaterials = new[] { BeachSand(), rock };
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
 
             // boulders at the foot of the headlands and a small reef of rocks off to the left
@@ -351,12 +387,33 @@ namespace Aquaphobia.EditorTools
                 float s = 0.8f + (float)rnd.NextDouble() * 3.2f;
                 Boulder(x, z, s, rnd);
             }
+            BuildReefs();
             for (int i = 0; i < 9; i++)
                 Boulder(-34f + (float)rnd.NextDouble() * 6f, 30f + (float)rnd.NextDouble() * 8f, 0.9f + (float)rnd.NextDouble() * 1.6f, rnd);
         }
 
+        /// <summary>Small coral reefs and sea grass past the drop-off, in the part of the bay a swimmer sees.</summary>
+        static void BuildReefs()
+        {
+            var g = Group("Reefs");
+            var rnd = new System.Random(23);
+            foreach (var r in new[] { new Vector3(-8f, 29f, 2.3f), new Vector3(7f, 33f, 2.6f), new Vector3(19f, 28.5f, 2.2f), new Vector3(-21f, 35f, 2.6f), new Vector3(-31f, 34f, 2.4f), new Vector3(1f, 42f, 2.6f) })
+                Scenery.Reef(g, new Vector2(r.x, r.y), r.z, 9, BeachShape.HeightAt, rnd);
+            for (int i = 0; i < 34; i++)
+            {
+                float x = -30f + (float)rnd.NextDouble() * 60f, z = 24f + BeachShape.ShoreOffset(x) + (float)rnd.NextDouble() * 20f;
+                Scenery.SeaGrass(g, new Vector3(x, BeachShape.HeightAt(x, z), z), 0.7f + (float)rnd.NextDouble() * 0.6f, (float)rnd.NextDouble() * 360f, i);
+            }
+        }
+
         internal static void Boulder(float x, float z, float size, System.Random rnd)
         {
+            // a scanned rock model where present (two shapes, alternating)
+            string model = rnd.NextDouble() < 0.5 ? "namaqualand_boulder_02" : "rock_09";
+            var scanned = PolyHavenAssets.Rock(model, root, new Vector3(x, BeachShape.HeightAt(x, z), z),
+                new Vector3(0f, (float)rnd.NextDouble() * 360f, 0f), size * 1.3f, true);
+            if (scanned != null) { scanned.name = "Boulder"; return; }
+
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "Boulder";
             go.transform.SetParent(root, false);
@@ -408,6 +465,8 @@ namespace Aquaphobia.EditorTools
             water.swellAtFullMovement = 0.7f;
             water.swellLength = 16f;
             water.shoreFoam = 0.85f;
+            water.breakerAtFullMovement = 0.6f;   // waves breaking on the beach
+            water.curvedShore = true;             // the waterline follows BeachShape.ShoreOffset
 
             var tgo = new GameObject("SeaVolume");
             tgo.transform.SetParent(root, false);
@@ -447,6 +506,7 @@ namespace Aquaphobia.EditorTools
             // benches facing the sea
             foreach (float x in new[] { -9f, 9f })
             {
+                if (PolyHavenAssets.Prop("painted_wooden_bench", g, new Vector3(x, top, back + 0.6f), 0f) != null) continue;
                 Box(g, "BenchSeat", new Vector3(x, top + 0.45f, back + 0.6f), new Vector3(1.8f, 0.06f, 0.45f), wood);
                 Box(g, "BenchBack", new Vector3(x, top + 0.75f, back + 0.4f), new Vector3(1.8f, 0.4f, 0.05f), wood);
                 Box(g, "BenchLegL", new Vector3(x - 0.8f, top + 0.22f, back + 0.6f), new Vector3(0.06f, 0.45f, 0.4f), woodDark);
@@ -474,6 +534,9 @@ namespace Aquaphobia.EditorTools
             Box(tower, "Roof", tp + new Vector3(0f, 3.68f, -0.1f), new Vector3(2.1f, 0.12f, 2f), white);
             for (int k = 0; k < 7; k++)   // ladder at the back
                 Box(tower, "Rung", tp + new Vector3(0f, 0.3f + k * 0.3f, -1.0f), new Vector3(0.6f, 0.04f, 0.05f), white, false);
+            // a real lifebuoy on the front of the hut (or a simple ring)
+            if (PolyHavenAssets.Prop("lifebuoy", tower, tp + new Vector3(0f, 2.55f, 0.56f), 0f) == null)
+            {
             var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "LifeRing";
             ring.transform.SetParent(tower, false);
@@ -482,6 +545,7 @@ namespace Aquaphobia.EditorTools
             ring.transform.localScale = new Vector3(0.6f, 0.04f, 0.6f);
             ring.GetComponent<MeshRenderer>().sharedMaterial = buoyOrange;
             Object.DestroyImmediate(ring.GetComponent<Collider>());
+            }
             Flag(g, new Vector3(13.2f, BeachShape.HeightAt(13.2f, -2.2f), -2.2f), yellow);   // calm sea: yellow-red lifeguard flag
             Flag(g, new Vector3(-13.2f, BeachShape.HeightAt(-13.2f, -2.2f), -2.2f), red);
 
@@ -490,10 +554,29 @@ namespace Aquaphobia.EditorTools
             for (int i = 0; i < spots.Length; i++)
             {
                 var s = spots[i];
-                Umbrella(g, new Vector3(s.x, BeachShape.HeightAt(s.x, s.y), s.y), i % 2 == 0 ? yellow : navy, rnd);
-                var tz = s.y + 1.1f;
-                Box(g, "Towel", new Vector3(s.x + 0.6f, BeachShape.HeightAt(s.x + 0.6f, tz) + 0.01f, tz), new Vector3(0.9f, 0.01f, 1.8f),
-                    i % 2 == 0 ? towelA : towelB, false, (float)rnd.NextDouble() * 30f - 15f);
+                Scenery.Umbrella(g, new Vector3(s.x, BeachShape.HeightAt(s.x, s.y), s.y), i, (float)rnd.NextDouble() * 14f - 7f, (float)rnd.NextDouble() * 360f);
+                Scenery.Towel(g, new Vector2(s.x + 0.6f, s.y + 1.1f), (float)rnd.NextDouble() * 30f - 15f, i, BeachShape.HeightAt);
+                // a plastic chair under every other umbrella, facing the sea; a bucket by the first
+                if (i % 2 == 1)
+                {
+                    float cx = s.x - 1.0f, cz = s.y + 0.3f;
+                    PolyHavenAssets.Prop("plastic_monobloc_chair_01", g, new Vector3(cx, BeachShape.HeightAt(cx, cz), cz),
+                        (float)rnd.NextDouble() * 30f - 15f);
+                }
+                if (i == 0)
+                    PolyHavenAssets.Prop("wooden_bucket_01", g, new Vector3(s.x - 0.9f, BeachShape.HeightAt(s.x - 0.9f, s.y + 1.6f), s.y + 1.6f), 40f);
+            }
+
+            // shells on the wet sand, a few clumps of ice plant on the dunes (kept few: they are detailed scans)
+            foreach (var p in new[] { new Vector2(-9f, -1.8f), new Vector2(-5.5f, -2.6f), new Vector2(6f, -2.1f), new Vector2(10.5f, -1.6f), new Vector2(15f, -2.4f) })
+                PolyHavenAssets.Prop("lambis_shell", g, new Vector3(p.x, BeachShape.HeightAt(p.x, p.y) - 0.02f, p.y), p.x * 37f % 360f);
+            foreach (var p in new[] { new Vector2(-16f, -12.5f), new Vector2(4f, -13.5f), new Vector2(21f, -12f) })
+                PolyHavenAssets.Prop("crystalline_iceplant", g, new Vector3(p.x, BeachShape.HeightAt(p.x, p.y) - 0.03f, p.y), p.x * 53f % 360f);
+            // navigation buoys far out, beyond the swimming area
+            foreach (var p in new[] { new Vector2(-48f, 70f), new Vector2(52f, 85f) })
+            {
+                var nav = PolyHavenAssets.Prop("ocean_buoy", g, new Vector3(p.x, -0.6f, p.y), p.x * 11f % 360f);
+                if (nav != null) { nav.isStatic = false; foreach (var t in nav.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = false; var bob = nav.AddComponent<SeaBob>(); bob.halfLength = 0.8f; bob.heightOffset = nav.transform.position.y; }
             }
 
             // buoy line at standing depth: past it the seabed drops away
@@ -503,29 +586,27 @@ namespace Aquaphobia.EditorTools
                 b.name = "Buoy";
                 b.transform.SetParent(g, false);
                 b.transform.localScale = Vector3.one * 0.38f;
-                b.transform.position = new Vector3(x, 0.08f, 19.5f);
+                b.transform.position = new Vector3(x, 0.08f, 19.5f + BeachShape.ShoreOffset(x));   // follows the drop-off along the bay
                 b.GetComponent<MeshRenderer>().sharedMaterial = Mathf.RoundToInt(x / 4f) % 2 == 0 ? buoyOrange : white;
                 Object.DestroyImmediate(b.GetComponent<Collider>());
                 b.AddComponent<SeaBob>().halfLength = 0.2f;
             }
 
-            // dune grass along the dunes
-            var grassMesh = GrassTuft();
-            for (int i = 0; i < 260; i++)
+            // dune grass along the dunes, palms leaning out over the beach beside and behind the boardwalk
+            Scenery.DuneGrass(g, BeachShape.HeightAt, rnd, 620, 62f, -9.4f, -22f, 1.7f);
+            var palms = new[]
             {
-                float x = -60f + (float)rnd.NextDouble() * 120f;
-                float z = -9.5f - (float)rnd.NextDouble() * 12f;
-                if (Mathf.Abs(x) < 1.6f) continue;   // keep the path clear
-                var t = new GameObject("DuneGrass");
-                t.transform.SetParent(g, false);
-                t.transform.position = new Vector3(x, BeachShape.HeightAt(x, z) - 0.03f, z);
-                t.transform.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
-                t.transform.localScale = Vector3.one * (0.7f + (float)rnd.NextDouble() * 0.7f);
-                t.AddComponent<MeshFilter>().sharedMesh = grassMesh;
-                var r = t.AddComponent<MeshRenderer>();
-                r.sharedMaterial = grass;
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                t.isStatic = true;
+                new Vector3(-23f, -6.6f, 6.4f), new Vector3(-26.5f, -9.5f, 7.6f), new Vector3(-38f, -6.9f, 7.0f), new Vector3(-47f, -9.2f, 8.0f), new Vector3(-57f, -7.5f, 6.6f),
+                new Vector3(22.5f, -7.2f, 7.2f), new Vector3(29f, -9.0f, 6.2f), new Vector3(40f, -6.6f, 7.8f), new Vector3(43f, -9.4f, 6.6f), new Vector3(55f, -7.8f, 7.4f),
+                new Vector3(-14f, -13.5f, 7.4f), new Vector3(-6.5f, -17f, 6.4f), new Vector3(8f, -14.5f, 7.8f), new Vector3(16f, -17f, 6.8f),
+            };
+            for (int i = 0; i < palms.Length; i++)
+            {
+                var p = palms[i];
+                Scenery.Palm(g, new Vector3(p.x, BeachShape.HeightAt(p.x, p.y), p.y), p.z, (float)rnd.NextDouble() * 80f - 40f, i);
+                if (i % 2 == 1) continue;
+                float bx = p.x + 1.3f, bz = p.y - 1.2f;
+                Scenery.PalmBush(g, new Vector3(bx, BeachShape.HeightAt(bx, bz) - 0.04f, bz), 1.1f + (float)rnd.NextDouble() * 0.6f, p.x * 31f);
             }
 
             // a sailing boat and a fishing boat far out
@@ -537,79 +618,6 @@ namespace Aquaphobia.EditorTools
         {
             Box(g, "FlagPole", at + new Vector3(0f, 2.2f, 0f), new Vector3(0.06f, 4.4f, 0.06f), metal);
             Box(g, "Flag", at + new Vector3(0.45f, 4.05f, 0f), new Vector3(0.9f, 0.6f, 0.02f), cloth, false);
-        }
-
-        internal static void Umbrella(Transform g, Vector3 at, Material cloth, System.Random rnd)
-        {
-            float tilt = (float)rnd.NextDouble() * 10f - 5f;
-            var pole = Box(g, "UmbrellaPole", at + new Vector3(0f, 1.1f, 0f), new Vector3(0.05f, 2.3f, 0.05f), white, false);
-            pole.transform.rotation = Quaternion.Euler(tilt, 0f, 0f);
-            var canopy = new GameObject("UmbrellaCanopy");
-            canopy.transform.SetParent(g, false);
-            canopy.transform.position = at + new Vector3(0f, 2.2f, 0f);
-            canopy.transform.rotation = Quaternion.Euler(tilt, (float)rnd.NextDouble() * 360f, 0f);
-            canopy.AddComponent<MeshFilter>().sharedMesh = CanopyMesh();
-            canopy.AddComponent<MeshRenderer>().sharedMaterial = cloth;
-        }
-
-        internal static Mesh canopyMesh, grassMeshCache;
-
-        internal static Mesh CanopyMesh()
-        {
-            if (canopyMesh != null) return canopyMesh;
-            const int seg = 16;
-            var v = new List<Vector3> { new Vector3(0f, 0.35f, 0f) };
-            for (int i = 0; i < seg; i++)
-            {
-                float a = i / (float)seg * Mathf.PI * 2f;
-                v.Add(new Vector3(Mathf.Cos(a) * 1.25f, 0f, Mathf.Sin(a) * 1.25f));
-            }
-            int n = v.Count;
-            v.AddRange(v.ToArray());   // a second copy for the underside, so each side has its own normals
-            var t = new List<int>();
-            for (int i = 0; i < seg; i++)
-            {
-                int a = 1 + i, b = 1 + (i + 1) % seg;
-                t.AddRange(new[] { 0, b, a });
-                t.AddRange(new[] { n, n + a, n + b });
-            }
-            canopyMesh = new Mesh { name = "UmbrellaCanopy" };
-            canopyMesh.SetVertices(v);
-            canopyMesh.SetTriangles(t, 0);
-            canopyMesh.RecalculateNormals();
-            canopyMesh.RecalculateBounds();
-            return canopyMesh = SaveAsset(canopyMesh, "UmbrellaCanopy.asset");
-        }
-
-        internal static Mesh GrassTuft()
-        {
-            if (grassMeshCache != null) return grassMeshCache;
-            var rnd = new System.Random(3);
-            var v = new List<Vector3>();
-            var t = new List<int>();
-            for (int i = 0; i < 14; i++)
-            {
-                float a = (float)rnd.NextDouble() * Mathf.PI * 2f;
-                float lean = 0.15f + (float)rnd.NextDouble() * 0.35f;
-                float h = 0.45f + (float)rnd.NextDouble() * 0.4f;
-                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                var side = Vector3.Cross(Vector3.up, dir) * 0.018f;
-                var basePos = dir * 0.04f;
-                int k = v.Count;
-                for (int copy = 0; copy < 2; copy++)
-                {
-                    v.Add(basePos - side);
-                    v.Add(basePos + side);
-                    v.Add(basePos + dir * lean + Vector3.up * h);
-                }
-                t.AddRange(new[] { k, k + 1, k + 2, k + 3, k + 5, k + 4 });
-            }
-            grassMeshCache = new Mesh { name = "DuneGrassTuft" };
-            grassMeshCache.SetVertices(v);
-            grassMeshCache.SetTriangles(t, 0);
-            grassMeshCache.RecalculateNormals();
-            grassMeshCache.RecalculateBounds();
-            return grassMeshCache = SaveAsset(grassMeshCache, "DuneGrassTuft.asset");
         }
 
         internal static void Boat(Transform g, Vector3 at, float yaw, bool sail)
@@ -654,8 +662,8 @@ namespace Aquaphobia.EditorTools
             uw.aboveWaterVolume = above;
             uw.underwaterVolume = under;
             uw.underwaterLights = new Light[0];
-            uw.clearWaterFog = new Color(0.06f, 0.30f, 0.36f);
-            uw.murkyWaterFog = new Color(0.05f, 0.11f, 0.12f);
+            uw.clearWaterFog = new Color(0.10f, 0.50f, 0.56f);
+            uw.murkyWaterFog = new Color(0.07f, 0.19f, 0.18f);
             return uw;
         }
 
@@ -666,11 +674,11 @@ namespace Aquaphobia.EditorTools
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var colour = profile.Add<ColorAdjustments>(true);
-            colour.postExposure.Override(underwater ? 0f : 0.1f);
+            colour.postExposure.Override(underwater ? 1.2f : 0.1f);   // shallow, sunlit water is bright
             colour.saturation.Override(underwater ? -10f : 6f);
-            colour.colorFilter.Override(underwater ? new Color(0.78f, 0.9f, 0.95f) : Color.white);
+            colour.colorFilter.Override(underwater ? new Color(0.80f, 0.96f, 1f) : Color.white);
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(underwater ? 0.4f : 0.12f);
+            vignette.intensity.Override(underwater ? 0.25f : 0.12f);
             foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
             EditorUtility.SetDirty(profile);
             return profile;

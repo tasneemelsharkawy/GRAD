@@ -41,7 +41,15 @@ namespace Aquaphobia
                     lightBase[i] = underwaterLights[i] != null ? underwaterLights[i].intensity : 0f;
             }
             StoreFog();
+            ambience = GetComponent<UnderwaterAmbience>();
+            if (ambience == null) ambience = gameObject.AddComponent<UnderwaterAmbience>();
         }
+
+        UnderwaterAmbience ambience;
+        float sunShadowWas = -1f;
+        CameraClearFlags clearWas;
+        Color backgroundWas;
+        bool backgroundSwapped;
 
         /// <summary>Takes the current fog as the above-water fog (used when the hall haze changes while above water).</summary>
         public void RefreshStoredFog()
@@ -61,6 +69,29 @@ namespace Aquaphobia
         void OnDisable()
         {
             RestoreFog();
+            SetWaterBackground(false);
+        }
+
+        /// <summary>
+        /// Under water the camera clears to the fog colour instead of drawing the sky. The far clip plane cuts the
+        /// water surface and the seabed off before the horizon, and fog never covers the sky, so a bright line of
+        /// sky showed between them at eye level.
+        /// </summary>
+        void SetWaterBackground(bool on)
+        {
+            if (targetCamera == null || on == backgroundSwapped) return;
+            if (on)
+            {
+                clearWas = targetCamera.clearFlags;
+                backgroundWas = targetCamera.backgroundColor;
+                targetCamera.clearFlags = CameraClearFlags.SolidColor;
+            }
+            else
+            {
+                targetCamera.clearFlags = clearWas;
+                targetCamera.backgroundColor = backgroundWas;
+            }
+            backgroundSwapped = on;
         }
 
         void RestoreFog()
@@ -96,7 +127,13 @@ namespace Aquaphobia
             {
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
-                RenderSettings.fogColor = Color.Lerp(fogColorWas, Color.Lerp(murkyWaterFog, clearWaterFog, clarity) * Mathf.Clamp(brightness, 0.4f, 1.2f), s);
+                // deeper water is darker and bluer: red and green light are absorbed on the way down
+                float dark = ambience != null ? ambience.DepthDarkening : 0f;
+                // murky water is greener and closer, not black: sunlight still scatters in it
+                Color waterFog = Color.Lerp(murkyWaterFog, clearWaterFog, Mathf.Lerp(0.4f, 1f, clarity)) * Mathf.Clamp(brightness, 0.5f, 1.2f);
+                waterFog = new Color(waterFog.r * (1f - dark * 1.2f), waterFog.g * (1f - dark), waterFog.b * (1f - dark * 0.7f));
+                // the colour changes first and the density follows: a pale band of air haze stood in the water otherwise
+                RenderSettings.fogColor = Color.Lerp(fogColorWas, waterFog, Mathf.Clamp01(s * 6f));
                 // exp-squared fog reaches ~2% visibility at distance = 2 / density
                 float density = 2f / Mathf.Max(1f, visibility) * Mathf.Lerp(0.5f, 1f, strength);
                 RenderSettings.fogDensity = Mathf.Lerp(fogDensityWas, density, s);
@@ -104,6 +141,16 @@ namespace Aquaphobia
             else
             {
                 RestoreFog();
+            }
+            SetWaterBackground(CameraUnderwater);   // at once: the sky showed past the edge of the water surface during the transition
+            if (backgroundSwapped) targetCamera.backgroundColor = RenderSettings.fogColor;
+
+            // sunlight scatters in the water: shadows on the seabed are soft and faint, not sharp
+            var sun = RenderSettings.sun;
+            if (sun != null)
+            {
+                if (sunShadowWas < 0f) sunShadowWas = sun.shadowStrength;
+                sun.shadowStrength = Mathf.Lerp(sunShadowWas, sunShadowWas * 0.4f, s);
             }
 
             if (underwaterLights != null && lightBase != null)

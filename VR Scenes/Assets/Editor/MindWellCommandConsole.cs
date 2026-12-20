@@ -57,8 +57,10 @@ namespace Aquaphobia.EditorTools
             EditorGUILayout.LabelField("Exposure stage", EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                for (int i = 1; i <= 11; i++)
-                    if (GUILayout.Button(i.ToString(), GUILayout.Width(28)))
+                // the open scene's own stages (11, or 10 in the shark scene); hover a button for its name
+                var stages = AquaphobiaStage.All;
+                for (int i = 1; i <= stages.Count; i++)
+                    if (GUILayout.Button(new GUIContent(i.ToString(), stages[i - 1].name), GUILayout.Width(28)))
                         Apply(new Dictionary<string, object> { { "exposureStage", (double)i } });
             }
             using (new EditorGUILayout.HorizontalScope())

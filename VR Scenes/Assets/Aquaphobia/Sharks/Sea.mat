@@ -38,6 +38,9 @@ Material:
     m_Ints: []
     m_Floats:
     - _AlbedoStrength: 0
+    - _BreakerHeight: 0
+    - _BreakerLength: 16
+    - _BreakerPeriod: 7.5
     - _CausticScale: 2.8
     - _CausticStrength: 0.5
     - _Clarity: 0.85
@@ -46,6 +49,7 @@ Material:
     - _NormalTiling: 1.4
     - _Reflectivity: 0.5
     - _RefractionStrength: 0.04
+    - _ShoreBend: 0
     - _ShoreZ: -10000
     - _SpecularStrength: 1.4
     - _SwellHeight: 0

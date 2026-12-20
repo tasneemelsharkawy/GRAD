@@ -21,6 +21,7 @@ namespace Aquaphobia.EditorTools
         public const string ScenePath = "Assets/Aquaphobia/Scenes/Sharks.unity";
         const string ConfigPath = "Assets/Aquaphobia/Configurations/Config_Sharks.asset";
         const int IgnoreRaycast = 2;
+        internal const string SharkModelFolder = "Assets/Aquaphobia/Models/Shark";
 
         // aquarium layout (world space), far inland behind the dunes so it is never seen from the beach
         const float CorridorZ0 = -204f, CorridorZ1 = -188f, CorridorHalfW = 2f, CorridorH = 3.2f;
@@ -33,6 +34,11 @@ namespace Aquaphobia.EditorTools
         [MenuItem("MindWell/Build Shark Scene (squalophobia-sharks)")]
         public static void BuildFromMenu()
         {
+            if (EditorApplication.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Shark scene", "Stop Play Mode first, then build the scene again.", "OK");
+                return;
+            }
             if (!EditorUtility.DisplayDialog("Shark scene", "This creates (or replaces) " + ScenePath +
                     " and the assets in Assets/Aquaphobia/Sharks. Other scenes are not changed.", "Build", "Cancel")) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -42,8 +48,6 @@ namespace Aquaphobia.EditorTools
         public static void Build()
         {
             B.Folder = "Assets/Aquaphobia/Sharks";
-            B.canopyMesh = null;
-            B.grassMeshCache = null;
             BuilderAssets.EnsureFolder(B.Folder);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             B.root = new GameObject("Sharks").transform;
@@ -71,6 +75,14 @@ namespace Aquaphobia.EditorTools
             director.tunnelStartZ = GlassZ;
             director.tunnelEndZ = TunnelEndZ;
             // sharkMaterial is left empty: the director makes a lit material with the countershaded skin at runtime
+            // a real shark model, if one has been put in Assets/Aquaphobia/Models/Shark (see the README there)
+            // the real, animated shark model where present (Models/Shark); else the procedural shark
+            var sharkModel = SharkModelImport.Prepare(out float sharkYaw);
+            if (sharkModel != null)
+            {
+                director.sharkPrefab = sharkModel;
+                director.prefabYaw = sharkYaw;
+            }
 
             var underwater = B.BuildVolumes();
             BuildSystems(water, trigger, underwater);
@@ -93,7 +105,7 @@ namespace Aquaphobia.EditorTools
             ceilingMat = B.Lit("AquariumCeiling", new Color(0.06f, 0.07f, 0.09f), 0.1f);
             frame = B.Lit("GlassFrame", new Color(0.12f, 0.13f, 0.15f), 0.6f, null, null, 0f, Vector2.one, 0.6f);
             tankWall = B.Lit("TankWall", new Color(0.10f, 0.34f, 0.42f), 0.15f);
-            tankSand = B.Lit("TankSand", new Color(0.50f, 0.62f, 0.62f), 0.2f,
+            tankSand = PolyHavenAssets.Pbr("aerial_beach_01", "TankSandScan", new Color(0.78f, 0.82f, 0.80f), new Vector2(3f, 3.3f)) ?? B.Lit("TankSand", new Color(0.50f, 0.62f, 0.62f), 0.2f,
                 AssetDatabase.LoadAssetAtPath<Texture2D>(B.Folder + "/SandAlbedo.png"),
                 AssetDatabase.LoadAssetAtPath<Texture2D>(B.Folder + "/SandRipples.png"), 0.4f, new Vector2(0.4f, 0.4f));
             // unlit: a lit glass would mirror the outdoor sky probe, which looks wrong indoors
@@ -175,16 +187,17 @@ namespace Aquaphobia.EditorTools
             {
                 float x = -9f + (float)rnd.NextDouble() * 18f, z = -170f + (float)rnd.NextDouble() * 15f;
                 if (Mathf.Abs(x - TunnelX) < TunnelR + 0.8f && z < TunnelEndZ + 0.5f) continue;
-                var r = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                r.name = "TankRock";
-                r.transform.SetParent(g, false);
-                float s = 0.6f + (float)rnd.NextDouble() * 1.8f;
-                r.transform.position = new Vector3(x, TankFloorY + s * 0.15f, z);
-                r.transform.rotation = Quaternion.Euler((float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f, 0f);
-                r.transform.localScale = new Vector3(s * 1.5f, s * 0.7f, s);
-                r.GetComponent<MeshRenderer>().sharedMaterial = B.rock;
-                Object.DestroyImmediate(r.GetComponent<Collider>());
+                float rs = 0.6f + (float)rnd.NextDouble() * 1.8f;
+                var scanned = PolyHavenAssets.Rock(i % 2 == 0 ? "namaqualand_boulder_02" : "rock_09", g,
+                    new Vector3(x, TankFloorY, z), new Vector3(0f, (float)rnd.NextDouble() * 360f, 0f), rs * 1.5f, false);
+                if (scanned != null) scanned.name = "TankRock";
             }
+            // corals on the sand and kelp along the walls: low, or out of the way, so the sharks have the open water
+            float Floor(float x, float z) => TankFloorY;
+            foreach (var r in new[] { new Vector3(2.2f, -172.6f, 1.1f), new Vector3(7.2f, -170.5f, 1.3f), new Vector3(3.6f, -165.5f, 1.4f), new Vector3(-1.2f, -169f, 0.8f), new Vector3(-8.4f, -164.5f, 0.8f), new Vector3(-4.5f, -157.8f, 1.2f), new Vector3(6.5f, -159.5f, 1.4f) })
+                Scenery.Reef(g, new Vector2(r.x, r.y), r.z, 6, Floor, rnd, false, 0.62f);
+            foreach (var k in new[] { new Vector3(9.2f, -173.5f, 2.6f), new Vector3(9.3f, -166f, 3.2f), new Vector3(9.2f, -156.5f, 3.6f), new Vector3(4.5f, -155f, 3.4f), new Vector3(0.5f, -154.9f, 3.0f), new Vector3(-6f, -155f, 3.5f), new Vector3(-9.3f, -157.5f, 3.6f), new Vector3(-9.3f, -168f, 2.8f) })
+                Scenery.Kelp(g, new Vector3(k.x, TankFloorY, k.y), k.z, k.y * 47f, Mathf.RoundToInt(k.x));
             // haze sheets: far things in the tank fade into blue (kept clear of the tunnel)
             foreach (float z in new[] { -170f, -164f })
                 HazeSheet(g, new Vector3((TunnelX + TunnelR + 0.6f + HallHalfW) * 0.5f, 2.2f, z), new Vector2(HallHalfW - TunnelX - TunnelR - 0.6f, 5f));
@@ -243,8 +256,11 @@ namespace Aquaphobia.EditorTools
                 Point("CorridorLight", new Vector3(0f, CorridorH - 0.3f, z), warm, 4f, 8f);
             Point("HallLight", new Vector3(-5f, HallH - 0.4f, -183f), warm, 3f, 11f);
             Point("HallLight", new Vector3(5f, HallH - 0.4f, -183f), warm, 3f, 11f);
-            foreach (var p in new[] { new Vector3(-5f, 4.2f, -170f), new Vector3(4f, 4.2f, -168f), new Vector3(0f, 4.2f, -159f) })
-                Point("TankLight", p, new Color(0.45f, 0.85f, 1f), 6f, 16f);
+            // above the water, under the roof (as real aquarium lamps). Kept soft: a point light only 2 m above a
+            // shark's back lit it several times brighter than the rest of the tank, and bloom then turned the
+            // shark into a white glare. The tank's base light is the ambient light and the blue haze.
+            foreach (var p in new[] { new Vector3(-5f, 5.8f, -170f), new Vector3(4f, 5.8f, -168f), new Vector3(0f, 5.8f, -159f) })
+                Point("TankLight", p, new Color(0.45f, 0.85f, 1f), 1.5f, 12f);
             Point("TunnelLight", new Vector3(TunnelX, 1.9f, -168f), new Color(0.6f, 0.85f, 1f), 0.9f, 6f);
         }
 

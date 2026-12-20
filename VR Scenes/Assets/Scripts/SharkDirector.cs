@@ -33,6 +33,11 @@ namespace Aquaphobia
         public float seaHalfWidth = 45f;
 
         public Material sharkMaterial;
+        [Tooltip("Optional: a real (rigged, animated) shark model to use instead of the procedural one. It should face +Z; " +
+                 "it is scaled so its length matches the shark size setting. An Animator on it plays faster when the shark swims faster.")]
+        public GameObject sharkPrefab;
+        [Tooltip("Turn the model about Y if it does not face +Z (degrees).")]
+        public float prefabYaw;
 
         const int MaxSharks = 8;
 
@@ -40,7 +45,8 @@ namespace Aquaphobia
         {
             public Transform t;
             public SharkBody body;
-            public MeshRenderer renderer;
+            public Renderer[] renderers;
+            public Animator animator;
             public Vector3 center;
             public float rx, rz, height, bob, speed, angle;
             public float scale;
@@ -63,8 +69,11 @@ namespace Aquaphobia
             {
                 var shader = Shader.Find("Universal Render Pipeline/Lit");
                 sharkMaterial = new Material(shader) { name = "Shark (runtime)" };
-                sharkMaterial.SetFloat("_Smoothness", 0.55f);
             }
+            // matte, wet-looking skin; no reflections of the outdoor sky (the aquarium is indoors)
+            sharkMaterial.SetFloat("_Smoothness", 0.32f);
+            sharkMaterial.SetFloat("_EnvironmentReflections", 0f);
+            sharkMaterial.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             sharkMaterial.SetTexture("_BaseMap", SharkBody.Skin());
             sharkMaterial.SetColor("_BaseColor", Color.white);
 
@@ -96,12 +105,42 @@ namespace Aquaphobia
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
+            if (sharkPrefab != null)
+            {
+                // a real model inside a 1 m holder, so the director's scale is the shark's length in metres
+                var model = Instantiate(sharkPrefab, go.transform, false);
+                model.transform.localRotation = Quaternion.Euler(0f, prefabYaw, 0f);
+                var rs = model.GetComponentsInChildren<Renderer>();
+                if (rs.Length > 0)
+                {
+                    Bounds b = rs[0].bounds;
+                    foreach (var r in rs) b.Encapsulate(r.bounds);
+                    Vector3 local = go.transform.InverseTransformVector(b.size);
+                    float length = Mathf.Max(Mathf.Abs(local.z), 0.001f);
+                    model.transform.localScale *= 1f / length;
+                    model.transform.localPosition -= go.transform.InverseTransformPoint(b.center) / length;
+                }
+                foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
+                foreach (var r in rs) r.enabled = false;
+                return new Shark { t = go.transform, renderers = rs, animator = model.GetComponentInChildren<Animator>(), scale = 0.01f };
+            }
             go.AddComponent<MeshFilter>();
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = sharkMaterial;
             mr.enabled = false;
             var body = go.AddComponent<SharkBody>();
-            return new Shark { t = go.transform, body = body, renderer = mr, scale = 0.01f };
+            return new Shark { t = go.transform, body = body, renderers = new Renderer[] { mr }, scale = 0.01f };
+        }
+
+        static void Show(Shark sh, bool on)
+        {
+            foreach (var r in sh.renderers) if (r != null && r.enabled != on) r.enabled = on;
+        }
+
+        static void SetEffort(Shark sh, float effort)
+        {
+            if (sh.body != null) sh.body.Effort = effort;
+            if (sh.animator != null) sh.animator.speed = Mathf.Lerp(0.8f, 1.6f, Mathf.Clamp01(effort - 1f));
         }
 
         static float SizeMetres(string size) => size == "LARGE" ? 3.4f : size == "MEDIUM" ? 2.2f : 1.3f;
@@ -131,62 +170,71 @@ namespace Aquaphobia
 
         void UpdateTankShark(Shark sh, bool wanted, float size, float minDistance, Vector3 head, float dt)
         {
-            if (!wanted && !sh.active) { sh.renderer.enabled = false; return; }
+            if (!wanted && !sh.active) { Show(sh, false); return; }
             float targetScale = wanted ? size : 0.01f;
             if (!sh.active)
             {
                 // appear at the far end of the tank, small, and grow to size while swimming in
                 sh.active = true;
                 sh.scale = size * 0.3f;
-                sh.t.position = new Vector3(sh.center.x, sh.height, tankMax.z - 1.2f);
-                sh.velocity = Vector3.zero;
+                sh.t.position = KeepInside(new Vector3(sh.center.x, sh.height, tankMax.z - 1.2f), sh.scale * 0.5f);
+                sh.t.rotation = Quaternion.LookRotation(new Vector3(Mathf.Sign(sh.speed), 0f, -0.3f));
             }
             sh.scale = Mathf.MoveTowards(sh.scale, targetScale, dt * 0.25f);
-            if (!wanted && sh.scale <= 0.05f) { sh.active = false; sh.renderer.enabled = false; return; }
-
-            sh.angle += sh.speed * dt * Mathf.Lerp(1.3f, 0.8f, Mathf.InverseLerp(1.3f, 3.4f, sh.scale));
-            Vector3 goal = sh.center + new Vector3(Mathf.Cos(sh.angle) * sh.rx, 0f, Mathf.Sin(sh.angle) * sh.rz);
-            goal.y = sh.height + Mathf.Sin(sh.angle * 2f) * sh.bob;
-            if (!wanted) goal = new Vector3(sh.center.x, sh.height, tankMax.z - 1f);   // leaving: swim to the back
+            if (!wanted && sh.scale <= 0.05f) { sh.active = false; Show(sh, false); return; }
 
             float half = sh.scale * 0.5f;
-            goal = KeepInside(goal, half);
-            goal = KeepOffTunnel(goal, half);
-            // the patient's distance rule: push the goal away from the head (horizontally and vertically)
-            Vector3 away = goal - head;
-            float d = away.magnitude;
             float needed = minDistance + half;
-            if (d < needed)
+            Vector3 p = sh.t.position;
+
+            // where to swim: a point a little ahead on the shark's own loop, so it follows a smooth curve
+            sh.angle += sh.speed * dt * Mathf.Lerp(1.3f, 0.8f, Mathf.InverseLerp(1.3f, 3.4f, sh.scale));
+            float ahead = sh.angle + Mathf.Sign(sh.speed) * 0.45f;
+            Vector3 goal = sh.center + new Vector3(Mathf.Cos(ahead) * sh.rx, 0f, Mathf.Sin(ahead) * sh.rz);
+            goal.y = sh.height + Mathf.Sin(ahead * 2f) * sh.bob;
+            if (!wanted) goal = new Vector3(sh.center.x, sh.height, tankMax.z - 1f);   // leaving: swim to the back
+            goal = KeepOffTunnel(KeepInside(goal, half), half);
+            // steer well clear of the patient (a metre more than the rule), so the hard limit below rarely acts
+            Vector3 away = goal - head;
+            float margin = needed + 1f;
+            if (away.magnitude < margin)
             {
-                goal = head + (d > 0.01f ? away / d : Vector3.forward) * needed;
-                goal = KeepOffTunnel(KeepInside(goal, half), half);
-                if (Vector3.Distance(goal, head) < needed)
-                    goal = KeepInside(new Vector3(sh.center.x, sh.height, tankMax.z - 1f), half);   // retreat to the back
+                goal = KeepOffTunnel(KeepInside(head + (away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.forward) * margin, half), half);
+                if (Vector3.Distance(goal, head) < margin)
+                    goal = KeepInside(new Vector3(sh.center.x, sh.height, tankMax.z - 1f), half);   // turn away to the back
             }
 
-            // swim toward the goal at a calm, limited speed; turn gently
-            Vector3 p = sh.t.position;
-            Vector3 desired = (goal - p);
-            float maxSpeed = 1.1f + sh.scale * 0.25f;
-            Vector3 v = Vector3.ClampMagnitude(desired * 1.5f, maxSpeed);
-            sh.velocity = Vector3.Lerp(sh.velocity, v, dt * 1.5f);
-            p += sh.velocity * dt;
-            p = KeepOffTunnel(KeepInside(p, half), half);
-            sh.t.position = p;
-            Vector3 heading = sh.velocity.sqrMagnitude > 0.0004f ? sh.velocity : sh.t.forward;
-            heading.y *= 0.4f;
-            sh.t.rotation = Quaternion.Slerp(sh.t.rotation, Quaternion.LookRotation(heading.normalized, Vector3.up), dt * 2f);
+            // swim forwards only, turning gently (big sharks turn more slowly); slow down for tight turns
+            Vector3 fwd = sh.t.forward;
+            Vector3 toGoal = goal - p;
+            Vector3 desired = toGoal.sqrMagnitude > 0.0001f ? toGoal.normalized : fwd;
+            desired.y = Mathf.Clamp(desired.y, -0.35f, 0.35f);
+            float turnRate = Mathf.Lerp(50f, 28f, Mathf.InverseLerp(1.3f, 3.4f, sh.scale)) * Mathf.Deg2Rad;
+            fwd = Vector3.RotateTowards(fwd, desired.normalized, turnRate * dt, 0f);
+            float cruise = 0.7f + sh.scale * 0.22f;
+            float speed = cruise * Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(Vector3.Dot(fwd, desired)));
+            p += fwd * speed * dt;
+
+            // hard limits: inside the tank, off the tunnel glass, and never closer than the rule allows
+            for (int k = 0; k < 3; k++)
+            {
+                p = KeepOffTunnel(KeepInside(p, half), half);
+                Vector3 off = p - head;
+                if (off.magnitude >= needed) break;
+                p = head + (off.sqrMagnitude > 0.0001f ? off.normalized : Vector3.forward) * needed;
+            }
+            sh.t.SetPositionAndRotation(p, Quaternion.LookRotation(fwd, Vector3.up));
             sh.t.localScale = Vector3.one * sh.scale;
-            sh.body.Effort = 1f + sh.velocity.magnitude / maxSpeed * 0.5f;
-            // the rule is absolute: hidden whenever it would be closer than allowed
-            sh.renderer.enabled = Vector3.Distance(p, head) - half >= minDistance - 0.05f;
+            SetEffort(sh, 1f + speed / cruise * 0.3f);
+            // the rule is absolute: if the limits above could not keep the distance, the shark is not shown
+            Show(sh, Vector3.Distance(p, head) - half >= minDistance - 0.05f);
         }
 
         Vector3 KeepInside(Vector3 p, float half)
         {
             float m = half + 0.4f;
             p.x = Mathf.Clamp(p.x, tankMin.x + m, tankMax.x - m);
-            p.y = Mathf.Clamp(p.y, tankMin.y + 0.5f, tankMax.y - 0.4f);
+            p.y = Mathf.Clamp(p.y, tankMin.y + 0.5f + half * 0.3f, tankMax.y - 0.7f - half * 0.3f);   // clear of the sand and the surface
             p.z = Mathf.Clamp(p.z, Mathf.Max(tankMin.z, glassZ) + m, tankMax.z - m);
             return p;
         }
@@ -208,8 +256,8 @@ namespace Aquaphobia
         void UpdateSeaShark(Shark sh, bool wanted, float size, float minDistance, Vector3 head, float dt, int index)
         {
             if (water == null) water = WaterController.Instance;
-            if (water == null) { sh.renderer.enabled = false; return; }
-            if (!wanted && !sh.active) { sh.renderer.enabled = false; return; }
+            if (water == null) { Show(sh, false); return; }
+            if (!wanted && !sh.active) { Show(sh, false); return; }
             if (!sh.active)
             {
                 sh.active = true;
@@ -241,10 +289,10 @@ namespace Aquaphobia
             if (heading.sqrMagnitude > 0.0004f)
                 sh.t.rotation = Quaternion.Slerp(sh.t.rotation, Quaternion.LookRotation(heading.normalized), dt * 1.2f);
             sh.t.localScale = Vector3.one * sh.scale;
-            sh.body.Effort = 1f;
+            SetEffort(sh, 1f);
             Vector3 flat = new Vector3(p.x - head.x, 0f, p.z - head.z);
-            sh.renderer.enabled = flat.magnitude - sh.scale * 0.5f >= minDistance - 0.05f;
-            if (!wanted && flat.magnitude > minDistance + 180f) { sh.active = false; sh.renderer.enabled = false; }
+            Show(sh, flat.magnitude - sh.scale * 0.5f >= minDistance - 0.05f);
+            if (!wanted && flat.magnitude > minDistance + 180f) { sh.active = false; Show(sh, false); }
         }
     }
 }

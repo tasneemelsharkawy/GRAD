@@ -48,6 +48,7 @@ namespace Aquaphobia
         Volume lookVolume;
         Material causticsMat, waterMat;
         readonly System.Collections.Generic.List<Renderer> causticRenderers = new System.Collections.Generic.List<Renderer>();
+        readonly System.Collections.Generic.List<GameObject> causticOverlays = new System.Collections.Generic.List<GameObject>();
         VolumeProfile lookProfile;
 
         bool outdoor;
@@ -136,14 +137,14 @@ namespace Aquaphobia
             {
                 // sea water: green-turquoise over the sand, deep blue further out
                 water.shallowColor = new Color(0.14f, 0.52f, 0.52f, 1f);
-                water.deepColor = new Color(0.012f, 0.10f, 0.19f, 1f);
+                water.deepColor = new Color(0.02f, 0.23f, 0.37f, 1f);
                 water.undersideColor = new Color(0.10f, 0.38f, 0.45f, 1f);
             }
             else
             {
                 // clear, lit pool water: light tiles make it turquoise, not navy (murky water still comes from the clarity setting)
                 water.shallowColor = new Color(0.10f, 0.50f, 0.60f, 1f);
-                water.deepColor = new Color(0.025f, 0.17f, 0.28f, 1f);
+                water.deepColor = new Color(0.03f, 0.23f, 0.36f, 1f);
                 water.undersideColor = new Color(0.06f, 0.27f, 0.34f, 1f);
             }
             water.ApplyVisuals();
@@ -243,11 +244,29 @@ namespace Aquaphobia
             {
                 if (!r.enabled || r == water.surfaceRenderer) continue;
                 if (playerRoot != null && r.transform.IsChildOf(playerRoot)) continue;
+                // things with levels of detail: caustics only on the nearest level, the others are too far to show them
+                if (r.name.StartsWith("LOD") && r.name != "LOD0" && r.GetComponentInParent<LODGroup>() != null) continue;
                 var b = r.bounds;
                 if (b.min.y > water.rimY - 0.05f) continue;
                 if (b.center.x < min.x || b.center.x > max.x || b.center.z < min.y || b.center.z > max.y) continue;
                 var shared = r.sharedMaterials;
                 if (shared.Length == 0 || shared[0] == null || shared[0].renderQueue >= 2450) continue;
+                var filter = r.GetComponent<MeshFilter>();
+                if (shared.Length > 1 && filter != null && filter.sharedMesh != null)
+                {
+                    // an extra material only draws the last sub-mesh (on the beach that is the rocks, not the sand):
+                    // a child renderer draws the caustics over every sub-mesh instead
+                    var overlay = new GameObject("Caustics (runtime)");
+                    overlay.transform.SetParent(r.transform, false);
+                    overlay.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                    var or = overlay.AddComponent<MeshRenderer>();
+                    var overlayMats = new Material[filter.sharedMesh.subMeshCount];
+                    for (int i = 0; i < overlayMats.Length; i++) overlayMats[i] = causticsMat;
+                    or.sharedMaterials = overlayMats;
+                    or.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    causticOverlays.Add(overlay);
+                    continue;
+                }
                 var mats = new Material[shared.Length + 1];
                 shared.CopyTo(mats, 0);
                 mats[shared.Length] = causticsMat;
@@ -278,6 +297,8 @@ namespace Aquaphobia
                 }
             }
             causticRenderers.Clear();
+            foreach (var o in causticOverlays) if (o != null) Destroy(o);
+            causticOverlays.Clear();
             if (causticsMat != null) Destroy(causticsMat);
             causticsMat = null;
         }
@@ -343,7 +364,7 @@ namespace Aquaphobia
             lookProfile.name = "AquaphobiaLook (runtime)";
 
             var colour = lookProfile.Add<ColorAdjustments>(true);
-            colour.postExposure.Override(outdoor ? 0f : -0.25f);   // indoors: white walls under 15 lights were blowing out
+            colour.postExposure.Override(outdoor ? 0f : -0.05f);
             colour.contrast.Override(14f);
             colour.saturation.Override(8f);
 
@@ -351,7 +372,21 @@ namespace Aquaphobia
             wb.temperature.Override(outdoor ? 2f : -6f);   // warm sunlight outside, cool LED hall light inside
 
             var bloom = lookProfile.Add<Bloom>(true);
-            if (Application.isMobilePlatform) bloom.intensity.Override(0f);   // Quest: keep the frame budget for the water
+            if (outdoor)
+            {
+                // a gentle glow on the sun's highlights on the water and the white foam; cheap enough for Quest
+                bloom.intensity.Override(0.2f);
+                bloom.threshold.Override(1.25f);   // only real highlights glow, never a brightly lit shark or wall
+                bloom.scatter.Override(0.55f);
+                bloom.highQualityFiltering.Override(false);
+                bloom.downscale.Override(BloomDownscaleMode.Quarter);
+                bloom.maxIterations.Override(Application.isMobilePlatform ? 4 : 6);
+                // soft, sunny grading: shadows a touch cooler, highlights a touch warmer
+                var grade = lookProfile.Add<LiftGammaGain>(true);
+                grade.lift.Override(new Vector4(0.98f, 1.0f, 1.03f, 0f));
+                grade.gain.Override(new Vector4(1.03f, 1.01f, 0.98f, 0f));
+            }
+            else if (Application.isMobilePlatform) bloom.intensity.Override(0f);   // Quest indoors: keep the frame budget for the water
             else
             {
                 bloom.intensity.Override(0.15f);   // a hint of glow on the light panels, not on the water sparkles
