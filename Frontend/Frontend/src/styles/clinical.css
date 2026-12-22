@@ -164,5 +164,7 @@ section.cl-language { display: flex; align-items: center; gap: 14px; }
 .th-main:has(.th-dialog-backdrop) { z-index: 20; }
 
 /* Interrupted live updates: stays in view while the therapist scrolls through the session. */
-.cl-offline { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(600px, calc(100vw - 24px)); z-index: 30; background: #4a1530; border-radius: 14px; box-shadow: 0 8px 30px rgb(0 0 0 / 45%); }
+.cl-offline { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(600px, calc(100vw - 24px)); z-index: 1000; font-size: 15px; background: #4a1530; border-radius: 14px; box-shadow: 0 8px 30px rgb(0 0 0 / 45%); }
 .cl-offline > * { margin: 0; color: #fff; }
+.cl-unanswered { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.cl-unanswered button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 6px 10px; }

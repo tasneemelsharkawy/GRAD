@@ -352,7 +352,7 @@
 .th-command-list li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--th-row); font-size: 13px; }
 .th-command-status { font-weight: 700; color: #cbbcfa; }
 .th-command-status.is-applied { color: #8ff0c4; }
-.th-command-status.is-failed, .th-command-status.is-rejected { color: #ffb3c4; }
+.th-command-status.is-failed, .th-command-status.is-unconfirmed, .th-command-status.is-rejected { color: #ffb3c4; }
 .th-events li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
 .th-events time { color: var(--th-muted); font-size: 12px; }
 .th-event-source { padding: 2px 8px; border-radius: 99px; background: #ffffff14; font-size: 11px; font-weight: 700; }

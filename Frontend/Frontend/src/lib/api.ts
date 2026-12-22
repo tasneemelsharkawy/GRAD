@@ -82,7 +82,7 @@ export type ParameterDefinition =
   | { key: string; label: string; description: string; type: "boolean"; default: boolean }
   | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string };
 export type SceneConfig = Record<string, number | boolean | string>;
-export type Scene = { id: string; slug: string; name: string; category: string; summary: string; description: string; therapeuticPurpose: string; parameters: ParameterDefinition[] };
+export type Scene = { id: string; slug: string; name: string; category: string; summary: string; description: string; therapeuticPurpose: string; headsetAvailable: boolean; parameters: ParameterDefinition[] };
 export type Observation = "CALM" | "COPING" | "AVOIDANT" | "OVERWHELMED";
 export type FeedbackPace = "SLOWER" | "SAME" | "FASTER";
 export type VrStatus = "NOT_CONNECTED" | "WAITING" | "CONNECTED" | "DISCONNECTED";
@@ -94,7 +94,7 @@ export type TherapySession = {
   therapist: { id: string; name: string; professionalTitle: string | null };
   feedback?: { pace: FeedbackPace; note: string | null; at: string } | null;
   // Therapist view only
-  observation?: Observation | null; authorizedLevel?: number | null; hasResults?: boolean;
+  observation?: Observation | null; authorizedLevel?: number | null; hasResults?: boolean; needsReview?: boolean;
   patient?: { id: string; name: string; patientCode: string | null };
   goal?: string | null; sceneConfig?: SceneConfig | null; sceneParameters?: ParameterDefinition[];
   checklist?: { consent: boolean; healthScreening: boolean; stopSignal: boolean };

@@ -13,6 +13,7 @@ const TEXT: Record<string, [title: string, body: string]> = {
   "session.scheduled": ["New session scheduled", "{name} scheduled a session for {at}."],
   "session.rescheduled": ["Session rescheduled", "Your session with {name} moved to {at}."],
   "session.cancelled": ["Session cancelled", "{name} cancelled the session."],
+  "session.unfinished": ["Session still open", "The session with {name} was never closed. Complete it to save its results."],
   "session.summary": ["Session summary available", "{name} shared the summary of your session."],
   "feedback.received": ["Session feedback received", "{name} gave feedback on their session."],
   "homework.assigned": ["New practice task", "{name} gave you a practice task: {title}."],

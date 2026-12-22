@@ -7,9 +7,10 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { HttpError, conflict, notFound, param, parse } from "../lib/http.js";
 import { JWT_SECRET_VALUE } from "../utils/jwt.js";
-import { hashPairingCode, recordEvent } from "./sessions.routes.js";
+import { hashPairingCode } from "./sessions.routes.js";
+import { recordEvent } from "../services/events.js";
 import { publish } from "../services/sessionHub.js";
-import { requestedLevel } from "../services/exposure.js";
+import { cancelWaitingIncreases, takeCommands } from "../services/commands.js";
 import { audit } from "../services/audit.js";
 import { refreshOutcome } from "../services/clinical.js";
 import { sceneParameters } from "../services/scenes.js";
@@ -109,7 +110,7 @@ router.post("/heartbeat", async (req: VrRequest, res) => {
   const before = await prisma.therapySession.findUniqueOrThrow({ where: { id: req.vr!.sessionId }, select: { vrStatus: true, vrClientState: true } });
   const updated = await prisma.therapySession.update({
     where: { id: req.vr!.sessionId },
-    data: { vrStatus: "CONNECTED", vrLastSeenAt: new Date(), ...(state ? { vrClientState: state } : {}) },
+    data: { vrStatus: "CONNECTED", vrLastSeenAt: new Date(), needsReviewAt: null, ...(state ? { vrClientState: state } : {}) },
   });
   if (before.vrStatus !== "CONNECTED") await recordEvent(updated.id, "VR_CLIENT", "vr.reconnected");
   if (state && state !== before.vrClientState) await recordEvent(updated.id, "VR_CLIENT", "vr.state_changed", { state });
@@ -141,20 +142,6 @@ async function syncAppliedConfig(tx: Prisma.TransactionClient | typeof prisma, s
   if (!merged.ok) return false;
   await tx.therapySession.update({ where: { id: session.id }, data: { sceneConfig: merged.config } });
   return true;
-}
-
-/** After a stop request, changes still waiting for the headset that would raise the exposure are cancelled. Easing ones stay. */
-async function cancelWaitingIncreases(sessionId: string) {
-  const session = await prisma.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true, commands: { where: { status: "APPROVED" } } } });
-  if (!session.scene) return;
-  const parameters = sceneParameters(session.scene);
-  const current = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
-  for (const command of session.commands) {
-    const changes = Object.fromEntries((command.changes as { parameter: string; value: unknown }[]).map((c) => [c.parameter, c.value]));
-    if (requestedLevel(parameters, changes, current) == null) continue;
-    const { count } = await prisma.sceneCommand.updateMany({ where: { id: command.id, status: "APPROVED" }, data: { status: "EXPIRED", completedAt: new Date() } });
-    if (count) publish(sessionId, { type: "command.updated", command: { id: command.id, status: "EXPIRED" } });
-  }
 }
 
 router.post("/telemetry", async (req: VrRequest, res) => {
@@ -191,13 +178,9 @@ router.post("/telemetry", async (req: VrRequest, res) => {
   res.status(202).json({ accepted: events.length, duplicates });
 });
 
-/* GET /api/vr/commands — approved scene changes waiting for the VR app. Marks them DELIVERED. */
+/* GET /api/vr/commands — approved scene changes waiting for the VR app, and easing ones it never answered. Marks them DELIVERED. */
 router.get("/commands", async (req: VrRequest, res) => {
-  const commands = await prisma.sceneCommand.findMany({ where: { sessionId: req.vr!.sessionId, status: "APPROVED" }, orderBy: { approvedAt: "asc" } });
-  if (commands.length) {
-    await prisma.sceneCommand.updateMany({ where: { id: { in: commands.map((c) => c.id) } }, data: { status: "DELIVERED", deliveredAt: new Date() } });
-    for (const c of commands) publish(req.vr!.sessionId, { type: "command.updated", command: { id: c.id, status: "DELIVERED" } });
-  }
+  const commands = await takeCommands(req.vr!.sessionId);
   // ageSeconds lets the headset refuse an exposure increase that waited while it was offline (it never replays those).
   const now = Date.now();
   res.json({
@@ -219,7 +202,8 @@ router.post("/commands/:commandId/result", async (req: VrRequest, res) => {
   }).strict(), req.body);
   const command = await prisma.sceneCommand.findFirst({ where: { id: param(req, "commandId"), sessionId: req.vr!.sessionId } });
   if (!command) throw notFound("Command");
-  if (command.status !== "DELIVERED") throw conflict("This command is not waiting for a result.", "INVALID_STATUS");
+  // A result that arrives late still counts.
+  if (command.status !== "DELIVERED" && command.status !== "UNCONFIRMED") throw conflict("This command is not waiting for a result.", "INVALID_STATUS");
   await prisma.$transaction(async (tx) => {
     await tx.sceneCommand.update({ where: { id: command.id }, data: { status, completedAt: new Date(), ...(status === "FAILED" ? { failureReason: message ?? "Not applied" } : {}) } });
     if (status === "APPLIED") {

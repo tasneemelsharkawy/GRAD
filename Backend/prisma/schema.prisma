@@ -262,6 +262,7 @@ model Scene {
   // Parameter definitions (type, range, default) that the therapist can configure and Unity applies.
   parameters         Json
   isActive           Boolean  @default(true)
+  headsetAvailable   Boolean  @default(true)
   sortOrder          Int      @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -318,6 +319,8 @@ model TherapySession {
   telemetryPurgedAt DateTime?
   // Highest exposure level the therapist authorised for this session (passed the gate, or overridden with a reason).
   authorizedLevel   Int?
+  // Set when the session was started and never closed (services/unfinished.ts).
+  needsReviewAt     DateTime?
   startedAt         DateTime?
   endedAt           DateTime?
   cancelledAt       DateTime?
@@ -388,6 +391,7 @@ enum CommandStatus {
   DELIVERED
   APPLIED
   FAILED
+  UNCONFIRMED // handed to the headset, which never answered
   EXPIRED
 }
 
@@ -405,6 +409,7 @@ model SceneCommand {
   approvedById  String?       @db.Uuid
   approvedAt    DateTime?
   deliveredAt   DateTime?
+  deliveries    Int           @default(0)
   completedAt   DateTime?
   failureReason String?
   createdAt     DateTime      @default(now())
@@ -414,6 +419,7 @@ model SceneCommand {
   createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([sessionId, status])
+  @@index([status, deliveredAt])
 }
 
 model Notification {

@@ -14,6 +14,8 @@ const { default: app } = await import("../src/app.js");
 const { prisma } = await import("../src/lib/prisma.js");
 const { syncSceneCatalog } = await import("../src/services/scenes.js");
 const { startSessionHub, stopSessionHub } = await import("../src/services/sessionHub.js");
+const { flagUnconfirmedCommands } = await import("../src/services/commands.js");
+const { flagUnfinishedSessions } = await import("../src/services/unfinished.js");
 const { runRetention } = await import("../src/services/retention.js");
 const { hashPassword } = await import("../src/utils/password.js");
 const { Prisma } = await import("../src/generated/prisma/client.js");
@@ -286,6 +288,83 @@ test("a stop request closes its level again and cancels increases that are still
   assert.equal(again.body.errors.maxAllowedLevel, 1);
   ok(await send({ exposureStage: 2 }, "The patient asked to try again"), 201);
   ok(await call("POST", `/api/sessions/${id}/cancel`, { as: u.doc, body: {} }).then((r) => r.status === 200 ? r : call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} })));
+});
+
+test("lost commands: easing is handed over again, an increase never is, and silence becomes visible", async () => {
+  const id = await schedule();
+  const token = await pair(id);
+  ok(await call("POST", `/api/sessions/${id}/start`, { as: u.doc }));
+  const send = async (changes: unknown) => ok(await call("POST", `/api/sessions/${id}/commands`, { as: u.doc, body: { changes, overrideReason: "Agreed with the patient beforehand" } }), 201).command.id as string;
+  const fetchCommands = async () => (ok(await call("GET", "/api/vr/commands", { bearer: token })).commands as { id: string }[]).map((c) => c.id);
+  const older = (ids: string[], seconds: number) => prisma.sceneCommand.updateMany({ where: { id: { in: ids } }, data: { deliveredAt: new Date(Date.now() - seconds * 1000) } });
+  const status = async (command: string) => (await prisma.sceneCommand.findUniqueOrThrow({ where: { id: command } })).status;
+
+  const pause = await send({ pauseExposure: true });
+  const raise = await send({ exposureStage: 2 });
+  assert.deepEqual(await fetchCommands(), [pause, raise]);
+  assert.deepEqual(await fetchCommands(), [], "not before the headset had time to answer");
+  await older([pause, raise], 6);
+  assert.deepEqual(await fetchCommands(), [pause], "the pause is handed over again, the increase is not");
+  await older([raise], 13);
+  await flagUnconfirmedCommands();
+  assert.equal(await status(raise), "UNCONFIRMED");
+  assert.equal(await status(pause), "DELIVERED", "it was just sent again");
+  assert.ok(await prisma.sessionEvent.count({ where: { sessionId: id, type: "command.unconfirmed" } }));
+  // A result that arrives late still counts.
+  ok(await call("POST", `/api/vr/commands/${raise}/result`, { bearer: token, body: { status: "FAILED", message: "Paused" } }));
+  assert.equal(await status(raise), "FAILED");
+
+  // Resuming raises the exposure, so it isn't repeated; and it makes the older pause obsolete.
+  const resume = await send({ pauseExposure: false });
+  assert.deepEqual(await fetchCommands(), [resume]);
+  await older([pause, resume], 6);
+  assert.deepEqual(await fetchCommands(), []);
+
+  // At most three times.
+  const calm = await send({ waterMovement: 0 });
+  for (let i = 0; i < 3; i++) { assert.deepEqual(await fetchCommands(), [calm]); await older([calm], 6); }
+  assert.deepEqual(await fetchCommands(), []);
+  ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
+  assert.equal(await status(calm), "EXPIRED");
+});
+
+test("a session that was never closed is flagged once, and ends when its headset was last seen", async () => {
+  const id = await schedule();
+  const token = await pair(id);
+  ok(await call("POST", `/api/sessions/${id}/start`, { as: u.doc }));
+  ok(await call("POST", "/api/vr/telemetry", { bearer: token, body: { events: telemetry(1) } }), 202);
+  await flagUnfinishedSessions();
+  const flagged = async () => ok(await call("GET", "/api/dashboard", { as: u.doc })).unfinished.some((x: any) => x.id === id);
+  assert.equal(await flagged(), false, "a running session is left alone");
+  const back = 3 * 3600_000;
+  await prisma.therapySession.update({ where: { id }, data: { startedAt: new Date(Date.now() - back), vrLastSeenAt: new Date(Date.now() - back + 900_000) } });
+  await prisma.sessionEvent.updateMany({ where: { sessionId: id }, data: { createdAt: new Date(Date.now() - back + 900_000) } });
+  await flagUnfinishedSessions();
+  await flagUnfinishedSessions();
+  assert.equal(await flagged(), true);
+  assert.equal(await prisma.notification.count({ where: { userId: u.doc.id, type: "session.unfinished" } }), 1);
+  // Its headset comes back: the session is running after all.
+  ok(await call("POST", "/api/vr/heartbeat", { bearer: token, body: { state: "RUNNING" } }));
+  assert.equal(await flagged(), false);
+  await prisma.sessionEvent.updateMany({ where: { sessionId: id }, data: { createdAt: new Date(Date.now() - back + 900_000) } });
+  await prisma.therapySession.update({ where: { id }, data: { needsReviewAt: new Date() } });
+  const done = ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} })).session;
+  assert.equal(done.durationMinutes, 15);
+  assert.equal(done.needsReview, false);
+});
+
+test("a scene the headset doesn't have can't be planned", async () => {
+  const scenes = ok(await call("GET", "/api/scenes")).scenes as { id: string; slug: string; headsetAvailable: boolean }[];
+  assert.deepEqual(scenes.filter((x) => !x.headsetAvailable).map((x) => x.slug), ["acrophobia-heights"]);
+  const heights = scenes.find((x) => !x.headsetAvailable)!.id;
+  const planned = await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: heights, scheduledAt: new Date(Date.now() + 3600_000).toISOString() } });
+  assert.equal(planned.body.code, "SCENE_NOT_IN_HEADSET");
+  const id = await schedule();
+  assert.equal((await call("PATCH", `/api/sessions/${id}`, { as: u.doc, body: { sceneId: heights } })).body.code, "SCENE_NOT_IN_HEADSET");
+  // Planned before the scene was marked.
+  await prisma.therapySession.update({ where: { id }, data: { sceneId: heights, sceneConfig: {} } });
+  assert.equal((await call("POST", `/api/sessions/${id}/vr/pairing`, { as: u.doc })).body.code, "SCENE_NOT_IN_HEADSET");
+  ok(await call("POST", `/api/sessions/${id}/cancel`, { as: u.doc, body: {} }));
 });
 
 test("messaging: an update from one API instance reaches a page on another; revoked access closes it", async () => {

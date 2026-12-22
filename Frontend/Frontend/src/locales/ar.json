@@ -1666,5 +1666,19 @@
  "Go down a few floors.": "انزل بضعة طوابق.",
  "Show the safety rail.": "أظهر حاجز الأمان.",
  "Reduce the number of people.": "قلّل عدد الأشخاص.",
- "Make the environment quieter.": "اجعل البيئة أهدأ."
+ "Make the environment quieter.": "اجعل البيئة أهدأ.",
+ "Session still open": "جلسة ما زالت مفتوحة",
+ "The session with {name} was never closed. Complete it to save its results.": "الجلسة مع {name} لم تُغلق. أكملها لحفظ نتائجها.",
+ "Sessions that were never closed: {0}": "جلسات لم تُغلق: {0}",
+ "Complete them to save their results.": "أكملها لحفظ نتائجها.",
+ "This scene isn't in the headset application yet, so sessions can't use it.": "هذا المشهد غير متوفر بعد في تطبيق النظارة، لذلك لا يمكن استخدامه في الجلسات.",
+ "This scene isn't in the headset application yet. Choose another scene.": "هذا المشهد غير متوفر بعد في تطبيق النظارة. اختر مشهدًا آخر.",
+ "No answer from the VR application to a change": "لم يرد تطبيق الواقع الافتراضي على أحد التغييرات",
+ "Session was never closed": "لم تُغلق الجلسة",
+ "This session was started but never closed. Fill in the results and complete it: it will end at the time the headset was last seen.": "بدأت هذه الجلسة ولم تُغلق. املأ النتائج وأكملها، وسيُسجَّل انتهاؤها عند آخر اتصال بالنظارة.",
+ "No answer from the headset": "لا رد من النظارة",
+ "The headset didn't confirm a change": "لم تؤكد النظارة أحد التغييرات",
+ "It may not have been applied. Check the scene and ask the patient, then send it again if it is still needed.": "ربما لم يُطبَّق. تحقق من المشهد واسأل المريض، ثم أرسله مرة أخرى إذا كان لا يزال مطلوبًا.",
+ "Send again": "إرسال مرة أخرى",
+ "Dismiss": "إخفاء"
 }

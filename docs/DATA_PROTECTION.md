@@ -45,6 +45,8 @@ Administrators read the trail at **Administration → Audit** (`/admin/audit`), 
   carry an optional `eventId`, so a batch sent twice after a lost connection is stored once. After the session ends,
   the headset has 15 minutes to upload events it could not send; then its token stops working. A stop request clears
   any earlier permission for higher levels.
+- **On the headset:** events that could not be sent yet are kept in the app's private storage together with that
+  session's token, until the server has them and for at most five hours. The files hold no name.
 - **Reports** are drafted only from telemetry and the session's recorded results, never from the therapist's private
   notes, and are saved only after the therapist approves them.
 

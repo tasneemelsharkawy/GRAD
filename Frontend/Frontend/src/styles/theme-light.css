@@ -352,7 +352,7 @@
 :root[data-theme="light"] .th-live-view { border-color: #d6cee8; }
 :root[data-theme="light"] .th-command-status { color: #5b47b8; }
 :root[data-theme="light"] .th-command-status.is-applied { color: #1d7a52; }
-:root[data-theme="light"] .th-command-status.is-failed, :root[data-theme="light"] .th-command-status.is-rejected { color: #b3263f; }
+:root[data-theme="light"] .th-command-status.is-failed, :root[data-theme="light"] .th-command-status.is-unconfirmed, :root[data-theme="light"] .th-command-status.is-rejected { color: #b3263f; }
 :root[data-theme="light"] .th-event-source { background: #f1eef7; }
 :root[data-theme="light"] .th-event-source.is-vr_client { background: #e3f5ec; color: #1d6b48; }
 :root[data-theme="light"] .th-chat-msg.is-you { background: #ece5fc; }

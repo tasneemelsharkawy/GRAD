@@ -65,7 +65,7 @@ npm run dev               # http://localhost:5173
    add your professional details, upload a license or degree certificate (PDF/PNG/JPG) and submit.
 3. **Administrator:** sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, open the therapist and approve.
 4. **Therapist:** add the patient with their code. **Patient:** accept the request under Therapists.
-5. **Therapist:** create a session, choose Aquaphobia or Acrophobia and its starting settings, confirm the safety
+5. **Therapist:** create a session, choose a scene and its starting settings, confirm the safety
    checklist, start, and record the results. Share the summary to show it on the patient's dashboard.
 
 The VR panel can create a pairing code for the future Unity app. Until a VR app connects, it stays "Waiting" or
