@@ -85,6 +85,14 @@ Types: `scene.loaded`, `scene.started`, `scene.paused`, `scene.resumed`, `scene.
 `cybersickness.reported`, `patient.interaction`, `briefing.completed`, `consent.confirmed`.
 `data` values are strings (≤ 500 chars), numbers, booleans or null. Max 50 events per call.
 
+Give each event an `eventId` (8–64 characters, unique per event): a batch re-sent after a lost connection is then
+stored once (without it, events are recognised by type, time and content). The answer is `{ "accepted", "duplicates" }`.
+After the session ends the token still accepts `POST /telemetry` for 15 minutes, so events queued offline can be
+uploaded. A `patient.stop_requested` event withdraws any permission for higher levels: for the rest of the session the
+level it happened at, and everything above it, needs a recorded reason (unless the patient's criteria allow more stop
+requests). Changes that would raise the exposure and are still waiting for the headset become `EXPIRED`; easing ones
+are still delivered. Who can read this data and how long it is kept: see `DATA_PROTECTION.md`.
+
 `parameter.applied` carries the **whole configuration the scene actually runs with** (catalog keys), plus `parameter`
 (the keys that changed) and `reason` (`plan`, `therapist`, `patient_exit`, `reconnected`, …). The backend stores the
 scene's keys as the session configuration (invalid values are ignored), so the therapist page shows the real scene, for
@@ -156,7 +164,10 @@ WebSockets later, add a gateway (e.g. the `ws` package) at `/api/vr/ws` that:
 2. subscribes to `sessionHub` for its session and pushes `{ "type": "command", "id", "changes" }` messages,
 3. accepts `{ "type": "heartbeat" | "telemetry" | "command.result", … }` messages and calls the same logic as the
    REST handlers.
-The hub is in-memory; to run several API instances, back it with a shared broker (e.g. Redis pub/sub).
+The hub uses PostgreSQL `LISTEN/NOTIFY`, so several API instances can serve the same sessions (see
+`DATA_PROTECTION.md` for the connection it needs). A page that reconnects receives `hub.resync` and reloads its data.
+The server also sends a `ping` event every 10 seconds. After 25 seconds of silence the page warns the therapist that it
+may be out of date and opens a new stream.
 
 ## Live streaming (future integration point)
 

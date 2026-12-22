@@ -5,6 +5,7 @@ import Background from "./components/Background";
 import Nav from "./components/Nav";
 import ComingSoon from "./pages/ComingSoon";
 import Auth from "./pages/Auth";
+import { tr, useLang } from "./lib/i18n";
 
 // Screens that bring their own full-page layout (no public background or top navigation).
 const AUTH_PATHS = new Set(["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/verify-email", "/email-verification", "/choose-role", "/patient-sign-up", "/therapist-sign-up", "/account-suspended"]);
@@ -21,29 +22,30 @@ const inArea = (path: string, area: string) => path === area || path.startsWith(
 const TITLES: [string, string][] = [["/learn-more", "Learn More"], ["/support", "Support"], ["/sign-in", "Sign In"], ["/sign-up", "Create Account"], ["/therapist", "Therapist"], ["/patient", "Patient"], ["/admin", "Admin"]];
 
 export default function App() {
+  const lang = useLang(); // redraws every page below when the language changes
   const path = usePath().split("?")[0].replace(/\/+$/, "") || "/";
   const area = ["/therapist", "/patient", "/admin"].find((a) => inArea(path, a));
   const fullPage = Boolean(area) || AUTH_PATHS.has(path);
 
   useEffect(() => {
     const match = TITLES.find(([p]) => inArea(path, p));
-    document.title = match ? `${match[1]} · MindWell` : path.includes("sign-up") || path === "/choose-role" ? "Complete Your Profile · MindWell" : "MindWell";
-  }, [path]);
+    document.title = match ? `${tr(match[1])} · MindWell` : path.includes("sign-up") || path === "/choose-role" ? `${tr("Complete Your Profile")} · MindWell` : "MindWell";
+  }, [path, lang]);
 
   const loading = (label: string) => <div className="page-loading" role="status">{label}</div>;
 
   return (
     <>
-      <a className="skip-link" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main">{tr("Skip to content")}</a>
       {!fullPage && <Background />}
       {!fullPage && <Nav />}
       <main id="main" tabIndex={-1}>
         {path === "/" ? (
-          <Suspense fallback={loading("Loading MindWell…")}><Home /></Suspense>
+          <Suspense fallback={loading(tr("Loading MindWell…"))}><Home /></Suspense>
         ) : path === "/learn-more" ? (
           <Suspense
             fallback={
-              <div className="page-loading" role="status" aria-label="Loading MindWell">
+              <div className="page-loading" role="status" aria-label={tr("Loading MindWell")}>
                 <img className="loader-mark" src={logo} width={50} height={42} alt="" />
                 <span className="loader-word">MindWell</span>
               </div>
@@ -52,13 +54,13 @@ export default function App() {
             <LearnMore />
           </Suspense>
         ) : path === "/support" || path === "/contact" ? (
-          <Suspense fallback={loading("Loading…")}><Support /></Suspense>
+          <Suspense fallback={loading(tr("Loading…"))}><Support /></Suspense>
         ) : area === "/therapist" ? (
-          <Suspense fallback={loading("Loading your workspace…")}><Therapist /></Suspense>
+          <Suspense fallback={loading(tr("Loading your workspace…"))}><Therapist /></Suspense>
         ) : area === "/patient" ? (
-          <Suspense fallback={loading("Loading your dashboard…")}><Patient /></Suspense>
+          <Suspense fallback={loading(tr("Loading your dashboard…"))}><Patient /></Suspense>
         ) : area === "/admin" ? (
-          <Suspense fallback={loading("Loading…")}><Admin /></Suspense>
+          <Suspense fallback={loading(tr("Loading…"))}><Admin /></Suspense>
         ) : AUTH_PATHS.has(path) ? (
           <Auth />
         ) : (

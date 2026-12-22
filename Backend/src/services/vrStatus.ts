@@ -22,7 +22,9 @@ export async function sweepStaleVrConnections() {
     select: { id: true, vrLastSeenAt: true, vrDeviceName: true },
   });
   for (const session of stale) {
-    await prisma.therapySession.update({ where: { id: session.id }, data: { vrStatus: "DISCONNECTED", vrClientState: null } });
+    // The condition is repeated so that of several API instances only one reports it, and a headset that just came back stays connected.
+    const changed = await prisma.therapySession.updateMany({ where: { id: session.id, vrStatus: "CONNECTED", OR: [{ vrLastSeenAt: null }, { vrLastSeenAt: { lt: cutoff } }] }, data: { vrStatus: "DISCONNECTED", vrClientState: null } });
+    if (!changed.count) continue;
     await prisma.sessionEvent.create({ data: { sessionId: session.id, source: "SYSTEM", type: "vr.connection_lost", payload: { reason: "No heartbeat for 30 seconds" } } });
     publish(session.id, { type: "vr.status", vrStatus: "DISCONNECTED", vrLastSeenAt: session.vrLastSeenAt?.toISOString() ?? null, vrDeviceName: session.vrDeviceName, vrClientState: null });
   }

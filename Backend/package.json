@@ -11,7 +11,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "test": "node --test --import tsx tests/api.test.ts",
+    "test": "node --test --test-concurrency=1 --import tsx tests/exposure.test.ts tests/api.test.ts tests/clinical.test.ts",
     "postinstall": "prisma skills sync || exit 0",
     "seed": "tsx prisma/seed.ts"
   },

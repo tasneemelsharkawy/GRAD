@@ -21,7 +21,7 @@
   margin-top: clamp(32px, 6vh, 56px); border: 1px solid #7d57d042; border-radius: 32px; background: linear-gradient(#160c405c, #2f1d6d4a);
 }
 .home__highlights li { display: flex; align-items: center; justify-content: center; gap: 30px; min-height: 54px; font-size: 17px; line-height: 22px; color: #dac0fa; }
-.home__highlights li + li { border-left: 1px solid #8960d757; }
+.home__highlights li + li { border-inline-start: 1px solid #8960d757; }
 
 /* Tablet: narrower gutters, and the lotus scales down with its column. */
 @media (max-width: 1100px) {

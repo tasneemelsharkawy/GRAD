@@ -7,7 +7,28 @@ an AI assistant (not connected yet) will turn therapist instructions into valida
 - `Backend/`: Express 5 + Prisma 7 + PostgreSQL API (port 3000).
 - `Frontend/Frontend/`: React 19 + Vite site (port 5173).
 - `VR Scenes/`: Unity 6 project for Meta Quest with the VR scenes ([how to open it](VR%20Scenes/README.md)).
-- `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md).
+- `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md),
+  [data protection, audit trail and retention](docs/DATA_PROTECTION.md).
+
+## Clinical features
+
+- **Therapist dashboard:** today's sessions, decisions waiting for approval, and each patient's progress at a glance.
+- **Digital twin** (`/therapist/patients/:id/progress`): a timeline of the therapy journey; distress (SUDS) per session,
+  peak distress, stop requests and weekly progress; the exposure ladder per scene; real-world homework results next
+  to the VR results. Every chart has a table view.
+- **Stage gating:** each patient has rules for when the next exposure level opens (distress at the end and at its peak,
+  time at the level, successful sessions, stop requests, levels per step, an optional ceiling). Going further is possible
+  only with a written reason, which is logged. The rules apply when planning, starting and during the session.
+- **Adaptive recommendations:** after each session, fixed rules (not an AI model) propose the next step and settings
+  (distance, depth, water visibility, waves, reassuring objects) from the patient's ratings, results, time at each
+  stage, feedback, the therapist's observation and the patient's preferences, with a reason for every change. Nothing
+  changes until the therapist approves, changes or rejects the proposal (`/therapist/approvals`).
+- **Session reports:** a structured draft written from headset data only (never private notes), edited and approved by
+  the therapist before it is saved. Printable.
+- **Homework:** real-world tasks, breathing and grounding exercises with deadlines; patients record distress before and
+  after, what they expected and what happened (`/patient/homework`, mobile-friendly).
+- **Arabic and English:** a language switch on every page, right-to-left layout and the Cairo typeface for Arabic. Text
+  written by people (notes, homework instructions) is shown as written.
 
 ## Running locally
 
@@ -60,6 +81,7 @@ npm run typecheck
 
 cd ../Frontend/Frontend
 npm run build             # type-check + production build
+npm run check:i18n        # every text has an Arabic translation with the same placeholders
 ```
 
 ## Environment variables
@@ -76,6 +98,10 @@ npm run build             # type-check + production build
 | `FRONTEND_URL` | Used in email links |
 | `UPLOAD_DIR` | Where verification documents are stored |
 | `AI_PROVIDER` | Empty until an AI provider is implemented |
+| `MESSAGING_DATABASE_URL` | Optional direct PostgreSQL connection for live updates (`LISTEN/NOTIFY`); defaults to `DATABASE_URL` |
+| `RETENTION_TELEMETRY_DAYS`, `RETENTION_NOTIFICATION_DAYS`, `RETENTION_AUDIT_DAYS`, `RETENTION_TOKEN_DAYS` | Retention periods (365, 180, 2190, 7 days); see `docs/DATA_PROTECTION.md` |
+| `REQUIRE_HTTPS` | `true` refuses plain HTTP requests |
+| `TRUST_PROXY` | Set (e.g. `1`) behind a reverse proxy so client IPs are correct |
 | `TEST_DATABASE_URL` | Empty database for `npm test` |
 
 | Frontend | Purpose |
@@ -84,6 +110,6 @@ npm run build             # type-check + production build
 
 ## Not available yet
 
-Email delivery (links are printed in development), VR scenes for phobias other than aquaphobia, live video from the headset, the AI
-scene assistant, patient booking and payments, mood check-ins, language settings and email changes. The interface
+Email delivery (links are printed in development), live video from the headset, the AI scene assistant (recommendations
+and report drafts use fixed rules, not an AI model), patient booking and payments, mood check-ins and email changes. The interface
 labels each of these instead of simulating them.

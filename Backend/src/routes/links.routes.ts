@@ -6,6 +6,9 @@ import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js
 import { authorize } from "../middleware/authorize.middleware.js";
 import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
 import { notify } from "../services/notify.js";
+import { requireActiveLink } from "../services/access.js";
+import { actorOf, audit, auditView } from "../services/audit.js";
+import { publish } from "../services/sessionHub.js";
 import { serializeSession, sessionInclude } from "./sessions.routes.js";
 
 /*
@@ -67,7 +70,8 @@ therapist.post("/patients/requests", requireVerifiedTherapist, async (req: AuthR
     ? await prisma.therapistPatientLink.update({ where: { id: existing.id }, data: { status: "PENDING", requestedAt: new Date(), respondedAt: null, endedAt: null } })
     : await prisma.therapistPatientLink.create({ data: { therapistId: req.user!.sub, patientId: profile.userId } });
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { firstName: true, lastName: true } });
-  await notify(profile.userId, "access.requested", "New access request", `Dr. ${fullName(me)} asked to access your MindWell data.`, "/patient/therapists");
+  await notify(profile.userId, "access.requested", "New access request", `Dr. ${fullName(me)} asked to access your MindWell data.`, "/patient/therapists", { name: fullName(me) });
+  await audit(prisma, actorOf(req), { action: "access.requested", entityType: "TherapistPatientLink", entityId: link.id, patientId: profile.userId });
   res.status(201).json({ link: { linkId: link.id, status: link.status, patientCode, requestedAt: link.requestedAt } });
 });
 
@@ -96,15 +100,10 @@ therapist.delete("/patients/requests/:linkId", async (req: AuthRequest, res) => 
   res.json({ message: "Request cancelled" });
 });
 
-async function requireActiveLink(therapistId: string, patientId: string) {
-  const link = await prisma.therapistPatientLink.findUnique({ where: { therapistId_patientId: { therapistId, patientId } } });
-  if (link?.status !== "ACTIVE") throw notFound("Patient");
-  return link;
-}
-
 therapist.get("/patients/:patientId", async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   const link = await requireActiveLink(req.user!.sub, patientId);
+  await auditView(req, { action: "patient.viewed", entityType: "User", entityId: patientId, patientId });
   const patient = await prisma.user.findUniqueOrThrow({ where: { id: patientId }, select: { id: true, firstName: true, lastName: true, email: true, patientProfile: true } });
   const sessions = await prisma.therapySession.findMany({ where: { therapistId: req.user!.sub, patientId }, orderBy: { scheduledAt: "desc" }, include: sessionInclude });
   const p = patient.patientProfile;
@@ -115,6 +114,8 @@ therapist.get("/patients/:patientId", async (req: AuthRequest, res) => {
       sharesProfile: shared,
       // Profile details only when the patient chose to share them.
       profile: shared ? { gender: p?.gender ?? null, dateOfBirth: isoDay(p?.dateOfBirth ?? null), supportPreferences: p?.supportPreferences ?? [] } : null,
+      // Set by the patient for the therapist, so it doesn't depend on sharing the rest of the profile.
+      exposurePreferences: p?.exposurePreferences ?? null,
     },
     sessions: sessions.map((s) => serializeSession(s, "THERAPIST")),
   });
@@ -124,6 +125,7 @@ therapist.delete("/patients/:patientId", async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   const link = await requireActiveLink(req.user!.sub, patientId);
   await endLink(link.id, req.user!.sub, patientId, "Removed by therapist");
+  await audit(prisma, actorOf(req), { action: "access.ended", entityType: "TherapistPatientLink", entityId: link.id, patientId });
   res.json({ message: "Patient removed from your list" });
 });
 
@@ -157,12 +159,14 @@ patient.post("/requests/:linkId/respond", async (req: AuthRequest, res) => {
   const link = await prisma.therapistPatientLink.findFirst({ where: { id: param(req, "linkId"), patientId: req.user!.sub, status: "PENDING" } });
   if (!link) throw notFound("Pending request");
   await prisma.therapistPatientLink.update({ where: { id: link.id }, data: { status: accept ? "ACTIVE" : "DECLINED", respondedAt: new Date() } });
+  await audit(prisma, actorOf(req), { action: accept ? "access.granted" : "access.denied", entityType: "TherapistPatientLink", entityId: link.id, patientId: req.user!.sub });
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { firstName: true, lastName: true, patientProfile: { select: { patientCode: true } } } });
   await notify(
     link.therapistId, accept ? "access.granted" : "access.denied",
     accept ? "Access granted" : "Access denied",
     accept ? `${fullName(me)} accepted your request.` : `Patient #${me.patientProfile?.patientCode ?? ""} denied your request.`,
     accept ? `/therapist/patients/${req.user!.sub}` : `/therapist/patients/requests/${link.id}`,
+    accept ? { name: fullName(me) } : { code: me.patientProfile?.patientCode ?? "" },
   );
   res.json({ message: accept ? "Request accepted" : "Request declined", status: accept ? "ACTIVE" : "DECLINED" });
 });
@@ -171,20 +175,25 @@ patient.delete("/therapists/:linkId", async (req: AuthRequest, res) => {
   const link = await prisma.therapistPatientLink.findFirst({ where: { id: param(req, "linkId"), patientId: req.user!.sub, status: "ACTIVE" } });
   if (!link) throw notFound("Therapist");
   await endLink(link.id, link.therapistId, req.user!.sub, "Access removed by patient");
+  await audit(prisma, actorOf(req), { action: "access.revoked", entityType: "TherapistPatientLink", entityId: link.id, patientId: req.user!.sub });
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { firstName: true, lastName: true } });
-  await notify(link.therapistId, "access.revoked", "Access removed", `${fullName(me)} removed your access to their data. Their upcoming sessions were cancelled.`, "/therapist/patients");
+  await notify(link.therapistId, "access.revoked", "Access removed", `${fullName(me)} removed your access to their data. Their upcoming sessions were cancelled.`, "/therapist/patients", { name: fullName(me) });
   res.json({ message: "Access removed" });
 });
 
-/** Ends a relationship and cancels the upcoming sessions between the two. */
+/** Ends a relationship: cancels upcoming sessions and open practice tasks, and closes live views of the patient's sessions. */
 async function endLink(linkId: string, therapistId: string, patientId: string, reason: string) {
+  const open = await prisma.therapySession.findMany({ where: { therapistId, patientId, status: { in: ["SCHEDULED", "IN_PROGRESS"] } }, select: { id: true } });
   await prisma.$transaction([
     prisma.therapistPatientLink.update({ where: { id: linkId }, data: { status: "REVOKED", endedAt: new Date() } }),
     prisma.therapySession.updateMany({
       where: { therapistId, patientId, status: "SCHEDULED" },
-      data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason, vrPairingCodeHash: null, vrPairingExpiresAt: null, vrStatus: "NOT_CONNECTED" },
+      data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason, vrPairingCodeHash: null, vrPairingExpiresAt: null, vrStatus: "NOT_CONNECTED", vrTokenVersion: { increment: 1 } },
     }),
+    prisma.homeworkTask.updateMany({ where: { therapistId, patientId, status: { in: ["ASSIGNED", "IN_PROGRESS"] } }, data: { status: "CANCELLED", cancelledAt: new Date() } }),
+    prisma.exposureRecommendation.updateMany({ where: { therapistId, patientId, status: "PENDING" }, data: { status: "SUPERSEDED" } }),
   ]);
+  for (const session of open) publish(session.id, { type: "access.revoked" });
 }
 
 router.use("/therapist", therapist);

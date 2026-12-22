@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, usePath } from "../lib/router";
 import logo from "../assets/icons/logo.svg";
 import { homeFor, useAuth } from "../lib/auth";
+import LanguageToggle from "./LanguageToggle";
 import ThemeToggle from "./ThemeToggle";
+import { tr } from "../lib/i18n";
 
 export const SECTIONS = [
   { id: "about", label: "About" },
@@ -45,21 +47,22 @@ export default function Nav() {
       <div className="nav__inner">
         <Link className="brand" href="/">
           <img src={logo} width={50} height={42} alt="" />
-          <span>MindWell</span>
+          <span>{tr("MindWell")}</span>
         </Link>
-        <nav className="nav__links" aria-label="Main">
+        <nav className="nav__links" aria-label={tr("Main")}>
           {SECTIONS.map(({ id, label }) => (
             <Link key={id} href={`/learn-more#${id}`} aria-current={active === id ? "location" : undefined}>
               {label}
             </Link>
           ))}
-          <Link href="/support">Support</Link>
+          <Link href="/support">{tr("Support")}</Link>
         </nav>
         <div className="nav__actions">
+          <LanguageToggle />
           <ThemeToggle />
           {user
-            ? <Link className="button button--primary button--small" href={homeFor(user.role)}>Dashboard</Link>
-            : <><Link className="button button--primary button--small" href="/sign-in">Sign In</Link><Link className="button button--ghost button--small nav__signup" href="/sign-up">Sign Up</Link></>}
+            ? <Link className="button button--primary button--small" href={homeFor(user.role)}>{tr("Dashboard")}</Link>
+            : <><Link className="button button--primary button--small" href="/sign-in">{tr("Sign In")}</Link><Link className="button button--ghost button--small nav__signup" href="/sign-up">{tr("Sign Up")}</Link></>}
         </div>
       </div>
     </header>

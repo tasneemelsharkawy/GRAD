@@ -38,6 +38,13 @@ height exposure gradually" → `floorLevel` + 1 or 2.
 The assistant never diagnoses, never decides progression, and never treats a distress rating as a reason to move on:
 a SUDS below 30 is a common rule of thumb that is untested for VR aquaphobia. Every proposal waits for the therapist.
 
+## Recommendations and report drafts are not AI
+
+The next-session recommendations (`services/adaptive.ts`) and the session report drafts (`services/report.ts`) are
+calculated by fixed, tested rules from the patient's recorded data. They are labelled as such in the interface. Like an
+AI proposal they are only proposals: the therapist approves, changes or rejects every one, and the stage gate applies to
+the result. A provider connected later must follow the same path and may never authorize a higher level itself.
+
 ## Connecting a provider
 1. Implement `SceneAssistantProvider` (`Backend/src/services/assistant/types.ts`) in a new file, for example
    `assistant/anthropic.ts` or `assistant/openai.ts`. Ask the model for JSON matching `AssistantResult`, listing only

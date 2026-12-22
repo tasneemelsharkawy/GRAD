@@ -32,7 +32,7 @@ img { display: block; max-width: 100%; }
 main:focus { outline: none; }
 
 .skip-link {
-  position: fixed; z-index: 100; top: 8px; left: 8px; padding: 8px 16px; border-radius: 12px;
+  position: fixed; z-index: 100; top: 8px; inset-inline-start: 8px; padding: 8px 16px; border-radius: 12px;
   background: var(--accent); color: var(--ink); transform: translateY(-200%);
 }
 .skip-link:focus { transform: none; }
@@ -70,7 +70,7 @@ main:focus { outline: none; }
   max-width: var(--page-max); min-height: 83px; margin: 0 auto; padding: 0 var(--gutter);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 25px; line-height: 32px; font-weight: 600; }
-.nav__links { position: absolute; left: 39.4%; display: flex; gap: 42px; padding-top: 8px; font-size: 15px; line-height: 20px; color: var(--text-nav); }
+.nav__links { position: absolute; inset-inline-start: 39.4%; display: flex; gap: 42px; padding-top: 8px; font-size: 15px; line-height: 20px; color: var(--text-nav); }
 .nav__links a { padding: 6px 0; }
 .nav__links a:hover { color: #fff; }
 .nav__links a[aria-current] { color: var(--text); font-weight: 600; }

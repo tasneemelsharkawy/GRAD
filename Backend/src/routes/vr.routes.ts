@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
+import { createHash } from "node:crypto";
 import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -8,6 +9,9 @@ import { HttpError, conflict, notFound, param, parse } from "../lib/http.js";
 import { JWT_SECRET_VALUE } from "../utils/jwt.js";
 import { hashPairingCode, recordEvent } from "./sessions.routes.js";
 import { publish } from "../services/sessionHub.js";
+import { requestedLevel } from "../services/exposure.js";
+import { audit } from "../services/audit.js";
+import { refreshOutcome } from "../services/clinical.js";
 import { sceneParameters } from "../services/scenes.js";
 import { defaultConfig, validateConfig } from "../scenes/catalog.js";
 import type { SceneConfig } from "../scenes/catalog.js";
@@ -24,7 +28,9 @@ const VR_AUDIENCE = "mindwell-vr";
 
 const connectLimiter = rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many pairing attempts. Wait a minute and try again.", code: "RATE_LIMITED" } });
 
-type VrRequest = Request & { vr?: { sessionId: string } };
+type VrRequest = Request & { vr?: { sessionId: string; late: boolean } };
+// After a session ends, the headset may still deliver events it queued while it was offline, and nothing else.
+const LATE_TELEMETRY_MS = 15 * 60_000;
 
 const vrSessionView = async (sessionId: string) => {
   const s = await prisma.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true } });
@@ -53,12 +59,15 @@ router.post("/connect", connectLimiter, async (req, res) => {
     throw new HttpError(401, "This pairing code is not valid or has expired. Ask the therapist for a new code.", "INVALID_PAIRING_CODE");
   }
   const now = new Date();
-  // The code is single-use.
+  // The code is single-use: of two headsets that send it together, only one gets in.
+  const claimed = await prisma.therapySession.updateMany({ where: { id: session.id, vrPairingCodeHash: hashPairingCode(input.pairingCode) }, data: { vrPairingCodeHash: null } });
+  if (!claimed.count) throw new HttpError(401, "This pairing code is not valid or has expired. Ask the therapist for a new code.", "INVALID_PAIRING_CODE");
   const updated = await prisma.therapySession.update({
     where: { id: session.id },
     data: { vrPairingCodeHash: null, vrPairingExpiresAt: null, vrStatus: "CONNECTED", vrConnectedAt: now, vrLastSeenAt: now, vrDeviceName: input.deviceName ?? "VR headset", vrClientState: "CONNECTED" },
   });
   const token = jwt.sign({ ver: updated.vrTokenVersion }, JWT_SECRET_VALUE, { subject: session.id, audience: VR_AUDIENCE, expiresIn: "4h", algorithm: "HS256" });
+  await audit(prisma, { id: null, role: "VR_CLIENT", ip: req.ip }, { action: "vr.connected", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, metadata: { deviceName: updated.vrDeviceName } });
   await recordEvent(session.id, "VR_CLIENT", "vr.connected", { deviceName: updated.vrDeviceName, clientVersion: input.clientVersion ?? null });
   publishStatus(updated);
   res.status(200).json({ token, tokenType: "Bearer", expiresInSeconds: 4 * 3600, heartbeatIntervalSeconds: HEARTBEAT_INTERVAL_SECONDS, session: await vrSessionView(session.id) });
@@ -71,11 +80,15 @@ async function vrAuth(req: VrRequest, res: Response, next: NextFunction) {
   try {
     const decoded = jwt.verify(token, JWT_SECRET_VALUE, { algorithms: ["HS256"], audience: VR_AUDIENCE });
     if (typeof decoded !== "object" || typeof decoded.sub !== "string" || typeof decoded.ver !== "number") throw new Error("bad token");
-    const session = await prisma.therapySession.findUnique({ where: { id: decoded.sub }, select: { vrTokenVersion: true, status: true } });
-    if (!session || session.vrTokenVersion !== decoded.ver || !["SCHEDULED", "IN_PROGRESS"].includes(session.status)) {
+    const session = await prisma.therapySession.findUnique({ where: { id: decoded.sub }, select: { vrTokenVersion: true, status: true, endedAt: true, telemetryPurgedAt: true } });
+    const live = session && session.vrTokenVersion === decoded.ver && ["SCHEDULED", "IN_PROGRESS"].includes(session.status);
+    // Completing a session raises the token version by one, so only the headset that was connected at that moment qualifies.
+    const late = session && !live && req.baseUrl.endsWith("/telemetry") && session.status === "COMPLETED" && session.vrTokenVersion === decoded.ver + 1
+      && session.endedAt != null && !session.telemetryPurgedAt && Date.now() - session.endedAt.getTime() < LATE_TELEMETRY_MS;
+    if (!live && !late) {
       return res.status(401).json({ message: "This VR connection has ended. Pair again with a new code.", code: "VR_SESSION_ENDED" });
     }
-    req.vr = { sessionId: decoded.sub };
+    req.vr = { sessionId: decoded.sub, late: Boolean(late) };
     return next();
   } catch {
     return res.status(401).json({ message: "Invalid or expired VR token", code: "UNAUTHENTICATED" });
@@ -129,22 +142,53 @@ async function syncAppliedConfig(tx: Prisma.TransactionClient | typeof prisma, s
   await tx.therapySession.update({ where: { id: session.id }, data: { sceneConfig: merged.config } });
   return true;
 }
+
+/** After a stop request, changes still waiting for the headset that would raise the exposure are cancelled. Easing ones stay. */
+async function cancelWaitingIncreases(sessionId: string) {
+  const session = await prisma.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true, commands: { where: { status: "APPROVED" } } } });
+  if (!session.scene) return;
+  const parameters = sceneParameters(session.scene);
+  const current = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
+  for (const command of session.commands) {
+    const changes = Object.fromEntries((command.changes as { parameter: string; value: unknown }[]).map((c) => [c.parameter, c.value]));
+    if (requestedLevel(parameters, changes, current) == null) continue;
+    const { count } = await prisma.sceneCommand.updateMany({ where: { id: command.id, status: "APPROVED" }, data: { status: "EXPIRED", completedAt: new Date() } });
+    if (count) publish(sessionId, { type: "command.updated", command: { id: command.id, status: "EXPIRED" } });
+  }
+}
+
 router.post("/telemetry", async (req: VrRequest, res) => {
   const { events } = parse(z.object({
     events: z.array(z.object({
       type: z.enum(TELEMETRY_TYPES),
+      // Optional id made by the headset, so that an event sent twice is stored once.
+      eventId: z.string().min(8).max(64).optional(),
       occurredAt: z.string().datetime({ offset: true }).optional(),
       data: z.record(z.string(), z.union([z.string().max(500), z.number(), z.boolean(), z.null()])).optional(),
     }).strict()).min(1).max(50),
   }).strict(), req.body);
+  const { sessionId, late } = req.vr!;
   let configChanged = false;
+  let duplicates = 0;
+  let stopRequested = false;
   for (const event of events) {
-    await recordEvent(req.vr!.sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) } as Prisma.InputJsonValue);
-    if (event.type === "parameter.applied" && event.data) configChanged = (await syncAppliedConfig(prisma, req.vr!.sessionId, event.data)) || configChanged;
+    // A headset that got no answer sends the same batch again. Its events are recognised by id, or by their exact time and content.
+    const dedupeKey = event.eventId ? `id:${event.eventId}` : event.occurredAt ? createHash("sha256").update(JSON.stringify([event.type, event.occurredAt, event.data ?? null])).digest("hex") : undefined;
+    const stored = await recordEvent(sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) } as Prisma.InputJsonValue, dedupeKey);
+    if (!stored) { duplicates++; continue; }
+    if (event.type === "patient.stop_requested") stopRequested = true;
+    if (!late && event.type === "parameter.applied" && event.data) configChanged = (await syncAppliedConfig(prisma, req.vr!.sessionId, event.data)) || configChanged;
   }
-  const touched = await prisma.therapySession.update({ where: { id: req.vr!.sessionId }, data: { vrLastSeenAt: new Date() } });
+  if (late) {
+    // The results, the unedited report draft and the undecided recommendation follow the complete data.
+    if (duplicates < events.length) await refreshOutcome(sessionId).catch((error) => console.error("Could not refresh the session results:", error));
+    return res.status(202).json({ accepted: events.length, duplicates });
+  }
+  // After a stop request, earlier permission for higher levels no longer holds: going up must pass the gate again.
+  const touched = await prisma.therapySession.update({ where: { id: sessionId }, data: { vrLastSeenAt: new Date(), ...(stopRequested ? { authorizedLevel: null } : {}) } });
+  if (stopRequested) await cancelWaitingIncreases(sessionId);
   if (configChanged) publish(touched.id, { type: "session.updated", status: touched.status });
-  res.status(202).json({ accepted: events.length });
+  res.status(202).json({ accepted: events.length, duplicates });
 });
 
 /* GET /api/vr/commands — approved scene changes waiting for the VR app. Marks them DELIVERED. */
@@ -169,7 +213,7 @@ router.get("/commands", async (req: VrRequest, res) => {
 router.post("/commands/:commandId/result", async (req: VrRequest, res) => {
   const { status, message, appliedConfig } = parse(z.object({
     status: z.enum(["APPLIED", "FAILED"]),
-    message: z.string().trim().max(300).optional(),
+    message: z.string().trim().max(500).optional(),
     // Optional: every setting as the VR app now runs it (a stage also changes distance, depth and float settings).
     appliedConfig: z.record(z.string(), z.union([z.number(), z.boolean(), z.string().max(40)])).optional(),
   }).strict(), req.body);

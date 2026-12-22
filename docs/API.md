@@ -56,7 +56,7 @@ Roles: `PATIENT`, `THERAPIST`, `ADMIN`. "Verified therapist" means an administra
 | GET | `/sessions/:id` | owner therapist or patient | One session (role-aware). |
 | POST | `/sessions` | verified therapist | `{ patientId, scheduledAt, plannedMinutes?, goal?, sceneId?, sceneConfig? }`. Requires active access. |
 | PATCH | `/sessions/:id` | verified therapist | Plan and scene settings (before start), checklist and baseline anxiety (before end), results (after start). |
-| POST | `/sessions/:id/start` | verified therapist | Requires a scene and the safety checklist. |
+| POST | `/sessions/:id/start` | verified therapist | Requires a scene and the safety checklist. `{ overrideReason? }`: when the planned level is above what the stage gate allows, the answer is 409 `STAGE_GATE_BLOCKED` with the unmet criteria; retry with a reason (≥ 10 characters), which is logged. |
 | POST | `/sessions/:id/complete` | verified therapist | `{ anxietyPeak?, anxietyAfter?, notes?, nextStep?, summaryShared?, realWaterTest? }`. Revokes the VR link. `realWaterTest` (≤ 2000 chars, therapist-only) records an optional real-water behavioural test. |
 | POST | `/sessions/:id/cancel` | therapist or patient | Scheduled sessions only. Notifies the other side. |
 | GET | `/sessions/:id/events` | therapist | Session activity (therapist, VR client and system events). |
@@ -64,10 +64,41 @@ Roles: `PATIENT`, `THERAPIST`, `ADMIN`. "Verified therapist" means an administra
 | POST | `/sessions/:id/vr/pairing` | verified therapist | Create a single-use 6-character pairing code (10 min). |
 | DELETE | `/sessions/:id/vr` | verified therapist | Disconnect / cancel pairing; revokes VR tokens. |
 | GET | `/sessions/:id/commands` | therapist | Scene change commands and their status. |
-| POST | `/sessions/:id/commands` | verified therapist | `{ changes: { parameter: value } }` → APPROVED command for the connected VR app. 409 `VR_NOT_CONNECTED` otherwise. |
+| POST | `/sessions/:id/commands` | verified therapist | `{ changes: { parameter: value }, overrideReason? }` → APPROVED command for the connected VR app. 409 `VR_NOT_CONNECTED` otherwise; 409 `STAGE_GATE_BLOCKED` when it raises the level beyond what is authorized. |
+| POST | `/sessions/:id/feedback` | patient | `{ pace: "SLOWER"\|"SAME"\|"FASTER", note? }` after a completed session. |
 | POST | `/sessions/:id/commands/:commandId/approve\|reject` | verified therapist | Decide on an AI proposal. |
 | GET | `/assistant/status` | therapist | `{ configured, provider }`. |
 | POST | `/sessions/:id/assistant` | verified therapist | `{ instruction }`. 503 `AI_NOT_CONFIGURED` until a provider is connected. |
+
+## Progress, stage gating and recommendations (therapist with active access)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/therapist/patients/:patientId/progress` | Digital twin: sessions, SUDS, stages, stop requests, weekly progress, homework, pending recommendations. |
+| GET | `/therapist/patients/:patientId/gate?sceneId=&level=` | Whether a level is open, and the criteria met or unmet. |
+| PUT | `/therapist/patients/:patientId/gate-rule` | `{ maxEndSuds, maxPeakSuds, minStageSeconds, minSuccessfulVisits, maxStopRequests, maxLevelJump, levelCeiling, reason? }`. |
+| GET | `/therapist/patients/:patientId/decisions` | The decision log (approvals, changes, rejections, overrides, rule changes). |
+| GET | `/therapist/approvals` | Everything waiting for the therapist: recommendations and report drafts. |
+| POST | `/therapist/patients/:patientId/recommendations` | `{ sceneId }`: calculate a new recommendation. |
+| POST | `/therapist/recommendations/:id/decision` | `{ decision: "approve"\|"modify"\|"reject", changes?, note?, overrideReason? }`. `changes` is required for modify. |
+| POST | `/therapist/recommendations/:id/apply` | `{ sessionId }`: put an approved plan into a scheduled session. |
+
+## Session reports (owner therapist)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/sessions/:id/report` | The report, or `null`. |
+| POST | `/sessions/:id/report` | `{ language: "en"\|"ar" }`: write a draft from headset data. 409 `NO_RESULTS` when the headset sent none. |
+| PATCH | `/sessions/:id/report` | `{ sections }`: edit the draft. |
+| POST | `/sessions/:id/report/approve` | Approve and save. |
+
+## Homework
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/therapist/patients/:patientId/homework` | verified therapist | `{ category: "REAL_WORLD"\|"BREATHING"\|"GROUNDING", title, instructions, dueAt?, sessionId? }`. |
+| PATCH | `/therapist/homework/:id` | verified therapist | Edit, only before the patient starts. |
+| POST | `/therapist/homework/:id/cancel` | verified therapist | Cancel an open task. |
+| GET | `/patient/homework`, `/patient/homework/:id` | patient | Own tasks. |
+| POST | `/patient/homework/:id/start` | patient | `{ preSuds (0–100), expectation? }`. |
+| POST | `/patient/homework/:id/complete` | patient | `{ postSuds (0–100), actualOutcome? }`. |
 
 ## Notifications — `/api/notifications`
 `GET /` (list + unread count), `POST /:id/read`, `POST /read-all`.
@@ -76,7 +107,7 @@ Roles: `PATIENT`, `THERAPIST`, `ADMIN`. "Verified therapist" means an administra
 `POST /` `{ name, email, topic?, message }`. Stored for the team; rate limited.
 
 ## Administration — `/api/admin` (admin only)
-`GET /therapists?status=PENDING_REVIEW|APPROVED|REJECTED|INCOMPLETE`, `GET /therapists/:userId`, `POST /therapists/:userId/review` `{ decision: "APPROVED"|"REJECTED", reason? }` (reason required for REJECTED), `GET /contact-messages`.
+`GET /therapists?status=PENDING_REVIEW|APPROVED|REJECTED|INCOMPLETE`, `GET /therapists/:userId`, `POST /therapists/:userId/review` `{ decision: "APPROVED"|"REJECTED", reason? }` (reason required for REJECTED), `GET /contact-messages`, `GET /audit?group=&actor=&before=` (audit trail, 50 per page, no clinical content), `GET /retention` (policy and last run), `POST /retention/run`. See `DATA_PROTECTION.md`.
 
 ## VR client — `/api/vr`
 See `VR_INTEGRATION.md`: `POST /connect`, `GET /session`, `POST /heartbeat`, `POST /telemetry`, `GET /commands`, `POST /commands/:id/result`, `POST /disconnect`.

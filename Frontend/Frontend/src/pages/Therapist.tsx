@@ -1,82 +1,95 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { Link, navigate, usePath } from "../lib/router";
-import { API_BASE, api, errorMessage, formatDate, formatDateTime, formatTime, timeAgo, useApi } from "../lib/api";
+import { API_BASE, ApiError, api, errorMessage, formatDate, formatDateTime, formatTime, timeAgo, useApi } from "../lib/api";
 import type { Scene, SceneConfig, SessionUser, TherapySession, VrStatus } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole,
   SessionStatusBadge, Shell, VrBadge, useSignOut,
 } from "../components/AppShell";
-import { SceneArt, SceneConfigEditor, defaultsOf, formatValue } from "../components/Scenes";
+import { STAGE_NAMES_BY_SCENE, SceneArt, SceneConfigEditor, defaultsOf, exposureLevel, formatValue } from "../components/Scenes";
+import { GateCriteria, OverrideCancelled, ReportPanel, useStageGate } from "../components/Clinical";
+import { LanguageChoice } from "../components/LanguageToggle";
+import { FEEDBACK_PACE, OBSERVATIONS, REASSURANCE } from "../lib/clinical";
+import type { ExposurePreferences, Gate, Recommendation } from "../lib/clinical";
+import { ApprovalsPage, PatientProgressPanel, ProgressPage } from "./TherapistProgress";
+import type { PatientProgressRow } from "./TherapistProgress";
 import { BellIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloseIcon, GlobeIcon, HelpIcon, PersonIcon, SearchIcon, ShieldIcon, SignOutIcon, VrIcon } from "../components/TherapistIcons";
+import { formatSeconds, fromTo, locale, tr } from "../lib/i18n";
 
 type Verification = "INCOMPLETE" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";
 type PatientRow = { linkId: string; status: "PENDING" | "ACTIVE"; requestedAt: string; patientId: string | null; patientCode: string | null; name: string | null; nextSession: { scheduledAt: string; sceneName: string | null } | null; lastSessionAt: string | null; completedSessions: number };
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
-const patientLabel = (p: { name: string | null; patientCode: string | null }) => p.name ?? `Patient #${p.patientCode ?? ""}`;
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? tr("Good morning") : h < 18 ? tr("Good afternoon") : tr("Good evening"); };
+const patientLabel = (p: { name: string | null; patientCode: string | null }) => p.name ?? tr("Patient #{0}", [p.patientCode ?? ""]);
 const toLocalInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 function VerificationBanner({ status }: { status: Verification }) {
   if (status === "APPROVED") return null;
   const text: Record<Exclude<Verification, "APPROVED">, ReactNode> = {
-    INCOMPLETE: <><strong>Finish your verification.</strong> Add your professional details and documents, then submit them. You can add patients and schedule sessions once your profile is approved.</>,
-    PENDING_REVIEW: <><strong>Your profile is waiting for verification.</strong> Our team is reviewing your documents. You can add patients and schedule sessions once it's approved.</>,
-    REJECTED: <><strong>Your verification needs attention.</strong> Check the reviewer's note, update your details and submit again.</>,
+    INCOMPLETE: <><strong>{tr("Finish your verification.")}</strong>{" "}{tr("Add your professional details and documents, then submit them. You can add patients and schedule sessions once your profile is approved.")}</>,
+    PENDING_REVIEW: <><strong>{tr("Your profile is waiting for verification.")}</strong>{" "}{tr("Our team is reviewing your documents. You can add patients and schedule sessions once it's approved.")}</>,
+    REJECTED: <><strong>{tr("Your verification needs attention.")}</strong>{" "}{tr("Check the reviewer's note, update your details and submit again.")}</>,
   };
   return (
     <div className="th-banner" role="status">
       <ClockIcon />
-      <p>{text[status]} <Link href="/therapist/verification">Open verification</Link></p>
+      <p>{text[status]} <Link href="/therapist/verification">{tr("Open verification")}</Link></p>
     </div>
   );
 }
 
 /* ================================================================== workspace */
 
-type Dashboard = { verificationStatus: Verification; stats: { sessionsToday: number; activePatients: number; pendingRequests: number; completedThisMonth: number }; today: TherapySession[]; upcoming: TherapySession[] };
+type Dashboard = { verificationStatus: Verification; stats: { sessionsToday: number; activePatients: number; pendingRequests: number; completedThisMonth: number }; today: TherapySession[]; upcoming: TherapySession[]; approvals: { recommendations: number; reports: number; commands: number; total: number }; patientProgress: PatientProgressRow[] };
 
 function Workspace({ user }: { user: SessionUser }) {
   const dayStart = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }, []);
   const { data, error, loading, reload } = useApi<Dashboard>(`/dashboard?dayStart=${encodeURIComponent(dayStart)}`);
   const date = new Date();
-  const dateLabel = `${date.toLocaleDateString(undefined, { weekday: "long" })}, ${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  const dateLabel = `${date.toLocaleDateString(locale(), { weekday: "long" })}, ${date.toLocaleDateString(locale(), { day: "numeric", month: "short" })}`;
   return (
     <Shell user={user} tab="home">
       <div className="th-wide">
-        <Heading kicker="THERAPIST WORKSPACE" title={`${greeting()}, Dr. ${user.firstName}`}>{dateLabel} · Your practice at a glance</Heading>
+        <Heading kicker={tr("THERAPIST WORKSPACE")} title={tr("{0}, Dr. {1}", [greeting(), user.firstName])}>{dateLabel} · {tr("Your practice at a glance")}</Heading>
         {data && <VerificationBanner status={data.verificationStatus} />}
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         {data && (
           <>
             <dl className="th-stats">
-              <div><dt>SESSIONS TODAY</dt><dd>{data.stats.sessionsToday}</dd></div>
-              <div><dt>ACTIVE PATIENTS</dt><dd>{data.stats.activePatients}</dd></div>
-              <div><dt>ACCESS REQUESTS</dt><dd>{data.stats.pendingRequests ? `${data.stats.pendingRequests} waiting` : "None"}</dd></div>
-              <div><dt>COMPLETED THIS MONTH</dt><dd>{data.stats.completedThisMonth}</dd></div>
+              <div><dt>{tr("SESSIONS TODAY")}</dt><dd>{data.stats.sessionsToday}</dd></div>
+              <div><dt>{tr("ACTIVE PATIENTS")}</dt><dd>{data.stats.activePatients}</dd></div>
+              <div><dt>{tr("ACCESS REQUESTS")}</dt><dd>{data.stats.pendingRequests ? tr("{0} waiting", [data.stats.pendingRequests]) : tr("None")}</dd></div>
+              <div><dt>{tr("COMPLETED THIS MONTH")}</dt><dd>{data.stats.completedThisMonth}</dd></div>
             </dl>
+            {data.approvals.total > 0 && (
+              <div className="th-banner th-banner--info" role="status"><ShieldIcon /><p><strong>{tr("Waiting for your decision: {0}", [data.approvals.total])}</strong> · {[data.approvals.commands > 0 && tr("Live scene changes: {0}", [data.approvals.commands]), data.approvals.recommendations > 0 && tr("Recommendations: {0}", [data.approvals.recommendations]), data.approvals.reports > 0 && tr("Session reports: {0}", [data.approvals.reports])].filter(Boolean).join(" · ")} · <Link href="/therapist/approvals">{tr("Open approvals")}</Link></p></div>
+            )}
             <div className="th-columns">
               <section className="th-panel" aria-labelledby="today-title">
-                <div className="th-panel-head"><h2 id="today-title">Today’s appointments</h2><Link className="th-chip" href="/therapist/schedule">View schedule</Link></div>
-                {data.today.length === 0 && <p className="th-empty">No sessions today.</p>}
+                <div className="th-panel-head"><h2 id="today-title">{tr("Today’s appointments")}</h2><Link className="th-chip" href="/therapist/schedule">{tr("View schedule")}</Link></div>
+                {data.today.length === 0 && <p className="th-empty">{tr("No sessions today.")}</p>}
                 <SessionRows sessions={data.today} timeOnly />
-                {data.upcoming.length > 0 && <><h3 className="th-subtitle">Coming up</h3><SessionRows sessions={data.upcoming} /></>}
-                <h3 className="th-subtitle">Quick actions</h3>
+                {data.upcoming.length > 0 && <><h3 className="th-subtitle">{tr("Coming up")}</h3><SessionRows sessions={data.upcoming} /></>}
+                <h3 className="th-subtitle">{tr("Quick actions")}</h3>
                 <div className="th-chip-row">
-                  <Link className="th-chip" href="/therapist/sessions/new">New session</Link>
-                  <Link className="th-chip" href="/therapist/scenes">Open VR Scene Library</Link>
-                  <Link className="th-chip" href="/therapist/patients#add-patient">Add a patient</Link>
-                  <Link className="th-chip" href="/therapist/profile">Edit profile</Link>
+                  <Link className="th-chip" href="/therapist/sessions/new">{tr("New session")}</Link>
+                  <Link className="th-chip" href="/therapist/scenes">{tr("Open VR Scene Library")}</Link>
+                  <Link className="th-chip" href="/therapist/patients#add-patient">{tr("Add a patient")}</Link>
+                  <Link className="th-chip" href="/therapist/profile">{tr("Edit profile")}</Link>
                 </div>
               </section>
-              <section className="th-panel" aria-labelledby="ai-title">
-                <div className="th-panel-head"><h2 id="ai-title">✦ AI scene assistant</h2><span className="th-tag">Coming soon</span></div>
-                <p className="th-muted">The assistant will turn instructions like “Move the patient further away from the pool” into scene changes that you approve before they reach the VR headset.</p>
-                <p className="th-muted">It isn't connected yet, so MindWell shows no AI insights or suggestions. You make every clinical decision.</p>
-                <Link className="th-button th-button--primary" href="/therapist/sessions/new">Plan a VR session <span aria-hidden="true">→</span></Link>
+              <div className="th-stack-col">
+              <PatientProgressPanel rows={data.patientProgress} />
+              <section className="th-panel th-panel--auto" aria-labelledby="ai-title">
+                <div className="th-panel-head"><h2 id="ai-title">{tr("✦ AI scene assistant")}</h2><span className="th-tag">{tr("Coming soon")}</span></div>
+                <p className="th-muted">{tr("The assistant will turn instructions like “Move the patient further away from the pool” into scene changes that you approve before they reach the VR headset.")}</p>
+                <p className="th-muted">{tr("It isn't connected yet. Recommendations for the next session are calculated by fixed rules from the patient's results, and they always wait for your approval.")}</p>
+                <Link className="th-button th-button--primary" href="/therapist/sessions/new">{tr("Plan a VR session")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
               </section>
+              </div>
             </div>
           </>
         )}
@@ -92,10 +105,10 @@ function SessionRows({ sessions, timeOnly }: { sessions: TherapySession[]; timeO
         <li key={s.id}>
           <Link className="th-row th-row--link" href={`/therapist/sessions/${s.id}`}>
             <div>
-              <strong>{timeOnly ? formatTime(s.scheduledAt) : formatDateTime(s.scheduledAt)} · {s.patient ? patientLabel(s.patient) : "Patient"}</strong>
-              <span>{s.scene ? s.scene.name : "No scene selected"} · {s.plannedMinutes} min</span>
+              <strong>{timeOnly ? formatTime(s.scheduledAt) : formatDateTime(s.scheduledAt)} · {s.patient ? patientLabel(s.patient) : tr("Patient")}</strong>
+              <span>{s.scene ? tr(s.scene.name) : tr("No scene selected")} · {tr("{0} min", [s.plannedMinutes])}</span>
             </div>
-            {s.status === "SCHEDULED" ? <span className={`th-chip${s.scene ? " is-active" : ""}`}>{s.scene ? "Prepare VR" : "Open"}</span> : <SessionStatusBadge status={s.status} />}
+            {s.status === "SCHEDULED" ? <span className={`th-chip${s.scene ? " is-active" : ""}`}>{s.scene ? tr("Prepare VR") : tr("Open")}</span> : <SessionStatusBadge status={s.status} />}
           </Link>
         </li>
       ))}
@@ -133,13 +146,13 @@ function VerificationPage({ user }: { user: SessionUser }) {
     const file = event.target.files?.[0]; event.target.value = "";
     if (!file) return;
     setMessage(null);
-    if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type)) { setMessage({ kind: "error", text: "Upload a PDF, PNG or JPG file." }); return; }
-    if (file.size > 5 * 1024 * 1024) { setMessage({ kind: "error", text: "Files must be 5 MB or smaller." }); return; }
+    if (!["application/pdf", "image/png", "image/jpeg"].includes(file.type)) { setMessage({ kind: "error", text: tr("Upload a PDF, PNG or JPG file.") }); return; }
+    if (file.size > 5 * 1024 * 1024) { setMessage({ kind: "error", text: tr("Files must be 5 MB or smaller.") }); return; }
     setBusy("upload");
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
       await api("/therapist/documents", { body: { documentType: docType, fileName: file.name, mimeType: file.type, data: dataUrl.split(",")[1] } });
-      setMessage({ kind: "success", text: `${file.name} uploaded.` }); await reload();
+      setMessage({ kind: "success", text: tr("{0} uploaded.", [file.name]) }); await reload();
     } catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(""); }
   }
   async function remove(id: string) {
@@ -148,61 +161,61 @@ function VerificationPage({ user }: { user: SessionUser }) {
   }
   async function submit() {
     setBusy("submit"); setMessage(null);
-    try { setData(await api<TherapistProfileData>("/therapist/verification/submit", { method: "POST" })); await refresh(); setMessage({ kind: "success", text: "Submitted. We'll notify you when the review is done." }); }
+    try { setData(await api<TherapistProfileData>("/therapist/verification/submit", { method: "POST" })); await refresh(); setMessage({ kind: "success", text: tr("Submitted. We'll notify you when the review is done.") }); }
     catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(""); }
   }
   const t = data?.therapist;
   const checks = t ? [
-    { ok: Boolean(t.professionalTitle), label: "Professional title" },
-    { ok: Boolean(t.specialization), label: "Specialization" },
-    { ok: Boolean(t.licenseNumber), label: "License number" },
-    { ok: t.documents.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE"), label: "License or degree certificate uploaded" },
+    { ok: Boolean(t.professionalTitle), label: tr("Professional title") },
+    { ok: Boolean(t.specialization), label: tr("Specialization") },
+    { ok: Boolean(t.licenseNumber), label: tr("License number") },
+    { ok: t.documents.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE"), label: tr("License or degree certificate uploaded") },
   ] : [];
   return (
     <Shell user={user} tab="settings" back="/therapist/settings">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker="ACCOUNT REVIEW" title="Verification">Patients can only find and work with verified therapists.</Heading>
+        <Heading kicker={tr("ACCOUNT REVIEW")} title={tr("Verification")}>{tr("Patients can only find and work with verified therapists.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         {t && (
           <>
             <div className={`th-verify-state is-${t.verificationStatus.toLowerCase()}`}>
-              <strong>{{ INCOMPLETE: "Not submitted yet", PENDING_REVIEW: "Waiting for review", APPROVED: "Verified", REJECTED: "Needs attention" }[t.verificationStatus]}</strong>
-              <span>{t.verificationStatus === "PENDING_REVIEW" && t.submittedAt ? `Submitted ${formatDate(t.submittedAt)}. Documents can't be changed during the review.` : t.verificationStatus === "APPROVED" ? "You can add patients and schedule sessions." : "Complete the checklist below and submit."}</span>
-              {t.verificationStatus === "REJECTED" && t.latestReview?.rejectionReason && <p className="th-review-note"><strong>Reviewer's note:</strong> {t.latestReview.rejectionReason}</p>}
+              <strong>{{ INCOMPLETE: tr("Not submitted yet"), PENDING_REVIEW: tr("Waiting for review"), APPROVED: tr("Verified"), REJECTED: tr("Needs attention") }[t.verificationStatus]}</strong>
+              <span>{t.verificationStatus === "PENDING_REVIEW" && t.submittedAt ? tr("Submitted {0}. Documents can't be changed during the review.", [formatDate(t.submittedAt)]) : t.verificationStatus === "APPROVED" ? tr("You can add patients and schedule sessions.") : tr("Complete the checklist below and submit.")}</span>
+              {t.verificationStatus === "REJECTED" && t.latestReview?.rejectionReason && <p className="th-review-note"><strong>{tr("Reviewer's note:")}</strong> {t.latestReview.rejectionReason}</p>}
             </div>
             <section className="th-card">
-              <h2 className="th-section-label">CHECKLIST</h2>
+              <h2 className="th-section-label">{tr("CHECKLIST")}</h2>
               <ul className="th-checklist">{checks.map((c) => <li key={c.label} className={c.ok ? "is-done" : ""}>{c.ok ? <CheckIcon /> : <span className="th-check-empty" />}{c.label}</li>)}</ul>
-              {editable && <Link className="th-text-button" href="/therapist/profile">Edit professional details</Link>}
+              {editable && <Link className="th-text-button" href="/therapist/profile">{tr("Edit professional details")}</Link>}
             </section>
             <section className="th-card">
-              <h2 className="th-section-label">DOCUMENTS</h2>
-              {t.documents.length === 0 && <p className="th-muted">No documents uploaded yet.</p>}
+              <h2 className="th-section-label">{tr("DOCUMENTS")}</h2>
+              {t.documents.length === 0 && <p className="th-muted">{tr("No documents uploaded yet.")}</p>}
               <ul className="th-doc-list">
                 {t.documents.map((d) => (
                   <li key={d.id}>
-                    <div><strong>{DOC_TYPES.find((x) => x.value === d.documentType)?.label}</strong><span>{d.fileName}{d.sizeBytes ? ` · ${Math.ceil(d.sizeBytes / 1024)} KB` : ""} · {formatDate(d.uploadedAt)}</span></div>
-                    <a className="th-chip" href={`${API_BASE}/api/therapist/documents/${d.id}/file`} target="_blank" rel="noreferrer">View</a>
-                    {editable && <button type="button" className="th-chip is-muted" disabled={busy === d.id} onClick={() => remove(d.id)}>Remove</button>}
+                    <div><strong>{tr(DOC_TYPES.find((x) => x.value === d.documentType)?.label ?? "Other")}</strong><span>{d.fileName}{d.sizeBytes ? tr(" · {0} KB", [Math.ceil(d.sizeBytes / 1024)]) : ""} · {formatDate(d.uploadedAt)}</span></div>
+                    <a className="th-chip" href={`${API_BASE}/api/therapist/documents/${d.id}/file`} target="_blank" rel="noreferrer">{tr("View")}</a>
+                    {editable && <button type="button" className="th-chip is-muted" disabled={busy === d.id} onClick={() => remove(d.id)}>{tr("Remove")}</button>}
                   </li>
                 ))}
               </ul>
               {editable && (
                 <div className="th-upload-row">
-                  <label className="th-field"><span>Document type</span>
-                    <select className="th-select" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOC_TYPES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select>
+                  <label className="th-field"><span>{tr("Document type")}</span>
+                    <select className="th-select" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOC_TYPES.map((d) => <option key={d.value} value={d.value}>{tr(d.label)}</option>)}</select>
                   </label>
                   <label className={`th-button th-button--light th-file-button${busy === "upload" ? " is-busy" : ""}`}>
-                    {busy === "upload" ? "Uploading…" : "Upload file"}
+                    {busy === "upload" ? tr("Uploading…") : tr("Upload file")}
                     <input className="th-sr" type="file" accept="application/pdf,image/png,image/jpeg" onChange={upload} disabled={busy === "upload"} />
                   </label>
-                  <p className="th-fineprint">PDF, PNG or JPG, up to 5 MB. Files are only visible to you and MindWell reviewers.</p>
+                  <p className="th-fineprint">{tr("PDF, PNG or JPG, up to 5 MB. Files are only visible to you and MindWell reviewers.")}</p>
                 </div>
               )}
             </section>
             {message && <Notice kind={message.kind}>{message.text}</Notice>}
-            {editable && <button type="button" className="th-button th-button--primary" disabled={busy === "submit" || checks.some((c) => !c.ok)} onClick={submit}>{busy === "submit" ? "Submitting…" : "Submit for review"}</button>}
+            {editable && <button type="button" className="th-button th-button--primary" disabled={busy === "submit" || checks.some((c) => !c.ok)} onClick={submit}>{busy === "submit" ? tr("Submitting…") : tr("Submit for review")}</button>}
           </>
         )}
       </div>
@@ -218,22 +231,22 @@ function Schedule({ user, search }: { user: SessionUser; search: URLSearchParams
   return (
     <Shell user={user} tab="sessions">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker="THERAPIST SCHEDULE" title="Sessions" actions={<Link className="th-button th-button--primary th-button--small" href="/therapist/sessions/new">New session</Link>}>Sessions you planned with your patients.</Heading>
-        <div className="th-chip-row" role="group" aria-label="Show sessions">
-          <Chip active={view === "upcoming"} onClick={() => navigate("/therapist/schedule")}>Upcoming</Chip>
-          <Chip active={view === "past"} onClick={() => navigate("/therapist/schedule?view=past")}>Completed</Chip>
-          <Chip active={view === "cancelled"} onClick={() => navigate("/therapist/schedule?view=cancelled")}>Cancelled</Chip>
+        <Heading kicker={tr("THERAPIST SCHEDULE")} title={tr("Sessions")} actions={<Link className="th-button th-button--primary th-button--small" href="/therapist/sessions/new">{tr("New session")}</Link>}>{tr("Sessions you planned with your patients.")}</Heading>
+        <div className="th-chip-row" role="group" aria-label={tr("Show sessions")}>
+          <Chip active={view === "upcoming"} onClick={() => navigate("/therapist/schedule")}>{tr("Upcoming")}</Chip>
+          <Chip active={view === "past"} onClick={() => navigate("/therapist/schedule?view=past")}>{tr("Completed")}</Chip>
+          <Chip active={view === "cancelled"} onClick={() => navigate("/therapist/schedule?view=cancelled")}>{tr("Cancelled")}</Chip>
         </div>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
-        {data && data.sessions.length === 0 && <Empty>{view === "upcoming" ? "No upcoming sessions. Create one from a patient's page or with New session." : view === "past" ? "No completed sessions yet." : "No cancelled sessions."}</Empty>}
+        {data && data.sessions.length === 0 && <Empty>{view === "upcoming" ? tr("No upcoming sessions. Create one from a patient's page or with New session.") : view === "past" ? tr("No completed sessions yet.") : tr("No cancelled sessions.")}</Empty>}
         <ul className="th-stack">
           {data?.sessions.map((s) => (
             <li key={s.id}>
               <Link className={`th-card th-appointment is-${s.status.toLowerCase()}`} href={`/therapist/sessions/${s.id}`}>
                 <div className="th-appointment-head"><h2>{formatDateTime(s.scheduledAt)}</h2><SessionStatusBadge status={s.status} /></div>
                 <p className="th-appointment-patient">{s.patient ? patientLabel(s.patient) : ""}</p>
-                <p className="th-appointment-meta">{s.status === "CANCELLED" ? s.cancelReason : `${s.scene?.name ?? "No scene selected"} · ${s.plannedMinutes} min`}</p>
+                <p className="th-appointment-meta">{s.status === "CANCELLED" ? s.cancelReason : tr("{0} · {1} min", [(s.scene && tr(s.scene.name)) ?? tr("No scene selected"), s.plannedMinutes])}</p>
               </Link>
             </li>
           ))}
@@ -272,7 +285,7 @@ function EditProfile({ user }: { user: SessionUser }) {
           ...(licenseLocked ? {} : { licenseNumber: nullable(form.licenseNumber) }),
         },
       });
-      await refresh(); await reload(); setMessage({ kind: "success", text: "Your profile was saved." });
+      await refresh(); await reload(); setMessage({ kind: "success", text: tr("Your profile was saved.") });
     } catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(false); }
   }
   return (
@@ -281,26 +294,26 @@ function EditProfile({ user }: { user: SessionUser }) {
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && (
         <form className="th-form th-form--wide" onSubmit={submit} noValidate>
-          <Heading kicker="PERSONAL INFORMATION" title="Edit profile" />
+          <Heading kicker={tr("PERSONAL INFORMATION")} title={tr("Edit profile")} />
           <div className="th-form-grid">
-            {field("firstName", "First name", { autoComplete: "given-name", required: true })}
-            {field("lastName", "Last name", { autoComplete: "family-name", required: true })}
+            {field("firstName", tr("First name"), { autoComplete: "given-name", required: true })}
+            {field("lastName", tr("Last name"), { autoComplete: "family-name", required: true })}
           </div>
-          <label className="th-field"><span>Email</span><input value={data.user.email} readOnly aria-describedby="email-note" /></label>
-          <p id="email-note" className="th-fineprint">To change your email, contact support from the Support page.</p>
-          {field("phone", "Phone", { type: "tel", autoComplete: "tel", placeholder: "+20 100 000 0000" })}
-          <h2 className="th-section-label">PROFESSIONAL DETAILS</h2>
-          {field("professionalTitle", "Professional title", { placeholder: "e.g. Clinical psychologist" })}
-          {field("specialization", "Specialization", { placeholder: "e.g. Anxiety and phobias" })}
-          {field("licenseNumber", "License number", { readOnly: licenseLocked, "aria-describedby": licenseLocked ? "license-note" : undefined })}
-          {licenseLocked && <p id="license-note" className="th-fineprint">Your license number is locked during and after verification.</p>}
-          {field("clinicAddress", "Clinic address", { autoComplete: "street-address" })}
-          <label className="th-field"><span>About you</span><textarea className="th-textarea" rows={4} value={form.bio ?? ""} maxLength={1500} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="Your approach and experience, shown to your patients." /></label>
-          <label className="th-field"><span>Do you have a VR headset?</span>
-            <select className="th-select" value={form.hasVrHeadset ?? ""} onChange={(e) => setForm({ ...form, hasVrHeadset: e.target.value })}><option value="">Not specified</option><option value="yes">Yes</option><option value="no">No</option></select>
+          <label className="th-field"><span>{tr("Email")}</span><input value={data.user.email} readOnly aria-describedby="email-note" /></label>
+          <p id="email-note" className="th-fineprint">{tr("To change your email, contact support from the Support page.")}</p>
+          {field("phone", tr("Phone"), { type: "tel", autoComplete: "tel", placeholder: "+20 100 000 0000" })}
+          <h2 className="th-section-label">{tr("PROFESSIONAL DETAILS")}</h2>
+          {field("professionalTitle", tr("Professional title"), { placeholder: tr("e.g. Clinical psychologist") })}
+          {field("specialization", tr("Specialization"), { placeholder: tr("e.g. Anxiety and phobias") })}
+          {field("licenseNumber", tr("License number"), { readOnly: licenseLocked, "aria-describedby": licenseLocked ? "license-note" : undefined })}
+          {licenseLocked && <p id="license-note" className="th-fineprint">{tr("Your license number is locked during and after verification.")}</p>}
+          {field("clinicAddress", tr("Clinic address"), { autoComplete: "street-address" })}
+          <label className="th-field"><span>{tr("About you")}</span><textarea className="th-textarea" rows={4} value={form.bio ?? ""} maxLength={1500} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder={tr("Your approach and experience, shown to your patients.")} /></label>
+          <label className="th-field"><span>{tr("Do you have a VR headset?")}</span>
+            <select className="th-select" value={form.hasVrHeadset ?? ""} onChange={(e) => setForm({ ...form, hasVrHeadset: e.target.value })}><option value="">{tr("Not specified")}</option><option value="yes">{tr("Yes")}</option><option value="no">{tr("No")}</option></select>
           </label>
           {message && <Notice kind={message.kind}>{message.text}</Notice>}
-          <button className="th-button th-button--light" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+          <button className="th-button th-button--light" disabled={busy}>{busy ? tr("Saving…") : tr("Save changes")}</button>
         </form>
       )}
     </Shell>
@@ -308,7 +321,7 @@ function EditProfile({ user }: { user: SessionUser }) {
 }
 
 export function SettingsRow({ icon, label, href, onClick, soon, danger }: { icon: ReactNode; label: string; href?: string; onClick?: () => void; soon?: boolean; danger?: boolean }) {
-  const content = <><span className="th-settings-icon">{icon}</span><span className="th-settings-label">{label}</span>{soon ? <span className="th-tag">Coming soon</span> : !danger && <ChevronRightIcon className="th-row-chevron" />}</>;
+  const content = <><span className="th-settings-icon">{icon}</span><span className="th-settings-label">{label}</span>{soon ? <span className="th-tag">{tr("Coming soon")}</span> : !danger && <ChevronRightIcon className="th-row-chevron" />}</>;
   if (soon) return <li><div className="th-settings-row is-disabled" aria-disabled="true">{content}</div></li>;
   if (href) return <li><Link className="th-settings-row" href={href}>{content}</Link></li>;
   return <li><button type="button" className={`th-settings-row${danger ? " is-danger" : ""}`} onClick={onClick}>{content}</button></li>;
@@ -319,22 +332,22 @@ function Settings({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="settings">
       <div className="th-wide th-settings">
-        <Heading kicker="YOUR MINDWELL" title="Settings">Manage your account and app preferences.</Heading>
+        <Heading kicker={tr("YOUR MINDWELL")} title={tr("Settings")}>{tr("Manage your account and app preferences.")}</Heading>
         <div className="th-settings-grid">
           <div>
-            <section><h2 className="th-section-label">ACCOUNT</h2><ul className="th-settings-list">
-              <SettingsRow icon={<PersonIcon />} label="Personal information" href="/therapist/profile" />
-              <SettingsRow icon={<ShieldIcon />} label="Verification" href="/therapist/verification" />
+            <section><h2 className="th-section-label">{tr("ACCOUNT")}</h2><ul className="th-settings-list">
+              <SettingsRow icon={<PersonIcon />} label={tr("Personal information")} href="/therapist/profile" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Verification")} href="/therapist/verification" />
             </ul></section>
-            <section><h2 className="th-section-label">PREFERENCES</h2><ul className="th-settings-list">
-              <SettingsRow icon={<BellIcon />} label="Notifications" href="/therapist/notifications" />
-              <SettingsRow icon={<GlobeIcon />} label="Language" soon />
+            <section><h2 className="th-section-label">{tr("PREFERENCES")}</h2><ul className="th-settings-list">
+              <SettingsRow icon={<BellIcon />} label={tr("Notifications")} href="/therapist/notifications" />
+              <li><div className="th-settings-row cl-language"><span className="th-settings-icon"><GlobeIcon /></span><span className="th-settings-label">{tr("Language")}</span><LanguageChoice /></div></li>
             </ul></section>
           </div>
           <div>
-            <section><h2 className="th-section-label">SUPPORT</h2><ul className="th-settings-list">
-              <SettingsRow icon={<HelpIcon />} label="Help and support" href="/support" />
-              <SettingsRow icon={<SignOutIcon />} label={signOut.busy ? "Signing out…" : "Sign out"} onClick={signOut.run} danger />
+            <section><h2 className="th-section-label">{tr("SUPPORT")}</h2><ul className="th-settings-list">
+              <SettingsRow icon={<HelpIcon />} label={tr("Help and support")} href="/support" />
+              <SettingsRow icon={<SignOutIcon />} label={signOut.busy ? tr("Signing out…") : tr("Sign out")} onClick={signOut.run} danger />
             </ul></section>
             <ChangePasswordForm />
           </div>
@@ -365,47 +378,47 @@ function Patients({ user, search }: { user: SessionUser; search: URLSearchParams
   return (
     <Shell user={user} tab="patients">
       <div className="th-wide">
-        <Heading kicker="PATIENTS" title="Your patients">Organize the people you support. Their privacy stays in their hands.</Heading>
-        {search.get("cancelled") === "1" && <Notice kind="success">Request cancelled. The patient won't see it anymore.</Notice>}
-        {search.get("removed") === "1" && <Notice kind="success">Patient removed. Their upcoming sessions with you were cancelled.</Notice>}
+        <Heading kicker={tr("PATIENTS")} title={tr("Your patients")}>{tr("Organize the people you support. Their privacy stays in their hands.")}</Heading>
+        {search.get("cancelled") === "1" && <Notice kind="success">{tr("Request cancelled. The patient won't see it anymore.")}</Notice>}
+        {search.get("removed") === "1" && <Notice kind="success">{tr("Patient removed. Their upcoming sessions with you were cancelled.")}</Notice>}
         <div className="th-columns">
-          <section className="th-panel" aria-label="Patient list">
-            <label className="th-search"><SearchIcon /><span className="th-sr">Search patients</span><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or patient code" /></label>
-            <div className="th-chip-row" role="group" aria-label="Filter patients">
-              <Chip active={filter === "all"} onClick={() => setFilter("all")}>All</Chip>
-              <Chip active={filter === "active"} onClick={() => setFilter("active")}>Active · {rows.filter((r) => r.status === "ACTIVE").length}</Chip>
-              <Chip active={filter === "waiting"} onClick={() => setFilter("waiting")}>Waiting · {rows.filter((r) => r.status === "PENDING").length}</Chip>
+          <section className="th-panel" aria-label={tr("Patient list")}>
+            <label className="th-search"><SearchIcon /><span className="th-sr">{tr("Search patients")}</span><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Search by name or patient code")} /></label>
+            <div className="th-chip-row" role="group" aria-label={tr("Filter patients")}>
+              <Chip active={filter === "all"} onClick={() => setFilter("all")}>{tr("All")}</Chip>
+              <Chip active={filter === "active"} onClick={() => setFilter("active")}>{tr("Active")} · {rows.filter((r) => r.status === "ACTIVE").length}</Chip>
+              <Chip active={filter === "waiting"} onClick={() => setFilter("waiting")}>{tr("Waiting")} · {rows.filter((r) => r.status === "PENDING").length}</Chip>
             </div>
             {loading && <Loading />}
             {error && <ErrorState error={error} onRetry={reload} />}
-            {data && shown.length === 0 && <p className="th-empty">{rows.length ? "No patients match your search." : "No patients yet. Ask your patient for their 9-digit code and send a request."}</p>}
+            {data && shown.length === 0 && <p className="th-empty">{rows.length ? tr("No patients match your search.") : tr("No patients yet. Ask your patient for their 9-digit code and send a request.")}</p>}
             <ul className="th-rows">
               {shown.map((p) => (
                 <li key={p.linkId}>
                   <Link className="th-row th-row--link" href={p.status === "PENDING" ? `/therapist/patients/requests/${p.linkId}` : `/therapist/patients/${p.patientId}`}>
                     <div>
                       <strong>{patientLabel(p)}</strong>
-                      <span>{p.status === "PENDING" ? `Request sent ${timeAgo(p.requestedAt)} · Waiting for the patient to accept` : p.nextSession ? `Next session ${formatDateTime(p.nextSession.scheduledAt)}` : p.lastSessionAt ? `Last session ${formatDate(p.lastSessionAt)}` : `${p.completedSessions} completed sessions`}</span>
+                      <span>{p.status === "PENDING" ? tr("Request sent {0} · Waiting for the patient to accept", [timeAgo(p.requestedAt)]) : p.nextSession ? tr("Next session {0}", [formatDateTime(p.nextSession.scheduledAt)]) : p.lastSessionAt ? tr("Last session {0}", [formatDate(p.lastSessionAt)]) : tr("{0} completed sessions", [p.completedSessions])}</span>
                     </div>
-                    <span className={`th-chip${p.status === "PENDING" ? " is-muted" : ""}`}>{p.status === "PENDING" ? "Pending" : "Open"}</span>
+                    <span className={`th-chip${p.status === "PENDING" ? " is-muted" : ""}`}>{p.status === "PENDING" ? tr("Pending") : tr("Open")}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           </section>
           <section className="th-panel" id="add-patient" aria-labelledby="add-title">
-            <h2 id="add-title">Add a patient</h2>
-            {!verified && <p className="th-muted">You can send requests once your profile is verified. <Link href="/therapist/verification">Open verification</Link></p>}
+            <h2 id="add-title">{tr("Add a patient")}</h2>
+            {!verified && <p className="th-muted">{tr("You can send requests once your profile is verified.")}{" "}<Link href="/therapist/verification">{tr("Open verification")}</Link></p>}
             <form className="th-add-form" onSubmit={submit} noValidate>
-              <label className="th-field"><span>Enter patient code</span>
-                <input ref={codeRef} inputMode="numeric" autoComplete="off" maxLength={11} value={code} placeholder="9-digit code, e.g. 123456789" disabled={!verified}
+              <label className="th-field"><span>{tr("Enter patient code")}</span>
+                <input ref={codeRef} inputMode="numeric" autoComplete="off" maxLength={11} value={code} placeholder={tr("9-digit code, e.g. 123456789")} disabled={!verified}
                   onChange={(e) => { setCode(e.target.value.replace(/[^\d ]/g, "")); setFormError(""); }} aria-invalid={!!formError} aria-describedby="code-help" />
               </label>
-              <p id="code-help" className="th-fineprint">Patients find their code at the top of their MindWell dashboard.</p>
+              <p id="code-help" className="th-fineprint">{tr("Patients find their code at the top of their MindWell dashboard.")}</p>
               <Notice kind="error">{formError}</Notice>
-              <button className="th-button th-button--primary" disabled={!verified || busy || digits.length !== 9}>{busy ? "Sending…" : <>Send access request <span aria-hidden="true">→</span></>}</button>
+              <button className="th-button th-button--primary" disabled={!verified || busy || digits.length !== 9}>{busy ? tr("Sending…") : <>{tr("Send access request")}{" "}<span className="arrow" aria-hidden="true">→</span></>}</button>
             </form>
-            <div className="th-note"><span className="th-kicker">PRIVACY</span><p>You see a patient’s data only after they accept. They can remove your access at any time.</p></div>
+            <div className="th-note"><span className="th-kicker">{tr("PRIVACY")}</span><p>{tr("You see a patient’s data only after they accept. They can remove your access at any time.")}</p></div>
           </section>
         </div>
       </div>
@@ -430,38 +443,36 @@ function RequestStatus({ user, linkId }: { user: SessionUser; linkId: string }) 
       {error && <div className="th-narrow"><ErrorState error={error} onRetry={reload} /></div>}
       {link?.status === "PENDING" && (
         <div className="th-narrow">
-          <Heading kicker="PATIENT ACCESS" title="Waiting for accept">We've asked the patient to approve access to their data. You'll be notified when they respond.</Heading>
+          <Heading kicker={tr("PATIENT ACCESS")} title={tr("Waiting for accept")}>{tr("We've asked the patient to approve access to their data. You'll be notified when they respond.")}</Heading>
           <dl className="th-card th-details">
-            <div><dt>PATIENT CODE</dt><dd className="th-code">{link.patientCode}</dd></div>
-            <div><dt>STATUS</dt><dd>Waiting for the patient</dd></div>
-            <div><dt>REQUEST SENT</dt><dd>{timeAgo(link.requestedAt)}</dd></div>
+            <div><dt>{tr("PATIENT CODE")}</dt><dd className="th-code">{link.patientCode}</dd></div>
+            <div><dt>{tr("STATUS")}</dt><dd>{tr("Waiting for the patient")}</dd></div>
+            <div><dt>{tr("REQUEST SENT")}</dt><dd>{timeAgo(link.requestedAt)}</dd></div>
           </dl>
-          <p className="th-fineprint th-center">The patient gets a notification and can accept or deny.</p>
+          <p className="th-fineprint th-center">{tr("The patient gets a notification and can accept or deny.")}</p>
           <Notice kind="error">{actionError}</Notice>
-          <button type="button" className="th-button th-button--outline" onClick={() => setConfirming(true)}>Cancel request</button>
+          <button type="button" className="th-button th-button--outline" onClick={() => setConfirming(true)}>{tr("Cancel request")}</button>
         </div>
       )}
       {link && link.status !== "PENDING" && (
         <div className="th-result">
           <span className={`th-result-badge${link.status === "ACTIVE" ? "" : " is-denied"}`}>{link.status === "ACTIVE" ? <CheckIcon /> : <CloseIcon />}</span>
-          <span className="th-kicker">THERAPIST ACCESS</span>
-          <h1>{link.status === "ACTIVE" ? "Access granted!" : link.status === "DECLINED" ? "Access denied" : "Request closed"}</h1>
-          <p>{link.status === "ACTIVE" ? `${link.name} accepted your request.` : link.status === "DECLINED" ? `Patient #${link.patientCode} denied your request.` : "This request is no longer active."}</p>
+          <span className="th-kicker">{tr("THERAPIST ACCESS")}</span>
+          <h1>{link.status === "ACTIVE" ? tr("Access granted!") : link.status === "DECLINED" ? tr("Access denied") : tr("Request closed")}</h1>
+          <p>{link.status === "ACTIVE" ? tr("{0} accepted your request.", [link.name]) : link.status === "DECLINED" ? tr("Patient #{0} denied your request.", [link.patientCode]) : tr("This request is no longer active.")}</p>
           {link.status === "ACTIVE" && link.patientId
-            ? <Link className="th-button th-button--primary" href={`/therapist/patients/${link.patientId}`}>Open patient profile <span aria-hidden="true">→</span></Link>
-            : <Link className="th-button th-button--light" href="/therapist">Back to dashboard <span aria-hidden="true">→</span></Link>}
+            ? <Link className="th-button th-button--primary" href={`/therapist/patients/${link.patientId}`}>{tr("Open patient profile")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
+            : <Link className="th-button th-button--light" href="/therapist">{tr("Back to dashboard")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>}
         </div>
       )}
       {confirming && (
-        <ConfirmDialog title="Cancel this request?" cancelLabel="Keep waiting" confirmLabel="Yes, cancel request" busy={busy} onCancel={() => setConfirming(false)} onConfirm={cancel}>
-          The patient won’t see this request anymore. You can send a new one at any time.
-        </ConfirmDialog>
+        <ConfirmDialog title={tr("Cancel this request?")} cancelLabel={tr("Keep waiting")} confirmLabel={tr("Yes, cancel request")} busy={busy} onCancel={() => setConfirming(false)} onConfirm={cancel}>{tr("The patient won’t see this request anymore. You can send a new one at any time.")}</ConfirmDialog>
       )}
     </Shell>
   );
 }
 
-type PatientDetail = { patient: { id: string; name: string; email: string; patientCode: string | null; linkedSince: string | null; sharesProfile: boolean; profile: { gender: string | null; dateOfBirth: string | null; supportPreferences: string[] } | null }; sessions: TherapySession[] };
+type PatientDetail = { patient: { id: string; name: string; email: string; patientCode: string | null; linkedSince: string | null; sharesProfile: boolean; profile: { gender: string | null; dateOfBirth: string | null; supportPreferences: string[] } | null; exposurePreferences: ExposurePreferences | null }; sessions: TherapySession[] };
 
 function PatientPage({ user, patientId }: { user: SessionUser; patientId: string }) {
   const { data, error, loading, reload } = useApi<PatientDetail>(`/therapist/patients/${patientId}`);
@@ -479,40 +490,48 @@ function PatientPage({ user, patientId }: { user: SessionUser; patientId: string
       {error && <div className="th-narrow"><ErrorState error={error} onRetry={reload} /></div>}
       {data && (
         <div className="th-wide">
-          <Heading kicker="PATIENT DATA" title={data.patient.name} actions={<Link className="th-button th-button--primary th-button--small" href={`/therapist/sessions/new?patient=${patientId}`}>New session</Link>}>
-            {data.patient.linkedSince ? `Connected since ${formatDate(data.patient.linkedSince)}` : "Connected"}
+          <Heading kicker={tr("PATIENT DATA")} title={data.patient.name} actions={<><Link className="th-button th-button--light th-button--small" href={`/therapist/patients/${patientId}/progress`}>{tr("Progress and homework")}</Link><Link className="th-button th-button--primary th-button--small" href={`/therapist/sessions/new?patient=${patientId}`}>{tr("New session")}</Link></>}>
+            {data.patient.linkedSince ? tr("Connected since {0}", [formatDate(data.patient.linkedSince)]) : tr("Connected")}
           </Heading>
           <div className="th-columns th-columns--even">
             <div className="th-stack-col">
               <dl className="th-light-card th-patient-details">
-                <div><dt>PATIENT CODE</dt><dd>{data.patient.patientCode}</dd></div>
-                <div><dt>EMAIL</dt><dd className="th-break">{data.patient.email}</dd></div>
+                <div><dt>{tr("PATIENT CODE")}</dt><dd>{data.patient.patientCode}</dd></div>
+                <div><dt>{tr("EMAIL")}</dt><dd className="th-break">{data.patient.email}</dd></div>
                 {data.patient.profile && <>
-                  <div><dt>GENDER</dt><dd>{data.patient.profile.gender ?? "Not specified"}</dd></div>
-                  <div><dt>DATE OF BIRTH</dt><dd>{data.patient.profile.dateOfBirth ? formatDate(data.patient.profile.dateOfBirth) : "Not specified"}</dd></div>
-                  <div className="th-span"><dt>LOOKING FOR SUPPORT WITH</dt><dd>{data.patient.profile.supportPreferences.length ? data.patient.profile.supportPreferences.join(", ") : "Not specified"}</dd></div>
+                  <div><dt>{tr("GENDER")}</dt><dd>{data.patient.profile.gender ? tr(data.patient.profile.gender) : tr("Not specified")}</dd></div>
+                  <div><dt>{tr("DATE OF BIRTH")}</dt><dd>{data.patient.profile.dateOfBirth ? formatDate(data.patient.profile.dateOfBirth) : tr("Not specified")}</dd></div>
+                  <div className="th-span"><dt>{tr("LOOKING FOR SUPPORT WITH")}</dt><dd>{data.patient.profile.supportPreferences.length ? data.patient.profile.supportPreferences.map((x) => tr(x)).join(", ") : tr("Not specified")}</dd></div>
                 </>}
               </dl>
-              {!data.patient.sharesProfile && <p className="th-fineprint">This patient hasn't chosen to share their profile details (gender, date of birth, support preferences).</p>}
+              {!data.patient.sharesProfile && <p className="th-fineprint">{tr("This patient hasn't chosen to share their profile details (gender, date of birth, support preferences).")}</p>}
               <section className="th-card">
-                <h2 className="th-section-label">ANXIETY IN COMPLETED SESSIONS (0–10)</h2>
-                {measured.length === 0 ? <p className="th-muted">Recorded before and after each completed session. Nothing recorded yet.</p> : (
+                <h2 className="th-section-label">{tr("EXPOSURE PREFERENCES")}</h2>
+                {data.patient.exposurePreferences ? <ul className="cl-plain">
+                  <li>{data.patient.exposurePreferences.pace === "GENTLE" ? tr("Prefers a gentle pace") : tr("Comfortable with the usual pace")}</li>
+                  {data.patient.exposurePreferences.calmWater && <li>{tr("Prefers calm water at first")}</li>}
+                  {data.patient.exposurePreferences.reassurance.length > 0 && <li>{tr("Finds these reassuring: {0}", [REASSURANCE.filter((r) => data.patient.exposurePreferences!.reassurance.includes(r.key)).map((r) => tr(r.label)).join(tr(", "))])}</li>}
+                </ul> : <p className="th-muted">{tr("The patient hasn't set any preferences.")}</p>}
+              </section>
+              <section className="th-card">
+                <h2 className="th-section-label">{tr("ANXIETY IN COMPLETED SESSIONS (0–10)")}</h2>
+                {measured.length === 0 ? <p className="th-muted">{tr("Recorded before and after each completed session. Nothing recorded yet.")}</p> : (
                   <ul className="th-trend">{measured.slice(0, 8).map((s) => (
                     <li key={s.id}><span>{formatDate(s.endedAt ?? s.scheduledAt)}</span>
-                      <span className="th-trend-bar" aria-label={`Before ${s.anxietyBefore}, after ${s.anxietyAfter}`}><i style={{ width: `${s.anxietyBefore! * 10}%` }} className="is-before" /><i style={{ width: `${s.anxietyAfter! * 10}%` }} className="is-after" /></span>
-                      <strong>{s.anxietyBefore} → {s.anxietyAfter}</strong></li>
+                      <span className="th-trend-bar" aria-label={tr("Before {0}, after {1}", [s.anxietyBefore, s.anxietyAfter])}><i style={{ width: `${s.anxietyBefore! * 10}%` }} className="is-before" /><i style={{ width: `${s.anxietyAfter! * 10}%` }} className="is-after" /></span>
+                      <strong>{fromTo(s.anxietyBefore!, s.anxietyAfter!)}</strong></li>
                   ))}</ul>
                 )}
-                {measured.length > 0 && <p className="th-fineprint"><span className="th-legend is-before" /> Before <span className="th-legend is-after" /> After</p>}
+                {measured.length > 0 && <p className="th-fineprint"><span className="th-legend is-before" />{" "}{tr("Before")}{" "}<span className="th-legend is-after" />{" "}{tr("After")}</p>}
               </section>
             </div>
             <section className="th-panel th-panel--auto" aria-labelledby="history-title">
-              <div className="th-panel-head"><h2 id="history-title">Session history</h2><span className="th-tag">{completed.length} completed</span></div>
-              {data.sessions.length === 0 && <p className="th-empty">No sessions with this patient yet.</p>}
+              <div className="th-panel-head"><h2 id="history-title">{tr("Session history")}</h2><span className="th-tag">{tr("{0} completed", [completed.length])}</span></div>
+              {data.sessions.length === 0 && <p className="th-empty">{tr("No sessions with this patient yet.")}</p>}
               <ul className="th-rows">
                 {data.sessions.map((s) => (
                   <li key={s.id}><Link className="th-row th-row--link" href={`/therapist/sessions/${s.id}`}>
-                    <div><strong>{formatDateTime(s.scheduledAt)}</strong><span>{s.scene?.name ?? "No scene"} · {s.plannedMinutes} min</span></div>
+                    <div><strong>{formatDateTime(s.scheduledAt)}</strong><span>{(s.scene && tr(s.scene.name)) ?? tr("No scene")} · {tr("{0} min", [s.plannedMinutes])}</span></div>
                     <SessionStatusBadge status={s.status} />
                   </Link></li>
                 ))}
@@ -520,13 +539,11 @@ function PatientPage({ user, patientId }: { user: SessionUser; patientId: string
             </section>
           </div>
           <Notice kind="error">{actionError}</Notice>
-          <button type="button" className="th-text-button th-danger-link" onClick={() => setConfirming(true)}>Remove patient from your list</button>
+          <button type="button" className="th-text-button th-danger-link" onClick={() => setConfirming(true)}>{tr("Remove patient from your list")}</button>
         </div>
       )}
       {confirming && (
-        <ConfirmDialog title="Remove this patient?" confirmLabel="Yes, remove" busy={busy} onCancel={() => setConfirming(false)} onConfirm={remove}>
-          You'll lose access to their data and their upcoming sessions with you will be cancelled. To work together again, you'll need to send a new request.
-        </ConfirmDialog>
+        <ConfirmDialog title={tr("Remove this patient?")} confirmLabel={tr("Yes, remove")} busy={busy} onCancel={() => setConfirming(false)} onConfirm={remove}>{tr("You'll lose access to their data and their upcoming sessions with you will be cancelled. To work together again, you'll need to send a new request.")}</ConfirmDialog>
       )}
     </Shell>
   );
@@ -540,7 +557,7 @@ function SceneLibrary({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="vr">
       <div className="th-wide">
-        <Heading kicker="VR SCENE LIBRARY" title="Choose an environment">Pick a scene for a session and set where the exposure starts. Settings are applied by the MindWell VR application.</Heading>
+        <Heading kicker={tr("VR SCENE LIBRARY")} title={tr("Choose an environment")}>{tr("Pick a scene for a session and set where the exposure starts. Settings are applied by the MindWell VR application.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         <ul className="th-scene-grid">
@@ -548,22 +565,22 @@ function SceneLibrary({ user }: { user: SessionUser }) {
             <li key={scene.id} className="th-scene-card">
               <SceneArt slug={scene.slug} />
               <div className="th-scene-body">
-                <span className="th-kicker">{scene.category.toUpperCase()}</span>
-                <h2>{scene.name}</h2>
-                <p>{scene.summary}</p>
-                <p className="th-muted"><strong>Purpose:</strong> {scene.therapeuticPurpose}</p>
-                <button type="button" className="th-text-button" aria-expanded={open === scene.id} onClick={() => setOpen(open === scene.id ? null : scene.id)}>{open === scene.id ? "Hide settings" : `Available settings (${scene.parameters.length})`}</button>
+                <span className="th-kicker">{tr(scene.category).toUpperCase()}</span>
+                <h2>{tr(scene.name)}</h2>
+                <p>{tr(scene.summary)}</p>
+                <p className="th-muted"><strong>{tr("Purpose:")}</strong> {tr(scene.therapeuticPurpose)}</p>
+                <button type="button" className="th-text-button" aria-expanded={open === scene.id} onClick={() => setOpen(open === scene.id ? null : scene.id)}>{open === scene.id ? tr("Hide settings") : tr("Available settings ({0})", [scene.parameters.length])}</button>
                 {open === scene.id && (
                   <dl className="th-param-list">{scene.parameters.map((p) => (
-                    <div key={p.key}><dt>{p.label}</dt><dd>{p.type === "number" ? `${p.min}–${p.max}${p.unit ? ` ${p.unit}` : ""}, default ${formatValue(p, p.default)}` : p.type === "enum" ? p.options.map((o) => o.label).join(" / ") : `On / Off, default ${formatValue(p, p.default)}`}</dd></div>
+                    <div key={p.key}><dt>{tr(p.label)}</dt><dd>{p.type === "number" ? tr("{0}–{1}{2}, default {3}", [p.min, p.max, p.unit ? ` ${tr(p.unit)}` : "", formatValue(p, p.default)]) : p.type === "enum" ? p.options.map((o) => tr(o.label)).join(" / ") : tr("On / Off, default {0}", [formatValue(p, p.default)])}</dd></div>
                   ))}</dl>
                 )}
-                <Link className="th-button th-button--primary" href={`/therapist/sessions/new?scene=${scene.id}`}>Use in a new session <span aria-hidden="true">→</span></Link>
+                <Link className="th-button th-button--primary" href={`/therapist/sessions/new?scene=${scene.id}`}>{tr("Use in a new session")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
               </div>
             </li>
           ))}
         </ul>
-        <p className="th-demo-note">More scenes will appear here as they are added to the VR application.</p>
+        <p className="th-demo-note">{tr("More scenes will appear here as they are added to the VR application.")}</p>
       </div>
     </Shell>
   );
@@ -582,61 +599,101 @@ function NewSession({ user, search }: { user: SessionUser; search: URLSearchPara
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const active = (patients.data?.patients ?? []).filter((p) => p.status === "ACTIVE");
   const scene = scenes.data?.scenes.find((s) => s.id === sceneId);
-  useEffect(() => { if (scene) setConfig(defaultsOf(scene.parameters)); }, [scene]);
+  // An approved recommendation fills in the scene and its settings.
+  const recId = search.get("recommendation");
+  const progress = useApi<{ recommendations: Recommendation[] }>(recId && search.get("patient") ? `/therapist/patients/${search.get("patient")}/progress` : null);
+  const found = progress.data?.recommendations.find((r) => r.id === recId && (r.status === "APPROVED" || r.status === "MODIFIED") && !r.appliedSessionId);
+  const plan = found && patientId === found.patient.id ? found : undefined;
+  const planScene = plan?.scene.id;
+  useEffect(() => { if (planScene) setSceneId(planScene); }, [planScene]);
+  useEffect(() => { if (scene) setConfig(plan && scene.id === plan.scene.id ? { ...defaultsOf(scene.parameters), ...plan.baseConfig, ...plan.finalChanges } : defaultsOf(scene.parameters)); }, [scene, plan]);
   const verified = user.therapistVerificationStatus === "APPROVED";
   async function submit(event: FormEvent) {
     event.preventDefault(); setError("");
-    if (!patientId) { setError("Choose a patient."); return; }
+    if (!patientId) { setError(tr("Choose a patient.")); return; }
     const date = new Date(when);
-    if (Number.isNaN(date.getTime()) || date.getTime() < Date.now()) { setError("Choose a date and time in the future."); return; }
+    if (Number.isNaN(date.getTime()) || date.getTime() < Date.now()) { setError(tr("Choose a date and time in the future.")); return; }
     setBusy(true);
     try {
-      const r = await api<{ session: TherapySession }>("/sessions", { body: { patientId, scheduledAt: date.toISOString(), plannedMinutes: minutes, ...(goal.trim() ? { goal: goal.trim() } : {}), ...(sceneId ? { sceneId, sceneConfig: config } : {}) } });
+      const r = await api<{ session: TherapySession }>("/sessions", { body: { patientId, scheduledAt: date.toISOString(), plannedMinutes: minutes, ...(goal.trim() ? { goal: goal.trim() } : {}), ...(sceneId ? { sceneId, sceneConfig: config } : {}), ...(plan && sceneId === plan.scene.id ? { recommendationId: plan.id } : {}) } });
       navigate(`/therapist/sessions/${r.session.id}`);
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   }
   return (
     <Shell user={user} tab="sessions" back="/therapist/schedule">
       <form className="th-wide" onSubmit={submit} noValidate>
-        <Heading kicker="NEW SESSION" title="Plan a session">Choose the patient, time and scene. You can change the plan until the session starts.</Heading>
+        <Heading kicker={tr("NEW SESSION")} title={tr("Plan a session")}>{tr("Choose the patient, time and scene. You can change the plan until the session starts.")}</Heading>
         {!verified && <VerificationBanner status={user.therapistVerificationStatus ?? "INCOMPLETE"} />}
         {(patients.loading || scenes.loading) && <Loading />}
         {patients.error && <ErrorState error={patients.error} onRetry={patients.reload} />}
-        {patients.data && active.length === 0 && <Notice kind="info">You don't have any active patients yet. <Link href="/therapist/patients#add-patient">Add a patient</Link> first.</Notice>}
+        {patients.data && active.length === 0 && <Notice kind="info">{tr("You don't have any active patients yet.")}{" "}<Link href="/therapist/patients#add-patient">{tr("Add a patient")}</Link>{" "}{tr("first.")}</Notice>}
         <div className="th-columns">
           <section className="th-panel th-panel--auto">
-            <h2>Details</h2>
-            <label className="th-field"><span>Patient</span>
+            <h2>{tr("Details")}</h2>
+            <label className="th-field"><span>{tr("Patient")}</span>
               <select className="th-select" value={patientId} onChange={(e) => setPatientId(e.target.value)} required>
-                <option value="">Choose a patient</option>
-                {active.map((p) => <option key={p.patientId} value={p.patientId!}>{p.name} · #{p.patientCode}</option>)}
+                <option value="">{tr("Choose a patient")}</option>
+                {active.map((p) => <option key={p.patientId} value={p.patientId!}>{p.name} · {`\u2066#${p.patientCode}\u2069`}</option>)}
               </select>
             </label>
             <div className="th-form-grid">
-              <label className="th-field"><span>Date and time</span><input type="datetime-local" value={when} min={toLocalInput(new Date())} onChange={(e) => setWhen(e.target.value)} required /></label>
-              <label className="th-field"><span>Planned length</span>
-                <select className="th-select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m} min</option>)}</select>
+              <label className="th-field"><span>{tr("Date and time")}</span><input type="datetime-local" value={when} min={toLocalInput(new Date())} onChange={(e) => setWhen(e.target.value)} required /></label>
+              <label className="th-field"><span>{tr("Planned length")}</span>
+                <select className="th-select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{tr("{0} min", [m])}</option>)}</select>
               </label>
             </div>
-            <label className="th-field"><span>Goal for the session (private)</span><textarea className="th-textarea" rows={3} maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Start 6 m from the pool and move closer if anxiety is 5 or lower." /></label>
+            <label className="th-field"><span>{tr("Goal for the session (private)")}</span><textarea className="th-textarea" rows={3} maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={tr("e.g. Start 6 m from the pool and move closer if anxiety is 5 or lower.")} /></label>
           </section>
           <section className="th-panel th-panel--auto">
-            <h2>Scene</h2>
-            <div className="th-scene-pick" role="radiogroup" aria-label="Scene">
+            <h2>{tr("Scene")}</h2>
+            <div className="th-scene-pick" role="radiogroup" aria-label={tr("Scene")}>
               {scenes.data?.scenes.map((s) => (
                 <button key={s.id} type="button" role="radio" aria-checked={sceneId === s.id} className={`th-scene-option${sceneId === s.id ? " is-active" : ""}`} onClick={() => setSceneId(s.id)}>
-                  <SceneArt slug={s.slug} /><span><strong>{s.name}</strong><small>{s.summary}</small></span>
+                  <SceneArt slug={s.slug} /><span><strong>{tr(s.name)}</strong><small>{tr(s.summary)}</small></span>
                 </button>
               ))}
-              <button type="button" role="radio" aria-checked={sceneId === ""} className={`th-scene-option th-scene-option--none${sceneId === "" ? " is-active" : ""}`} onClick={() => setSceneId("")}><span><strong>Decide later</strong><small>Choose the scene before the session starts.</small></span></button>
+              <button type="button" role="radio" aria-checked={sceneId === ""} className={`th-scene-option th-scene-option--none${sceneId === "" ? " is-active" : ""}`} onClick={() => setSceneId("")}><span><strong>{tr("Decide later")}</strong><small>{tr("Choose the scene before the session starts.")}</small></span></button>
             </div>
-            {scene && <><h3 className="th-subtitle">Starting settings</h3><SceneConfigEditor parameters={scene.parameters} value={config} onChange={setConfig} /></>}
+            {scene && <><h3 className="th-subtitle">{tr("Starting settings")}</h3>{plan && scene.id === plan.scene.id && <Notice kind="info">{tr("Filled in from the plan you approved.")}</Notice>}<SceneConfigEditor parameters={scene.parameters} value={config} onChange={setConfig} /></>}
+            {scene && patientId && <GateNote patientId={patientId} sceneId={scene.id} level={exposureLevel(scene.parameters, config)} />}
           </section>
         </div>
         <Notice kind="error">{error}</Notice>
-        <button className="th-button th-button--primary th-button--cta" disabled={busy || !verified || !active.length}>{busy ? "Creating…" : "Create session"}</button>
+        <button className="th-button th-button--primary th-button--cta" disabled={busy || !verified || !active.length}>{busy ? tr("Creating…") : tr("Create session")}</button>
       </form>
     </Shell>
+  );
+}
+
+/** Says early whether the chosen level is open. The server checks it again when the session starts. */
+function GateNote({ patientId, sceneId, level }: { patientId: string; sceneId: string; level: number }) {
+  const { data } = useApi<{ gate: Gate }>(`/therapist/patients/${patientId}/gate?sceneId=${sceneId}&level=${level}`);
+  if (!data || data.gate.targetLevel !== level || data.gate.allowed) return null;
+  return <div className="cl-gate-note" role="status"><strong>{tr("Level {0} isn't open yet", [level])}</strong><GateCriteria gate={data.gate} /><p className="th-fineprint">{tr("You can still plan it. To start, you'll need to record a reason.")}</p></div>;
+}
+
+/** An approved plan that isn't in a session yet, offered on the patient's next scheduled session. */
+function ApprovedPlan({ session, onApplied }: { session: TherapySession; onApplied: (r: { session: TherapySession }) => void }) {
+  const { data, reload } = useApi<{ recommendations: Recommendation[] }>(`/therapist/patients/${session.patient!.id}/progress`);
+  const { guard, dialog } = useStageGate();
+  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const rec = data?.recommendations.find((r) => (r.status === "APPROVED" || r.status === "MODIFIED") && !r.appliedSessionId);
+  if (!rec) return null;
+  async function apply() {
+    setBusy(true); setError("");
+    try {
+      await guard((overrideReason) => api(`/therapist/recommendations/${rec!.id}/apply`, { body: { sessionId: session.id, ...(overrideReason ? { overrideReason } : {}) } }));
+      onApplied(await api<{ session: TherapySession }>(`/sessions/${session.id}`)); void reload();
+    } catch (err) { if (!(err instanceof OverrideCancelled)) setError(errorMessage(err)); } finally { setBusy(false); }
+  }
+  return (
+    <section className="th-panel th-panel--auto">
+      <h2>{tr("Approved plan")}</h2>
+      <p className="th-muted">{tr("You approved a plan for {0}, level {1}. Using it replaces this session's scene and settings.", [tr(rec.scene.name), rec.approvedLevel ?? rec.proposedLevel])}</p>
+      <Notice kind="error">{error}</Notice>
+      <button type="button" className="th-button th-button--light th-button--small" disabled={busy} onClick={apply}>{busy ? tr("Saving…") : tr("Use it in this session")}</button>
+      {dialog}
+    </section>
   );
 }
 
@@ -663,19 +720,26 @@ const INTERACTION_TEXT: Record<string, string> = { touched_water: "touched the w
 function eventDetail(e: SessionEvent): string {
   const p = e.payload ?? {};
   switch (e.type) {
-    case "vr.state_changed": return p.state ? `: ${String(p.state).toLowerCase()}` : "";
+    case "vr.state_changed": return p.state ? `: ${tr(String(p.state))}` : "";
     case "vr.suds.reported": return typeof p.suds === "number" ? `: ${p.suds} / 100` : "";
-    case "vr.stage.changed": return typeof p.to === "number" ? `: stage ${p.to}${p.label ? ` (${String(p.label)})` : ""}` : "";
-    case "vr.stage.summary": return typeof p.stage === "number" ? `: stage ${p.stage}, ${formatSeconds(Number(p.seconds ?? 0))}${typeof p.sudsPeak === "number" ? `, peak ${p.sudsPeak}` : ""}` : "";
-    case "vr.cybersickness.reported": return p.level ? `: ${String(p.level)}` : "";
-    case "vr.patient.interaction": return p.kind ? `: ${INTERACTION_TEXT[String(p.kind)] ?? String(p.kind)}` : "";
+    case "vr.stage.changed": return typeof p.to === "number" ? tr(": stage {0}{1}", [p.to, p.label ? ` (${tr(String(p.label))})` : ""]) : "";
+    case "vr.stage.summary": return typeof p.stage === "number" ? tr(": stage {0}, {1}{2}", [p.stage, formatSeconds(Number(p.seconds ?? 0)), typeof p.sudsPeak === "number" ? tr(", peak {0}", [p.sudsPeak]) : ""]) : "";
+    case "vr.cybersickness.reported": return p.level ? `: ${tr(String(p.level))}` : "";
+    case "vr.patient.interaction": return p.kind ? `: ${tr(INTERACTION_TEXT[String(p.kind)] ?? String(p.kind))}` : "";
     case "vr.parameter.applied": return p.parameter ? `: ${String(p.parameter)}` : "";
     default: return "";
   }
 }
-function formatSeconds(total: number): string { const m = Math.floor(total / 60); const sec = Math.round(total % 60); return m > 0 ? `${m} min ${sec} s` : `${sec} s`; }
 const NEXT_STEPS = [{ value: "REPEAT", label: "Repeat this level" }, { value: "RAISE", label: "Raise intensity" }, { value: "LOWER", label: "Lower intensity" }, { value: "OTHER", label: "Other (see notes)" }];
-const EXAMPLES = ["Move the patient further away from the pool.", "Reduce the water depth.", "Go back one exposure stage.", "Make the pool hall quieter.", "Make the water calmer and clearer.", "Turn on the breathing guide.", "Ask for a distress rating every minute."];
+/** Example instructions per scene, using only settings that scene has. */
+const WATER_TAIL = ["Turn on the breathing guide.", "Ask for a distress rating every minute."];
+const EXAMPLES: Record<string, string[]> = {
+  "aquaphobia-poolside": ["Move the patient further away from the pool.", "Reduce the water depth.", "Go back one exposure stage.", "Make the pool hall quieter.", "Make the water calmer and clearer.", ...WATER_TAIL],
+  "aquaphobia-sea": ["Move the patient further up the beach.", "Reduce the water depth.", "Go back one exposure stage.", "Make the waves smaller.", "Make the beach quieter.", ...WATER_TAIL],
+  "thalassophobia-deep-sea": ["Make the water clearer.", "Make the sea less deep.", "Go back one exposure stage.", "Make the waves smaller.", ...WATER_TAIL],
+  "squalophobia-sharks": ["Keep the sharks further away.", "Show fewer sharks.", "Show smaller sharks.", "Go back one exposure stage.", ...WATER_TAIL],
+  "acrophobia-heights": ["Move the patient further from the edge.", "Go down a few floors.", "Show the safety rail.", "Reduce the number of people.", "Make the environment quieter."],
+};
 
 function AnxietyScale({ value, onChange, label, disabled }: { value: number | null | undefined; onChange: (v: number) => void; label: string; disabled?: boolean }) {
   return (
@@ -688,27 +752,54 @@ function AnxietyScale({ value, onChange, label, disabled }: { value: number | nu
 function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string }) {
   const { data, error, loading, reload, setData } = useApi<{ session: TherapySession }>(`/sessions/${sessionId}`);
   const scenes = useApi<{ scenes: Scene[] }>("/scenes");
-  const events = useApi<{ events: SessionEvent[] }>(`/sessions/${sessionId}/events`);
+  const events = useApi<{ events: SessionEvent[]; purgedAt?: string | null }>(`/sessions/${sessionId}/events`);
   const commands = useApi<{ commands: Command[] }>(`/sessions/${sessionId}/commands`);
   const s = data?.session;
   const [vrLive, setVrLive] = useState<{ status: VrStatus; lastSeenAt: string | null; deviceName: string | null; clientState: string | null } | null>(null);
   const [pairing, setPairing] = useState<{ code: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState(""); const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "disconnect" | null>(null);
+  const [revoked, setRevoked] = useState(false);
+  const [offline, setOffline] = useState(false); // live updates are interrupted, so what is shown may be old
+  const { guard, dialog } = useStageGate();
 
   // Live updates (VR status, events, command status) over Server-Sent Events.
   useEffect(() => {
     if (!s || s.status === "COMPLETED" || s.status === "CANCELLED") return;
-    const source = new EventSource(`${API_BASE}/api/sessions/${sessionId}/stream`, { withCredentials: true });
-    source.addEventListener("vr.status", (e) => {
-      const m = JSON.parse((e as MessageEvent).data);
-      setVrLive({ status: m.vrStatus, lastSeenAt: m.vrLastSeenAt, deviceName: m.vrDeviceName, clientState: m.vrClientState });
-      if (m.vrStatus === "CONNECTED") setPairing(null);
-    });
-    source.addEventListener("session.event", () => void events.reload());
-    source.addEventListener("command.updated", () => { void commands.reload(); void reload(); });
-    source.addEventListener("session.updated", () => void reload());
-    return () => source.close();
+    // A browser gives up on a stream for good when the server answers with an error once (a restart, a proxy). This page
+    // must not go on showing an old state, so it opens a new one, reloads what it missed, and says so meanwhile.
+    let source: EventSource | undefined; let retry: number | undefined; let stopped = false; let lost = false; let attempts = 0;
+    // A dropped network often gives no error at all, so silence counts too: the server sends a ping every 10 s.
+    let silence: number | undefined;
+    const interrupted = () => { lost = true; setOffline(true); };
+    // The stream also ends when the patient removed this therapist: then there is nothing to reconnect to.
+    const checkAccess = () => api(`/sessions/${sessionId}`).catch((err: unknown) => { if (!stopped && err instanceof ApiError && (err.status === 403 || err.status === 404)) { stopped = true; window.clearTimeout(retry); setRevoked(true); } });
+    const retryLater = () => { void checkAccess(); window.clearTimeout(retry); retry = window.setTimeout(connect, Math.min(1000 * 2 ** attempts++, 10_000)); };
+    const heard = () => { window.clearTimeout(silence); silence = window.setTimeout(() => { interrupted(); source?.close(); retryLater(); }, 25_000); };
+    const refresh = () => { setVrLive(null); void reload(); void events.reload(); void commands.reload(); };
+    const connect = () => {
+      heard(); // a new connection that never answers is an interruption as well
+      source = new EventSource(`${API_BASE}/api/sessions/${sessionId}/stream`, { withCredentials: true });
+      source.addEventListener("vr.status", (e) => {
+        const m = JSON.parse((e as MessageEvent).data);
+        setVrLive({ status: m.vrStatus, lastSeenAt: m.vrLastSeenAt, deviceName: m.vrDeviceName, clientState: m.vrClientState });
+        if (m.vrStatus === "CONNECTED") setPairing(null);
+      });
+      source.addEventListener("session.event", () => void events.reload());
+      source.addEventListener("command.updated", () => { void commands.reload(); void reload(); });
+      source.addEventListener("session.updated", () => void reload());
+      source.addEventListener("access.revoked", () => { stopped = true; window.clearTimeout(silence); source?.close(); setRevoked(true); }); // the patient removed this therapist
+      source.addEventListener("hub.resync", refresh); // updates may have been missed
+      for (const type of ["ping", "vr.status", "session.event", "command.updated", "session.updated"]) source.addEventListener(type, heard);
+      source.onopen = () => { heard(); attempts = 0; if (lost) { lost = false; setOffline(false); refresh(); } };
+      source.onerror = () => {
+        if (stopped) return;
+        interrupted();
+        if (source?.readyState === EventSource.CLOSED) retryLater(); // otherwise the browser reconnects by itself
+      };
+    };
+    connect();
+    return () => { stopped = true; window.clearTimeout(retry); window.clearTimeout(silence); source?.close(); setOffline(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s?.status, sessionId]);
 
@@ -718,10 +809,12 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
   async function act<T>(key: string, fn: () => Promise<T>, success?: string) {
     setBusy(key); setMessage(null);
     try { const r = await fn(); if (success) setMessage({ kind: "success", text: success }); return r; }
-    catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); return undefined; }
+    catch (err) { if (!(err instanceof OverrideCancelled)) setMessage({ kind: "error", text: errorMessage(err) }); return undefined; }
     finally { setBusy(""); }
   }
-  const patch = (body: Record<string, unknown>, success?: string) => act("patch", async () => { const r = await api<{ session: TherapySession }>(`/sessions/${sessionId}`, { method: "PATCH", body }); setData(r); }, success);
+  const patch = (body: Record<string, unknown>, success?: string) => act("patch", async () => { const r = await guard((overrideReason) => api<{ session: TherapySession }>(`/sessions/${sessionId}`, { method: "PATCH", body: { ...body, ...(overrideReason ? { overrideReason } : {}) } })); setData(r); }, success);
+
+  if (revoked) return <Shell user={user} tab="sessions"><div className="th-result"><h1>{tr("Access removed")}</h1><p>{tr("The patient removed your access to their data, so this session is closed.")}</p><Link className="th-button th-button--light" href="/therapist/patients">{tr("Back to patients")}</Link></div></Shell>;
 
   if (loading) return <Shell user={user} tab="sessions"><div className="th-narrow"><Loading /></div></Shell>;
   if (error || !s) return <Shell user={user} tab="sessions"><div className="th-narrow"><ErrorState error={error} onRetry={reload} /></div></Shell>;
@@ -733,82 +826,93 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
   return (
     <Shell user={user} tab="sessions" back="/therapist/schedule">
       <div className="th-wide">
-        <Heading kicker={s.status === "IN_PROGRESS" ? "LIVE SESSION" : "SESSION"} title={`${s.patient?.name ?? "Patient"} · ${s.scene?.name ?? "No scene yet"}`}
-          actions={<SessionStatusBadge status={s.status} />}>
-          {formatDateTime(s.scheduledAt)} · {s.plannedMinutes} min{s.startedAt ? ` · started ${formatTime(s.startedAt)}` : ""}{s.durationMinutes != null ? ` · lasted ${s.durationMinutes} min` : ""}
-        </Heading>
+        <Heading kicker={s.status === "IN_PROGRESS" ? tr("LIVE SESSION") : tr("SESSION")} title={`${s.patient?.name ?? tr("Patient")} · ${(s.scene && tr(s.scene.name)) ?? tr("No scene yet")}`}
+          actions={<SessionStatusBadge status={s.status} />}>{formatDateTime(s.scheduledAt)} · {tr("{0} min{1}{2}", [s.plannedMinutes, s.startedAt ? tr(" · started {0}", [formatTime(s.startedAt)]) : "", s.durationMinutes != null ? tr(" · lasted {0} min", [s.durationMinutes]) : ""])}</Heading>
+        {offline && <div className="cl-offline"><Notice kind="error">{tr("Live updates are interrupted, so this page may be out of date. Reconnecting… Rely on what you see and hear from the patient.")}</Notice></div>}
         {message && <Notice kind={message.kind}>{message.text}</Notice>}
-        {s.status === "CANCELLED" && <Notice kind="info">This session was cancelled{s.cancelReason ? `: ${s.cancelReason}` : "."}</Notice>}
+        {s.status === "CANCELLED" && <Notice kind="info">{tr("This session was cancelled{0}", [s.cancelReason ? `: ${s.cancelReason}` : "."])}</Notice>}
 
         <div className="th-columns">
           <div className="th-stack-col">
+            {editablePlan && <ApprovedPlan session={s} onApplied={setData} />}
             {editablePlan
-              ? <PlanEditor session={s} scenes={scenes.data?.scenes ?? []} busy={busy === "patch"} onSave={(body) => patch(body, "Plan saved.")} />
+              ? <PlanEditor key={JSON.stringify([s.scene?.id, s.sceneConfig])} session={s} scenes={scenes.data?.scenes ?? []} busy={busy === "patch"} onSave={(body) => patch(body, tr("Plan saved."))} />
               : <PlanSummary session={s} />}
 
             {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && (
               <section className="th-panel th-panel--auto" aria-labelledby="prep-title">
-                <div className="th-panel-head"><h2 id="prep-title">Before you start</h2>{ready && <span className="th-tag is-ok">Ready</span>}</div>
-                {([["consent", "Consent on file", "Signed for VR exposure sessions"], ["healthScreening", "Health screening reviewed", "Seizures, dizziness, motion sickness, claustrophobia, panic attacks, heart conditions"], ["stopSignal", "Stop signal agreed", "The patient raises a hand or holds the menu button for one second to pause"]] as const).map(([key, title, hint]) => (
+                <div className="th-panel-head"><h2 id="prep-title">{tr("Before you start")}</h2>{ready && <span className="th-tag is-ok">{tr("Ready")}</span>}</div>
+                {([["consent", tr("Consent on file"), tr("Signed for VR exposure sessions")], ["healthScreening", tr("Health screening reviewed"), tr("Seizures, dizziness, motion sickness, claustrophobia, panic attacks, heart conditions")], ["stopSignal", tr("Stop signal agreed"), tr("The patient raises a hand or holds the menu button for one second to pause")]] as const).map(([key, title, hint]) => (
                   <label key={key} className="th-check-row">
                     <input type="checkbox" checked={checklist[key]} disabled={busy === "patch"} onChange={(e) => patch({ checklist: { ...checklist, [key]: e.target.checked } })} />
                     <span><strong>{title}</strong><small>{hint}</small></span>
                   </label>
                 ))}
-                <h3 className="th-subtitle">Anxiety right now (0–10)</h3>
-                <AnxietyScale label="Anxiety before the session" value={s.anxietyBefore} disabled={busy === "patch"} onChange={(v) => patch({ anxietyBefore: v })} />
-                <p className="th-fineprint">This is the baseline used in the session results. The patient can stop the session at any time.</p>
+                <h3 className="th-subtitle">{tr("Anxiety right now (0–10)")}</h3>
+                <AnxietyScale label={tr("Anxiety before the session")} value={s.anxietyBefore} disabled={busy === "patch"} onChange={(v) => patch({ anxietyBefore: v })} />
+                <p className="th-fineprint">{tr("This is the baseline used in the session results. The patient can stop the session at any time.")}</p>
                 {s.status === "SCHEDULED" && (
-                  <button type="button" className="th-button th-button--primary" disabled={!ready || busy === "start"} onClick={() => act("start", async () => { setData(await api(`/sessions/${sessionId}/start`, { method: "POST" })); void events.reload(); })}>
-                    {busy === "start" ? "Starting…" : "Start session"}
+                  <button type="button" className="th-button th-button--primary" disabled={!ready || busy === "start"} onClick={() => act("start", async () => { setData(await guard((overrideReason) => api<{ session: TherapySession }>(`/sessions/${sessionId}/start`, { body: overrideReason ? { overrideReason } : {} }))); void events.reload(); })}>
+                    {busy === "start" ? tr("Starting…") : tr("Start session")}
                   </button>
                 )}
-                {s.status === "SCHEDULED" && !ready && <p className="th-fineprint">{s.scene ? "Confirm all three items to start." : "Choose a scene and confirm all three items to start."}</p>}
+                {s.status === "SCHEDULED" && !ready && <p className="th-fineprint">{s.scene ? tr("Confirm all three items to start.") : tr("Choose a scene and confirm all three items to start.")}</p>}
               </section>
             )}
 
-            {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && <ResultsForm session={s} busy={busy} onComplete={(body) => act("complete", async () => { setData(await api(`/sessions/${sessionId}/complete`, { body })); void events.reload(); }, "Session completed and results saved.")} onSave={(body) => patch(body, "Results saved.")} />}
+            {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && <ResultsForm session={s} busy={busy} onComplete={(body) => act("complete", async () => { setData(await api(`/sessions/${sessionId}/complete`, { body })); void events.reload(); }, tr("Session completed and results saved."))} onSave={(body) => patch(body, tr("Results saved."))} />}
 
-            {s.status === "SCHEDULED" && <button type="button" className="th-text-button th-danger-link" onClick={() => setConfirm("cancel")}>Cancel this session</button>}
+            {s.status === "COMPLETED" && s.patient && (
+              <section className="th-panel th-panel--auto">
+                <h2>{tr("Patient feedback")}</h2>
+                {s.feedback ? <><p><strong>{tr(FEEDBACK_PACE.find((f) => f.value === s.feedback!.pace)?.label ?? "")}</strong></p>{s.feedback.note && <p className="th-message-text" dir="auto">{s.feedback.note}</p>}</> : <p className="th-muted">{tr("The patient hasn't given feedback yet.")}</p>}
+                <Link className="th-text-button" href={`/therapist/patients/${s.patient.id}/progress`}>{tr("Progress and next step")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
+              </section>
+            )}
+
+            {s.status === "SCHEDULED" && <button type="button" className="th-text-button th-danger-link" onClick={() => setConfirm("cancel")}>{tr("Cancel this session")}</button>}
           </div>
 
           <div className="th-stack-col">
+            {s.status === "COMPLETED" && <ReportPanel sessionId={sessionId} patientName={s.patient?.name ?? ""} when={formatDateTime(s.scheduledAt)} />}
+
             <section className="th-panel th-panel--auto" aria-labelledby="vr-title" aria-live="polite">
-              <div className="th-panel-head"><h2 id="vr-title">VR application</h2><VrBadge status={vrStatus} /></div>
-              {s.status === "COMPLETED" || s.status === "CANCELLED" ? <p className="th-muted">The VR connection ended with the session.</p> : (
+              <div className="th-panel-head"><h2 id="vr-title">{tr("VR application")}</h2><VrBadge status={vrStatus} /></div>
+              {s.status === "COMPLETED" || s.status === "CANCELLED" ? <p className="th-muted">{tr("The VR connection ended with the session.")}</p> : (
                 <>
-                  {vrStatus === "CONNECTED" && vr && <dl className="th-kv"><div><dt>Device</dt><dd>{vr.deviceName}</dd></div><div><dt>State</dt><dd>{vr.clientState ?? "Connected"}</dd></div><div><dt>Last heartbeat</dt><dd>{vr.lastSeenAt ? timeAgo(vr.lastSeenAt) : "—"}</dd></div></dl>}
+                  {vrStatus === "CONNECTED" && vr && <dl className="th-kv"><div><dt>{tr("Device")}</dt><dd>{vr.deviceName}</dd></div><div><dt>{tr("State")}</dt><dd>{vr.clientState ? tr(vr.clientState) : tr("Connected")}</dd></div><div><dt>{tr("Last heartbeat")}</dt><dd>{vr.lastSeenAt ? timeAgo(vr.lastSeenAt) : "—"}</dd></div></dl>}
                   {vrStatus === "WAITING" && (pairing
-                    ? <div className="th-pairing"><span>Enter this code in the MindWell VR application</span><strong aria-label={pairing.code.split("").join(" ")}>{pairing.code}</strong><small>Expires at {formatTime(pairing.expiresAt)}. Single use.</small></div>
-                    : <p className="th-muted">A pairing code was created{vr?.pairingExpiresAt ? ` and is valid until ${formatTime(vr.pairingExpiresAt)}` : ""}. Create a new code if you no longer have it.</p>)}
-                  {vrStatus === "NOT_CONNECTED" && <p className="th-muted">Create a pairing code and enter it in the MindWell VR application on the headset to link it to this session.</p>}
-                  {vrStatus === "DISCONNECTED" && <p className="th-muted">The VR application stopped responding{vr?.lastSeenAt ? ` (last seen ${timeAgo(vr.lastSeenAt)})` : ""}. It reconnects on its own if it comes back, or create a new code.</p>}
+                    ? <div className="th-pairing"><span>{tr("Enter this code in the MindWell VR application")}</span><strong aria-label={pairing.code.split("").join(" ")}>{pairing.code}</strong><small>{tr("Expires at {0}. Single use.", [formatTime(pairing.expiresAt)])}</small></div>
+                    : <p className="th-muted">{tr("A pairing code was created{0}. Create a new code if you no longer have it.", [vr?.pairingExpiresAt ? tr(" and is valid until {0}", [formatTime(vr.pairingExpiresAt)]) : ""])}</p>)}
+                  {vrStatus === "NOT_CONNECTED" && <p className="th-muted">{tr("Create a pairing code and enter it in the MindWell VR application on the headset to link it to this session.")}</p>}
+                  {vrStatus === "DISCONNECTED" && <p className="th-muted">{tr("The VR application stopped responding{0}. It reconnects on its own if it comes back, or create a new code.", [vr?.lastSeenAt ? tr(" (last seen {0})", [timeAgo(vr.lastSeenAt)]) : ""])}</p>}
                   <div className="th-actions">
-                    {vrStatus !== "CONNECTED" && <button type="button" className="th-button th-button--light th-button--small" disabled={!s.scene || busy === "pair"} onClick={() => act("pair", async () => { const r = await api<{ pairingCode: string; expiresAt: string; session: TherapySession }>(`/sessions/${sessionId}/vr/pairing`, { method: "POST" }); setPairing({ code: r.pairingCode, expiresAt: r.expiresAt }); setVrLive(null); setData({ session: r.session }); })}>{busy === "pair" ? "Creating…" : vrStatus === "WAITING" ? "New pairing code" : "Create pairing code"}</button>}
-                    {(vrStatus === "CONNECTED" || vrStatus === "WAITING" || vrStatus === "DISCONNECTED") && <button type="button" className="th-button th-button--outline th-button--small" onClick={() => setConfirm("disconnect")}>{vrStatus === "CONNECTED" ? "Disconnect" : "Cancel pairing"}</button>}
+                    {vrStatus !== "CONNECTED" && <button type="button" className="th-button th-button--light th-button--small" disabled={!s.scene || busy === "pair"} onClick={() => act("pair", async () => { const r = await guard((overrideReason) => api<{ pairingCode: string; expiresAt: string; session: TherapySession }>(`/sessions/${sessionId}/vr/pairing`, { body: overrideReason ? { overrideReason } : {} })); setPairing({ code: r.pairingCode, expiresAt: r.expiresAt }); setVrLive(null); setData({ session: r.session }); })}>{busy === "pair" ? tr("Creating…") : vrStatus === "WAITING" ? tr("New pairing code") : tr("Create pairing code")}</button>}
+                    {(vrStatus === "CONNECTED" || vrStatus === "WAITING" || vrStatus === "DISCONNECTED") && <button type="button" className="th-button th-button--outline th-button--small" onClick={() => setConfirm("disconnect")}>{vrStatus === "CONNECTED" ? tr("Disconnect") : tr("Cancel pairing")}</button>}
                   </div>
-                  {!s.scene && <p className="th-fineprint">Choose a scene before connecting.</p>}
-                  <p className="th-fineprint">On the headset, open the MindWell VR app and enter the code under “Connect to your therapist” on its main menu. The patient can pause or leave at any time in the headset; you can pause with “Pause the exposure” in the live settings.</p>
+                  {!s.scene && <p className="th-fineprint">{tr("Choose a scene before connecting.")}</p>}
+                  <p className="th-fineprint">{tr("On the headset, open the MindWell VR app and enter the code under “Connect to your therapist” on its main menu. The patient can pause or leave at any time in the headset; you can pause with “Pause the exposure” in the live settings.")}</p>
                 </>
               )}
-              <div className="th-live-view" aria-label="Live view">
-                <VrIcon /><span>Live view from the headset isn't available yet. It will appear here once VR streaming is integrated.</span>
+              <div className="th-live-view" aria-label={tr("Live view")}>
+                <VrIcon /><span>{tr("Live view from the headset isn't available yet. It will appear here once VR streaming is integrated.")}</span>
               </div>
             </section>
 
             {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && s.scene?.slug && STAGE_NAMES_BY_SCENE[s.scene.slug] && <ExposureMonitor session={s} events={events.data?.events ?? []} />}
 
-            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} onSent={() => { void commands.reload(); }} />}
+            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} onSent={commands.reload} />}
 
-            {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} />}
+            {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} />}
 
             <section className="th-panel th-panel--auto" aria-labelledby="activity-title">
-              <h2 id="activity-title">Session activity</h2>
-              {events.data?.events.length === 0 && <p className="th-empty">Nothing recorded yet.</p>}
+              <h2 id="activity-title">{tr("Session activity")}</h2>
+              {events.data?.purgedAt && <p className="th-fineprint">{tr("Detailed headset data was deleted on {0} under the retention policy. The results and the report remain.", [formatDate(events.data.purgedAt)])}</p>}
+              {events.data?.events.length === 0 && !events.data.purgedAt && <p className="th-empty">{tr("Nothing recorded yet.")}</p>}
               <ol className="th-events">
                 {events.data?.events.slice().reverse().map((e) => (
-                  <li key={e.id}><span className={`th-event-source is-${e.source.toLowerCase()}`}>{e.source === "VR_CLIENT" ? "VR" : e.source === "THERAPIST" ? "You" : "System"}</span>
-                    <span>{EVENT_TEXT[e.type] ?? e.type}{eventDetail(e)}</span>
+                  <li key={e.id}><span className={`th-event-source is-${e.source.toLowerCase()}`}>{e.source === "VR_CLIENT" ? "VR" : e.source === "THERAPIST" ? tr("You") : tr("System")}</span>
+                    <span>{tr(EVENT_TEXT[e.type] ?? e.type)}{eventDetail(e)}</span>
                     <time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time></li>
                 ))}
               </ol>
@@ -816,17 +920,14 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
           </div>
         </div>
       </div>
+      {dialog}
       {confirm === "cancel" && (
-        <ConfirmDialog title="Cancel this session?" confirmLabel="Yes, cancel session" busy={busy === "cancel"} onCancel={() => setConfirm(null)}
-          onConfirm={() => act("cancel", async () => { setData(await api(`/sessions/${sessionId}/cancel`, { body: {} })); setConfirm(null); })}>
-          The patient will be notified. This can't be undone; you can schedule a new session instead.
-        </ConfirmDialog>
+        <ConfirmDialog title={tr("Cancel this session?")} confirmLabel={tr("Yes, cancel session")} busy={busy === "cancel"} onCancel={() => setConfirm(null)}
+          onConfirm={() => act("cancel", async () => { setData(await api(`/sessions/${sessionId}/cancel`, { body: {} })); setConfirm(null); })}>{tr("The patient will be notified. This can't be undone; you can schedule a new session instead.")}</ConfirmDialog>
       )}
       {confirm === "disconnect" && (
-        <ConfirmDialog title="Disconnect the VR application?" confirmLabel="Disconnect" busy={busy === "disconnect"} onCancel={() => setConfirm(null)}
-          onConfirm={() => act("disconnect", async () => { const r = await api<{ session: TherapySession }>(`/sessions/${sessionId}/vr`, { method: "DELETE" }); setData(r); setVrLive(null); setPairing(null); setConfirm(null); })}>
-          The headset will lose its link to this session. You can pair it again with a new code.
-        </ConfirmDialog>
+        <ConfirmDialog title={tr("Disconnect the VR application?")} confirmLabel={tr("Disconnect")} busy={busy === "disconnect"} onCancel={() => setConfirm(null)}
+          onConfirm={() => act("disconnect", async () => { const r = await api<{ session: TherapySession }>(`/sessions/${sessionId}/vr`, { method: "DELETE" }); setData(r); setVrLive(null); setPairing(null); setConfirm(null); })}>{tr("The headset will lose its link to this session. You can pair it again with a new code.")}</ConfirmDialog>
       )}
     </Shell>
   );
@@ -847,17 +948,17 @@ function PlanEditor({ session, scenes, busy, onSave }: { session: TherapySession
   }
   return (
     <form className="th-panel th-panel--auto" onSubmit={save} aria-labelledby="plan-title">
-      <h2 id="plan-title">Plan and scene</h2>
+      <h2 id="plan-title">{tr("Plan and scene")}</h2>
       <div className="th-form-grid">
-        <label className="th-field"><span>Date and time</span><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
-        <label className="th-field"><span>Planned length</span><select className="th-select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m} min</option>)}</select></label>
+        <label className="th-field"><span>{tr("Date and time")}</span><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+        <label className="th-field"><span>{tr("Planned length")}</span><select className="th-select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{tr("{0} min", [m])}</option>)}</select></label>
       </div>
-      <label className="th-field"><span>Goal for today (private)</span><textarea className="th-textarea" rows={2} maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} /></label>
-      <label className="th-field"><span>Scene</span>
-        <select className="th-select" value={sceneId} onChange={(e) => changeScene(e.target.value)}><option value="">No scene yet</option>{scenes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      <label className="th-field"><span>{tr("Goal for today (private)")}</span><textarea className="th-textarea" rows={2} maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} /></label>
+      <label className="th-field"><span>{tr("Scene")}</span>
+        <select className="th-select" value={sceneId} onChange={(e) => changeScene(e.target.value)}><option value="">{tr("No scene yet")}</option>{scenes.map((x) => <option key={x.id} value={x.id}>{tr(x.name)}</option>)}</select>
       </label>
       {sceneId && parameters.length > 0 && <SceneConfigEditor parameters={parameters} value={{ ...defaultsOf(parameters), ...config }} onChange={setConfig} />}
-      <button className="th-button th-button--light" disabled={busy}>{busy ? "Saving…" : "Save plan"}</button>
+      <button className="th-button th-button--light" disabled={busy}>{busy ? tr("Saving…") : tr("Save plan")}</button>
     </form>
   );
 }
@@ -866,35 +967,16 @@ function PlanSummary({ session }: { session: TherapySession }) {
   const parameters = session.sceneParameters ?? [];
   return (
     <section className="th-panel th-panel--auto" aria-labelledby="plan-title">
-      <h2 id="plan-title">Plan and scene</h2>
-      {session.goal && <p><strong>Goal:</strong> {session.goal}</p>}
+      <h2 id="plan-title">{tr("Plan and scene")}</h2>
+      {session.goal && <p><strong>{tr("Goal:")}</strong> {session.goal}</p>}
       {parameters.length > 0 && session.sceneConfig && (
-        <dl className="th-kv">{parameters.map((p) => <div key={p.key}><dt>{p.label}</dt><dd>{formatValue(p, session.sceneConfig![p.key] ?? p.default)}</dd></div>)}</dl>
+        <dl className="th-kv">{parameters.map((p) => <div key={p.key}><dt>{tr(p.label)}</dt><dd>{formatValue(p, session.sceneConfig![p.key] ?? p.default)}</dd></div>)}</dl>
       )}
-      {session.status === "IN_PROGRESS" && <p className="th-fineprint">Settings are locked during the session. Use “Adjust the scene” to send changes to the VR application.</p>}
+      {session.status === "IN_PROGRESS" && <p className="th-fineprint">{tr("Settings are locked during the session. Use “Adjust the scene” to send changes to the VR application.")}</p>}
     </section>
   );
 }
 
-/** Stage names per scene, as the VR app numbers them (see the scene catalog). */
-const STAGE_NAMES_BY_SCENE: Record<string, Record<number, string>> = {
-  "aquaphobia-poolside": {
-    1: "Watch the pool from 5 m", 2: "Walk to 2 m from the edge", 3: "Stand at the edge", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
-    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Look into deeper water", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
-  },
-  "aquaphobia-sea": {
-    1: "Watch the sea from the boardwalk", 2: "Walk onto the beach, to 2 m", 3: "Stand at the waterline", 4: "Sit as the waves reach the feet", 5: "Reach in and touch the water",
-    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Chest depth by the buoy line", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
-  },
-  "thalassophobia-deep-sea": {
-    1: "Watch the open sea from mid-platform", 2: "Walk toward the edge", 3: "Stand at the edge and look down", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
-    6: "First swim step (ankle deep)", 7: "Knee deep on the steps", 8: "Waist deep on the steps", 9: "Landing over deep water", 10: "Float over the deep water", 11: "Therapist-approved challenge",
-  },
-  "squalophobia-sharks": {
-    1: "Pictures of sharks", 2: "Small sharks far away behind glass", 3: "Small sharks close to the glass", 4: "Larger sharks behind glass", 5: "Larger sharks close to the glass",
-    6: "Walk through the shark tunnel", 7: "Big sharks over the tunnel", 8: "A fin far out at sea", 9: "Knee-deep, fin far out", 10: "Waist-deep, shark passing at a distance",
-  },
-};
 /** Scenes where a real-water behavioural test is a natural follow-up. */
 const WATER_SCENES = new Set(["aquaphobia-poolside", "aquaphobia-sea", "thalassophobia-deep-sea"]);
 
@@ -913,7 +995,8 @@ function ExposureMonitor({ session, events }: { session: TherapySession; events:
   const lastStage = stageEvents[stageEvents.length - 1];
   const configStage = typeof session.sceneConfig?.exposureStage === "number" ? Number(session.sceneConfig.exposureStage) : null;
   const stage = lastStage ? Number(lastStage.payload!.to) : configStage;
-  const end = session.endedAt ? new Date(session.endedAt).getTime() : now;
+  // The clock ticks every 5 s, so an event can be newer than it: times never run backwards.
+  const end = session.endedAt ? new Date(session.endedAt).getTime() : Math.max(now, ...vrEvents.map(at));
   const stageSince = lastStage ? at(lastStage) : session.startedAt ? new Date(session.startedAt).getTime() : null;
   const summaries = vrEvents.filter((e) => e.type === "vr.stage.summary");
   const sickness = vrEvents.filter((e) => e.type === "vr.cybersickness.reported").pop();
@@ -924,7 +1007,7 @@ function ExposureMonitor({ session, events }: { session: TherapySession; events:
     if (e.type === "vr.scene.started" || e.type === "vr.scene.resumed") runningSince ??= at(e);
     if ((e.type === "vr.scene.paused" || e.type === "vr.scene.stopped" || e.type === "vr.patient.stop_requested") && runningSince != null) { active += at(e) - runningSince; runningSince = null; }
   }
-  if (runningSince != null) active += end - runningSince;
+  if (runningSince != null) active += Math.max(0, end - runningSince);
   const activeMin = active / 60000;
 
   const stageSuds = stage != null ? suds.filter((x) => x.stage === stage) : [];
@@ -935,36 +1018,36 @@ function ExposureMonitor({ session, events }: { session: TherapySession; events:
 
   return (
     <section className="th-panel th-panel--auto" aria-labelledby="exposure-title" aria-live="polite">
-      <div className="th-panel-head"><h2 id="exposure-title">Exposure</h2>{stage != null && <span className="th-tag">Stage {stage}</span>}</div>
+      <div className="th-panel-head"><h2 id="exposure-title">{tr("Exposure")}</h2>{stage != null && <span className="th-tag">{tr("Stage {0}", [stage])}</span>}</div>
       <dl className="th-kv">
-        <div><dt>Current stage</dt><dd>{stage != null ? `${stage}. ${STAGE_NAMES[stage] ?? ""}` : "Not reported yet"}</dd></div>
-        <div><dt>Time in this stage</dt><dd>{stageSince != null && stage != null ? formatSeconds((end - stageSince) / 1000) : "—"}</dd></div>
-        <div><dt>Latest distress (SUDS)</dt><dd>{latest ? `${latest.value} / 100 · ${timeAgo(new Date(latest.at).toISOString())}` : "Not rated yet"}</dd></div>
-        <div><dt>Peak in this stage</dt><dd>{peakInStage != null ? `${peakInStage} / 100` : "—"}</dd></div>
-        <div><dt>Active exposure</dt><dd>{formatSeconds(active / 1000)} <small className="th-muted">(guide: 10–20 min{activeMin > 20 ? ", now over 20" : activeMin >= 10 ? ", in range" : ""})</small></dd></div>
-        <div><dt>Cybersickness</dt><dd>{sickness?.payload?.level ? String(sickness.payload.level) : "No report yet"}</dd></div>
-        <div><dt>Heart rate</dt><dd>Unavailable (no sensor connected)</dd></div>
+        <div><dt>{tr("Current stage")}</dt><dd>{stage != null ? `${stage}. ${tr(STAGE_NAMES[stage] ?? "")}` : tr("Not reported yet")}</dd></div>
+        <div><dt>{tr("Time in this stage")}</dt><dd>{stageSince != null && stage != null ? formatSeconds(Math.max(0, end - stageSince) / 1000) : "—"}</dd></div>
+        <div><dt>{tr("Latest distress (SUDS)")}</dt><dd>{latest ? `${latest.value} / 100 · ${timeAgo(new Date(latest.at).toISOString())}` : tr("Not rated yet")}</dd></div>
+        <div><dt>{tr("Peak in this stage")}</dt><dd>{peakInStage != null ? `${peakInStage} / 100` : "—"}</dd></div>
+        <div><dt>{tr("Active exposure")}</dt><dd>{formatSeconds(active / 1000)} <small className="th-muted">{tr("(guide: 10–20 min{0})", [activeMin > 20 ? tr(", now over 20") : activeMin >= 10 ? tr(", in range") : ""])}</small></dd></div>
+        <div><dt>{tr("Cybersickness")}</dt><dd>{sickness?.payload?.level ? tr(String(sickness.payload.level)) : tr("No report yet")}</dd></div>
+        <div><dt>{tr("Heart rate")}</dt><dd>{tr("Unavailable (no sensor connected)")}</dd></div>
       </dl>
       {suds.length > 0 && (
-        <div className="th-suds-chart" role="img" aria-label={`Distress ratings over the session: ${suds.map((x) => x.value).join(", ")}`}>
+        <div className="th-suds-chart" role="img" aria-label={tr("Distress ratings over the session: {0}", [suds.map((x) => x.value).join(", ")])}>
           <svg viewBox={`0 0 ${Math.max(suds.length - 1, 1) * 24 + 8} 64`} preserveAspectRatio="none" width="100%" height="64">
             <line x1="0" x2="100%" y1={60 - 30 / max * 56} y2={60 - 30 / max * 56} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
             <polyline fill="none" stroke="currentColor" strokeWidth="2" points={suds.map((x, i) => `${4 + i * 24},${60 - x.value / max * 56}`).join(" ")} />
-            {suds.map((x, i) => <circle key={i} cx={4 + i * 24} cy={60 - x.value / max * 56} r="3" fill="currentColor"><title>{`${x.value} / 100${x.stage != null ? `, stage ${x.stage}` : ""}`}</title></circle>)}
+            {suds.map((x, i) => <circle key={i} cx={4 + i * 24} cy={60 - x.value / max * 56} r="3" fill="currentColor"><title>{`${x.value} / 100${x.stage != null ? tr(", stage {0}", [x.stage]) : ""}`}</title></circle>)}
           </svg>
         </div>
       )}
-      {habituating && <Notice kind="info">Distress in this stage has dropped to half its peak or less. This may be habituation; you decide whether to stay or move on.</Notice>}
-      {sickness?.payload?.level === "strong" && <Notice kind="error">The patient reported strong discomfort (dizziness or nausea). Consider pausing or ending the session.</Notice>}
+      {habituating && <Notice kind="info">{tr("Distress in this stage has dropped to half its peak or less. This may be habituation; you decide whether to stay or move on.")}</Notice>}
+      {sickness?.payload?.level === "strong" && <Notice kind="error">{tr("The patient reported strong discomfort (dizziness or nausea). Consider pausing or ending the session.")}</Notice>}
       {summaries.length > 0 && (
         <>
-          <h3 className="th-subtitle">Stages so far</h3>
+          <h3 className="th-subtitle">{tr("Stages so far")}</h3>
           <ol className="th-events">
-            {summaries.map((e) => <li key={e.id}><span className="th-event-source is-vr_client">{String(e.payload?.stage ?? "?")}</span><span>{STAGE_NAMES[Number(e.payload?.stage)] ?? "Stage"} · {formatSeconds(Number(e.payload?.seconds ?? 0))}{typeof e.payload?.sudsFirst === "number" ? ` · SUDS ${e.payload.sudsFirst} → ${e.payload.sudsLast ?? "?"} (peak ${e.payload.sudsPeak ?? "?"})` : ""}</span><time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time></li>)}
+            {summaries.map((e) => <li key={e.id}><span className="th-event-source is-vr_client">{String(e.payload?.stage ?? "?")}</span><span>{tr(STAGE_NAMES[Number(e.payload?.stage)] ?? "Stage")} · {formatSeconds(Number(e.payload?.seconds ?? 0))}{typeof e.payload?.sudsFirst === "number" ? ` · ${tr("SUDS {0} (peak {1})", [fromTo(Number(e.payload.sudsFirst), String(e.payload.sudsLast ?? "?")), String(e.payload.sudsPeak ?? "?")])}` : ""}</span><time dateTime={e.createdAt}>{formatTime(e.createdAt)}</time></li>)}
           </ol>
         </>
       )}
-      <p className="th-fineprint">Moving on once distress falls below 30 / 100 is a common rule of thumb but is untested for these VR scenes; the decision stays yours. This module is evidence-informed, not evidence-based. Follow a session with real-life practice when the patient is ready.</p>
+      <p className="th-fineprint">{tr("Moving on once distress falls below 30 / 100 is a common rule of thumb but is untested for these VR scenes; the decision stays yours. This module is evidence-informed, not evidence-based. Follow a session with real-life practice when the patient is ready.")}</p>
     </section>
   );
 }
@@ -976,61 +1059,95 @@ function ResultsForm({ session, busy, onComplete, onSave }: { session: TherapySe
   const [share, setShare] = useState(session.summaryShared ?? false);
   const completed = session.status === "COMPLETED";
   const [realWater, setRealWater] = useState(session.realWaterTest ?? "");
+  const [observation, setObservation] = useState(session.observation ?? null);
   const aquatic = WATER_SCENES.has(session.scene?.slug ?? "");
-  const body = { anxietyPeak: peak, anxietyAfter: after, notes: notes.trim() || null, nextStep: nextStep || null, summaryShared: share, ...(aquatic ? { realWaterTest: realWater.trim() || null } : {}) };
+  const body = { anxietyPeak: peak, anxietyAfter: after, notes: notes.trim() || null, nextStep: nextStep || null, observation, summaryShared: share, ...(aquatic ? { realWaterTest: realWater.trim() || null } : {}) };
   const change = session.anxietyBefore != null && after != null ? after - session.anxietyBefore : null;
   return (
     <form className="th-panel th-panel--auto" onSubmit={(e) => { e.preventDefault(); if (completed) onSave(body); else onComplete(body); }} aria-labelledby="results-title">
-      <div className="th-panel-head"><h2 id="results-title">{completed ? "Session results" : "Finish the session"}</h2>{change != null && <span className="th-tag">Anxiety {change > 0 ? "+" : ""}{change}</span>}</div>
-      <p className="th-muted">Anxiety before: <strong>{session.anxietyBefore ?? "not recorded"}</strong>{session.anxietyBefore != null ? " / 10" : ""}</p>
-      <h3 className="th-subtitle">Peak anxiety (0–10)</h3>
-      <AnxietyScale label="Peak anxiety" value={peak} onChange={setPeak} />
-      <h3 className="th-subtitle">Anxiety at the end (0–10)</h3>
-      <AnxietyScale label="Anxiety after the session" value={after} onChange={setAfter} />
-      <label className="th-field"><span>Session notes (private)</span><textarea className="th-textarea" rows={4} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Write what you observed…" /></label>
-      {aquatic && <label className="th-field"><span>Real-water behavioural test (private, optional)</span><textarea className="th-textarea" rows={3} maxLength={2000} value={realWater} onChange={(e) => setRealWater(e.target.value)} placeholder="If you did one: how close to real water the patient went, how long they stayed, distress 0–100…" /></label>}
-      <label className="th-field"><span>Plan for next session</span><select className="th-select" value={nextStep} onChange={(e) => setNextStep(e.target.value)}><option value="">Not decided</option>{NEXT_STEPS.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}</select></label>
-      <label className="th-check-row"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span><strong>Share summary with patient</strong><small>Scene, duration and anxiety change. Your notes stay private.</small></span></label>
-      <button className="th-button th-button--primary" disabled={busy === "complete" || busy === "patch"}>{completed ? (busy === "patch" ? "Saving…" : "Save results") : busy === "complete" ? "Completing…" : "Complete session"}</button>
+      <div className="th-panel-head"><h2 id="results-title">{completed ? tr("Session results") : tr("Finish the session")}</h2>{change != null && <span className="th-tag">{tr("Anxiety {0}{1}", [change > 0 ? "+" : "", change])}</span>}</div>
+      <p className="th-muted">{tr("Anxiety before:")}{" "}<strong>{session.anxietyBefore ?? tr("not recorded")}</strong>{session.anxietyBefore != null ? " / 10" : ""}</p>
+      <h3 className="th-subtitle">{tr("Peak anxiety (0–10)")}</h3>
+      <AnxietyScale label={tr("Peak anxiety")} value={peak} onChange={setPeak} />
+      <h3 className="th-subtitle">{tr("Anxiety at the end (0–10)")}</h3>
+      <AnxietyScale label={tr("Anxiety after the session")} value={after} onChange={setAfter} />
+      <h3 className="th-subtitle">{tr("How the patient managed, in your view")}</h3>
+      <div className="th-segmented" role="radiogroup" aria-label={tr("How the patient managed, in your view")}>{OBSERVATIONS.map((o) => <button key={o.value} type="button" role="radio" aria-checked={observation === o.value} className={observation === o.value ? "is-active" : ""} onClick={() => setObservation(observation === o.value ? null : o.value)}>{tr(o.label)}</button>)}</div>
+      <p className="th-fineprint">{tr("Used, with the headset results, to suggest the next step. Your notes below are not.")}</p>
+      <label className="th-field"><span>{tr("Session notes (private)")}</span><textarea className="th-textarea" rows={4} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={tr("Write what you observed…")} /></label>
+      {aquatic && <label className="th-field"><span>{tr("Real-water behavioural test (private, optional)")}</span><textarea className="th-textarea" rows={3} maxLength={2000} value={realWater} onChange={(e) => setRealWater(e.target.value)} placeholder={tr("If you did one: how close to real water the patient went, how long they stayed, distress 0–100…")} /></label>}
+      <label className="th-field"><span>{tr("Plan for next session")}</span><select className="th-select" value={nextStep} onChange={(e) => setNextStep(e.target.value)}><option value="">{tr("Not decided")}</option>{NEXT_STEPS.map((n) => <option key={n.value} value={n.value}>{tr(n.label)}</option>)}</select></label>
+      <label className="th-check-row"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span><strong>{tr("Share summary with patient")}</strong><small>{tr("Scene, duration and anxiety change. Your notes stay private.")}</small></span></label>
+      <button className="th-button th-button--primary" disabled={busy === "complete" || busy === "patch"}>{completed ? (busy === "patch" ? tr("Saving…") : tr("Save results")) : busy === "complete" ? tr("Completing…") : tr("Complete session")}</button>
     </form>
   );
 }
 
-function LiveAdjust({ session, connected, commands, onSent }: { session: TherapySession; connected: boolean; commands: Command[]; onSent: () => void }) {
+function LiveAdjust({ session, connected, commands, onSent }: { session: TherapySession; connected: boolean; commands: Command[]; onSent: () => Promise<unknown> }) {
   const parameters = session.sceneParameters ?? [];
   const current = { ...defaultsOf(parameters), ...(session.sceneConfig ?? {}) };
-  const [draft, setDraft] = useState<SceneConfig>(current);
+  // Changes already sent but not answered yet count as done, so the same change can't be sent twice (list is newest first).
+  const sent = Object.fromEntries(commands.filter((c) => c.status === "APPROVED" || c.status === "DELIVERED").reverse().flatMap((c) => c.changes.map((x) => [x.parameter, x.value])));
+  const base = { ...current, ...sent } as SceneConfig;
+  const [edits, setEdits] = useState<SceneConfig>({}); // what the therapist changed here and hasn't sent
+  const draft = { ...base, ...edits };
+  const editsOf = (config: SceneConfig) => Object.fromEntries(Object.entries(config).filter(([k, v]) => base[k] !== v)) as SceneConfig;
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [changing, setChanging] = useState<string | null>(null); // the assistant's proposal being adjusted
+  const { guard, dialog } = useStageGate();
+  // When the headset reports a new value (for example after the patient's exit), an unsent edit of that setting is dropped. Others stay.
   const configKey = JSON.stringify(session.sceneConfig);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setDraft({ ...defaultsOf(parameters), ...(session.sceneConfig ?? {}) }); }, [configKey]);
-  const changes = Object.fromEntries(Object.entries(draft).filter(([k, v]) => current[k] !== v));
+  const running = useRef(current);
+  useEffect(() => {
+    const before = running.current; running.current = current;
+    setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k]) => before[k] === current[k])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configKey]);
+  const changes = editsOf(draft);
   const count = Object.keys(changes).length;
   async function send() {
-    setBusy(true); setError("");
-    try { await api(`/sessions/${session.id}/commands`, { body: { changes } }); onSent(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    await decide(changing ? `/${changing}/modify` : "", { changes });
   }
-  const label = (p: string) => parameters.find((x) => x.key === p)?.label ?? p;
+  async function decide(path: string, body: Record<string, unknown> = {}) {
+    setBusy(true); setError("");
+    try { await guard((overrideReason) => api(`/sessions/${session.id}/commands${path}`, { body: { ...body, ...(overrideReason ? { overrideReason } : {}) } })); await onSent(); if (!path || path.endsWith("/modify")) { setChanging(null); setEdits({}); } }
+    catch (err) { if (!(err instanceof OverrideCancelled)) setError(errorMessage(err)); } finally { setBusy(false); }
+  }
+  const proposals = commands.filter((c) => c.status === "PROPOSED");
+  const label = (p: string) => tr(parameters.find((x) => x.key === p)?.label ?? p);
   const fmt = (p: string, v: unknown) => { const def = parameters.find((x) => x.key === p); return def ? formatValue(def, v) : String(v); };
-  const STATUS: Record<string, string> = { PROPOSED: "Waiting for your approval", APPROVED: "Waiting for headset", DELIVERED: "Delivered", APPLIED: "Applied", REJECTED: "Rejected", EXPIRED: "Expired" };
+  const STATUS: Record<string, string> = { PROPOSED: tr("Waiting for your approval"), APPROVED: tr("Waiting for headset"), DELIVERED: tr("Delivered"), APPLIED: tr("Applied"), REJECTED: tr("Rejected"), EXPIRED: tr("Expired") };
   return (
     <section className="th-panel th-panel--auto" aria-labelledby="adjust-title">
-      <div className="th-panel-head"><h2 id="adjust-title">Adjust the scene</h2>{!connected && <span className="th-tag">Needs VR connection</span>}</div>
-      {!connected && <p className="th-muted">Changes can be sent only while the VR application is connected to this session.</p>}
-      <SceneConfigEditor parameters={parameters} value={draft} onChange={setDraft} disabled={!connected || busy} />
+      <div className="th-panel-head"><h2 id="adjust-title">{tr("Adjust the scene")}</h2>{!connected && <span className="th-tag">{tr("Needs VR connection")}</span>}</div>
+      {!connected && <p className="th-muted">{tr("Changes can be sent only while the VR application is connected to this session.")}</p>}
+      {proposals.map((c) => (
+        <div key={c.id} className="cl-gate-note" role="group" aria-label={tr("Change proposed by the assistant")}>
+          <strong>{tr("Change proposed by the assistant")}</strong>{c.instruction && <p dir="auto">{c.instruction}</p>}
+          <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}</li>)}</ul>
+          <div className="th-actions">
+            <button type="button" className="th-button th-button--primary th-button--small" disabled={!connected || busy} onClick={() => decide(`/${c.id}/approve`)}>{tr("Approve and send")}</button>
+            <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => { setEdits(Object.fromEntries(c.changes.map((x) => [x.parameter, x.value as number]))); setChanging(c.id); }}>{tr("Change it")}</button>
+            <button type="button" className="th-button th-button--danger th-button--small" disabled={busy} onClick={() => decide(`/${c.id}/reject`)}>{tr("Reject")}</button>
+          </div>
+        </div>
+      ))}
+      {changing && <Notice kind="info">{tr("The proposal is filled in below. Adjust it, then send it.")}</Notice>}
+      <SceneConfigEditor parameters={parameters} value={draft} onChange={(next) => setEdits(editsOf(next))} disabled={!connected || busy} />
       <Notice kind="error">{error}</Notice>
-      <button type="button" className="th-button th-button--primary" disabled={!connected || busy || count === 0} onClick={send}>{busy ? "Sending…" : count ? `Send ${count} change${count === 1 ? "" : "s"} to the headset` : "Send changes to the headset"}</button>
+      <button type="button" className="th-button th-button--primary" disabled={!connected || busy || count === 0} onClick={send}>{busy ? tr("Sending…") : count ? tr("Send changes to the headset ({0})", [count]) : tr("Send changes to the headset")}</button>
       {commands.length > 0 && (
         <ul className="th-command-list">{commands.slice(0, 6).map((c) => (
-          <li key={c.id}><span>{c.changes.map((x) => `${label(x.parameter)}: ${fmt(x.parameter, x.previous)} → ${fmt(x.parameter, x.value)}`).join(", ")}</span>
-            <span className={`th-command-status is-${c.status.toLowerCase()}`}>{c.status === "FAILED" ? `Failed${c.failureReason ? `: ${c.failureReason}` : ""}` : STATUS[c.status] ?? c.status}</span></li>
+          <li key={c.id}><span>{c.changes.map((x) => `${label(x.parameter)}: ${fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}`).join(", ")}</span>
+            <span className={`th-command-status is-${c.status.toLowerCase()}`}>{c.status === "FAILED" ? `${tr("Failed")}${c.failureReason ? `: ${c.failureReason}` : ""}` : STATUS[c.status] ?? c.status}</span></li>
         ))}</ul>
       )}
+      {dialog}
     </section>
   );
 }
 
-function AssistantPanel({ sessionId, hasScene }: { sessionId: string; hasScene: boolean }) {
+function AssistantPanel({ sessionId, hasScene, sceneSlug }: { sessionId: string; hasScene: boolean; sceneSlug?: string }) {
   const status = useApi<{ configured: boolean; provider: string | null }>("/assistant/status");
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<{ from: "you" | "system"; text: string }[]>([]);
@@ -1041,24 +1158,24 @@ function AssistantPanel({ sessionId, hasScene }: { sessionId: string; hasScene: 
     setMessages((m) => [...m, { from: "you", text: instruction }]); setText(""); setBusy(true);
     try {
       const r = await api<{ result: { kind: string; message?: string; summary?: string } }>(`/sessions/${sessionId}/assistant`, { body: { instruction } });
-      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? `Proposed: ${r.result.summary}. Approve it under “Adjust the scene”.` : r.result.message ?? "" }]);
+      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? tr("Proposed: {0}. Approve it under “Adjust the scene”.", [r.result.summary]) : r.result.message ?? "" }]);
     } catch (err) {
       setMessages((m) => [...m, { from: "system", text: errorMessage(err) }]);
     } finally { setBusy(false); }
   }
   return (
     <section className="th-panel th-panel--auto th-assistant" aria-labelledby="assistant-title">
-      <div className="th-panel-head"><h2 id="assistant-title">✦ AI scene assistant</h2><span className="th-tag">{configured ? "You approve every change" : "Coming soon"}</span></div>
-      {!configured && <p className="th-muted">The AI assistant isn't connected yet. When it is, it will turn your instructions into scene changes that you review and approve before anything reaches the headset. Until then, no AI responses are shown and nothing is sent.</p>}
+      <div className="th-panel-head"><h2 id="assistant-title">{tr("✦ AI scene assistant")}</h2><span className="th-tag">{configured ? tr("You approve every change") : tr("Coming soon")}</span></div>
+      {!configured && <p className="th-muted">{tr("The AI assistant isn't connected yet. When it is, it will turn your instructions into scene changes that you review and approve before anything reaches the headset. Until then, no AI responses are shown and nothing is sent.")}</p>}
       <div className="th-chat" aria-live="polite">
-        {messages.length === 0 && <p className="th-fineprint">Examples of instructions it will understand:</p>}
-        {messages.length === 0 && <div className="th-chip-row">{EXAMPLES.map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(e)}>{e}</button>)}</div>}
-        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>MindWell: </strong>}{m.text}</p>)}
+        {messages.length === 0 && <p className="th-fineprint">{tr("Examples of instructions it will understand:")}</p>}
+        {messages.length === 0 && <div className="th-chip-row">{(EXAMPLES[sceneSlug ?? ""] ?? []).map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(tr(e))}>{tr(e)}</button>)}</div>}
+        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindWell:")}{" "}</strong>}{m.text}</p>)}
       </div>
       <form className="th-chat-form" onSubmit={send}>
-        <label className="th-sr" htmlFor="assistant-input">Instruction for the AI scene assistant</label>
-        <input id="assistant-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={hasScene ? "Ask the assistant to change the scene…" : "Choose a scene first"} disabled={busy || !hasScene} />
-        <button className="th-button th-button--primary th-button--small" disabled={busy || !hasScene || text.trim().length < 3}>{busy ? "…" : "Send"}</button>
+        <label className="th-sr" htmlFor="assistant-input">{tr("Instruction for the AI scene assistant")}</label>
+        <input id="assistant-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={hasScene ? tr("Ask the assistant to change the scene…") : tr("Choose a scene first")} disabled={busy || !hasScene} />
+        <button className="th-button th-button--primary th-button--small" disabled={busy || !hasScene || text.trim().length < 3}>{busy ? "…" : tr("Send")}</button>
       </form>
     </section>
   );
@@ -1082,15 +1199,18 @@ export default function Therapist() {
         if (route === "/therapist/profile") return <EditProfile user={user} />;
         if (route === "/therapist/settings") return <Settings user={user} />;
         if (route === "/therapist/scenes" || route === "/therapist/vr") return <SceneLibrary user={user} />;
+        if (route === "/therapist/approvals") return <ApprovalsPage user={user} />;
         if (route === "/therapist/patients") return <Patients user={user} search={search} />;
         if (route === "/therapist/sessions/new") return <NewSession user={user} search={search} />;
         let m = route.match(/^\/therapist\/patients\/requests\/([\w-]{36})$/);
         if (m) return <RequestStatus key={m[1]} user={user} linkId={m[1]!} />;
+        m = route.match(/^\/therapist\/patients\/([\w-]{36})\/progress$/);
+        if (m) return <ProgressPage key={m[1]} user={user} patientId={m[1]!} search={search} />;
         m = route.match(/^\/therapist\/patients\/([\w-]{36})$/);
         if (m) return <PatientPage key={m[1]} user={user} patientId={m[1]!} />;
         m = route.match(/^\/therapist\/sessions\/([\w-]{36})$/);
         if (m) return <SessionPage key={m[1]} user={user} sessionId={m[1]!} />;
-        return <Shell user={user} tab="none"><div className="th-result"><h1>Page not found</h1><p>This page doesn't exist.</p><Link className="th-button th-button--light" href="/therapist">Back to dashboard</Link></div></Shell>;
+        return <Shell user={user} tab="none"><div className="th-result"><h1>{tr("Page not found")}</h1><p>{tr("This page doesn't exist.")}</p><Link className="th-button th-button--light" href="/therapist">{tr("Back to dashboard")}</Link></div></Shell>;
       }}
     </RequireRole>
   );
