@@ -6,21 +6,31 @@ import { Prisma } from "../generated/prisma/client.js";
 import type { SessionStatus } from "../generated/prisma/client.js";
 import { HttpError, conflict, defined, forbidden, notFound, param, parse } from "../lib/http.js";
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
+import { requirePermission } from "../lib/permissions.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
 import { notify } from "../services/notify.js";
-import { getActiveScene, sceneParameters } from "../services/scenes.js";
+import { getActiveScene, requireHeadsetScene, sceneParameters } from "../services/scenes.js";
+import { recordEvent } from "../services/events.js";
+import { realEnd } from "../services/unfinished.js";
 import { validateConfig, defaultConfig } from "../scenes/catalog.js";
 import type { SceneConfig } from "../scenes/catalog.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { publish, subscribe } from "../services/sessionHub.js";
 import { getAssistantProvider } from "../services/assistant/index.js";
+import { SYSTEM_ACTOR, actorOf, audit, auditView } from "../services/audit.js";
+import { hasActiveLink } from "../services/access.js";
+import { authorizeLevel, createRecommendation, recordAuthorization, refreshOutcome } from "../services/clinical.js";
+import type { Language } from "../services/clinical.js";
+import { exposureLevel, requestedLevel } from "../services/exposure.js";
+import { therapistOverview } from "../services/progress.js";
+import { planFromRecommendation } from "../services/recommendations.js";
 
 const router = Router();
 router.use(authenticate);
 
 export const sessionInclude = {
-  scene: { select: { id: true, slug: true, name: true, category: true, parameters: true } },
+  scene: { select: { id: true, slug: true, name: true, category: true, headsetAvailable: true, parameters: true } },
   therapist: { select: { id: true, firstName: true, lastName: true, therapistProfile: { select: { professionalTitle: true } } } },
   patient: { select: { id: true, firstName: true, lastName: true, patientProfile: { select: { patientCode: true } } } },
 } satisfies Prisma.TherapySessionInclude;
@@ -57,6 +67,11 @@ export function serializeSession(s: SessionWithRelations, role: string) {
       notes: s.notes,
       realWaterTest: s.realWaterTest,
       nextStep: s.nextStep,
+      observation: s.observation,
+      feedback: s.feedbackAt ? { pace: s.feedbackPace, note: s.feedbackNote, at: s.feedbackAt } : null,
+      authorizedLevel: s.authorizedLevel,
+      hasResults: s.exposureSummary != null,
+      needsReview: s.needsReviewAt != null,
       summaryShared: s.summaryShared,
       durationMinutes: minutesBetween(s.startedAt, s.endedAt),
       vr: {
@@ -74,6 +89,7 @@ export function serializeSession(s: SessionWithRelations, role: string) {
   const shared = s.status === "COMPLETED" && s.summaryShared;
   return {
     ...base,
+    feedback: s.feedbackAt ? { pace: s.feedbackPace, note: s.feedbackNote, at: s.feedbackAt } : null,
     summary: shared
       ? { durationMinutes: minutesBetween(s.startedAt, s.endedAt), anxietyBefore: s.anxietyBefore, anxietyAfter: s.anxietyAfter, anxietyPeak: s.anxietyPeak }
       : null,
@@ -89,12 +105,18 @@ async function loadOwnSession(req: AuthRequest, id: string) {
   return session;
 }
 
-async function recordEvent(sessionId: string, source: "THERAPIST" | "VR_CLIENT" | "SYSTEM", type: string, payload?: Prisma.InputJsonValue) {
-  const event = await prisma.sessionEvent.create({ data: { sessionId, source, type, ...(payload !== undefined ? { payload } : {}) } });
-  publish(sessionId, { type: "session.event", event: { id: event.id, source: event.source, type: event.type, payload: event.payload, createdAt: event.createdAt.toISOString() } });
-  return event;
+/** Like loadOwnSession, for data and actions that also need the patient's current permission. */
+async function loadAccessibleSession(req: AuthRequest, id: string) {
+  const session = await loadOwnSession(req, id);
+  if (req.user!.role === "THERAPIST" && !(await hasActiveLink(session.therapistId, session.patientId))) throw notFound("Session");
+  return session;
 }
-export { recordEvent };
+const requestLanguage = (req: AuthRequest): Language => (req.acceptsLanguages("en", "ar") === "ar" ? "ar" : "en");
+const overrideReason = z.string().trim().min(10, "Explain the reason in at least 10 characters").max(1000).optional();
+/** The exposure level a plan starts with. In a plan the stage decides depth and distance, so only the level counts. */
+const plannedLevel = (session: { scene: { parameters: unknown } | null; sceneConfig: unknown }) =>
+  session.scene ? exposureLevel(sceneParameters(session.scene), session.sceneConfig as SceneConfig | null) : 1;
+const gateTarget = (session: { therapistId: string; patientId: string; sceneId: string | null }) => ({ therapistId: session.therapistId, patientId: session.patientId, sceneId: session.sceneId! });
 
 const requireStatus = (session: { status: SessionStatus }, allowed: SessionStatus[], action: string) => {
   if (!allowed.includes(session.status)) throw conflict(`You can't ${action} a session that is ${session.status.toLowerCase().replace("_", " ")}.`, "INVALID_STATUS");
@@ -116,8 +138,10 @@ router.get("/dashboard", async (req: AuthRequest, res) => {
   const dayEnd = new Date(safeStart.getTime() + 24 * 3600_000);
   if (role === "THERAPIST") {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const [profile, today, upcoming, activePatients, pendingRequests, completedThisMonth] = await Promise.all([
+    const [profile, overview, unfinished, today, upcoming, activePatients, pendingRequests, completedThisMonth] = await Promise.all([
       prisma.therapistProfile.findUnique({ where: { userId: sub }, select: { verificationStatus: true } }),
+      therapistOverview(sub),
+      prisma.therapySession.findMany({ where: { therapistId: sub, status: "IN_PROGRESS", needsReviewAt: { not: null } }, orderBy: { startedAt: "asc" }, include: sessionInclude }),
       prisma.therapySession.findMany({ where: { therapistId: sub, scheduledAt: { gte: safeStart, lt: dayEnd }, status: { in: ["SCHEDULED", "IN_PROGRESS", "COMPLETED"] } }, orderBy: { scheduledAt: "asc" }, include: sessionInclude }),
       prisma.therapySession.findMany({ where: { therapistId: sub, scheduledAt: { gte: dayEnd }, status: "SCHEDULED" }, orderBy: { scheduledAt: "asc" }, take: 5, include: sessionInclude }),
       prisma.therapistPatientLink.count({ where: { therapistId: sub, status: "ACTIVE" } }),
@@ -127,13 +151,17 @@ router.get("/dashboard", async (req: AuthRequest, res) => {
     return res.json({
       verificationStatus: profile?.verificationStatus ?? "INCOMPLETE",
       stats: { sessionsToday: today.filter((s) => s.status !== "COMPLETED").length, activePatients, pendingRequests, completedThisMonth },
+      approvals: overview.approvals,
+      patientProgress: overview.patients,
+      unfinished: unfinished.filter((s) => overview.patients.some((p) => p.patientId === s.patientId)).map((s) => serializeSession(s, role)),
       today: today.map((s) => serializeSession(s, role)),
       upcoming: upcoming.map((s) => serializeSession(s, role)),
     });
   }
   if (role === "PATIENT") {
-    const [profile, upcoming, completed, pendingRequests, therapists] = await Promise.all([
+    const [profile, openHomework, upcoming, completed, pendingRequests, therapists] = await Promise.all([
       prisma.patientProfile.findUnique({ where: { userId: sub }, select: { patientCode: true } }),
+      prisma.homeworkTask.findMany({ where: { patientId: sub, status: { in: ["ASSIGNED", "IN_PROGRESS"] } }, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: 3, select: { id: true, title: true, category: true, status: true, dueAt: true } }),
       prisma.therapySession.findMany({ where: { patientId: sub, status: { in: ["SCHEDULED", "IN_PROGRESS"] }, scheduledAt: { gte: new Date(now.getTime() - 3 * 3600_000) } }, orderBy: { scheduledAt: "asc" }, take: 5, include: sessionInclude }),
       prisma.therapySession.findMany({ where: { patientId: sub, status: "COMPLETED" }, orderBy: { endedAt: "desc" }, include: sessionInclude }),
       prisma.therapistPatientLink.count({ where: { patientId: sub, status: "PENDING" } }),
@@ -144,6 +172,7 @@ router.get("/dashboard", async (req: AuthRequest, res) => {
       patientCode: profile?.patientCode ?? null,
       pendingRequests,
       activeTherapists: therapists,
+      homework: openHomework,
       upcoming: upcoming.map((s) => serializeSession(s, role)),
       recent: completed.slice(0, 3).map((s) => serializeSession(s, role)),
       progress: {
@@ -188,6 +217,8 @@ const createSchema = z.object({
   plannedMinutes: z.number().int().min(5).max(180).optional(),
   goal: z.string().trim().max(500).nullable().optional(),
   sceneConfig: z.record(z.string(), z.unknown()).optional(),
+  // An approved recommendation to start the plan from.
+  recommendationId: z.string().uuid().optional(),
 }).strict();
 
 const therapistOnly = [authorize("THERAPIST"), requireVerifiedTherapist];
@@ -198,18 +229,32 @@ router.post("/sessions", ...therapistOnly, async (req: AuthRequest, res) => {
   const link = await prisma.therapistPatientLink.findUnique({ where: { therapistId_patientId: { therapistId: req.user!.sub, patientId: input.patientId } } });
   if (link?.status !== "ACTIVE") throw forbidden("You can schedule sessions only with patients who accepted your request.", "PATIENT_NOT_LINKED");
   let sceneConfig: SceneConfig | undefined;
-  if (input.sceneId) sceneConfig = configFor(await getActiveScene(input.sceneId), input.sceneConfig);
-  const session = await prisma.therapySession.create({
+  const recommendation = input.recommendationId ? await planFromRecommendation(req.user!.sub, input.patientId, input.recommendationId) : null;
+  if (recommendation) {
+    if (input.sceneId && input.sceneId !== recommendation.sceneId) throw new HttpError(400, "The recommendation is for a different scene", "VALIDATION_ERROR");
+    input.sceneId = recommendation.sceneId;
+    sceneConfig = configFor(requireHeadsetScene(await getActiveScene(recommendation.sceneId)), input.sceneConfig, recommendation.config);
+  } else if (input.sceneId) sceneConfig = configFor(requireHeadsetScene(await getActiveScene(input.sceneId)), input.sceneConfig);
+  const session = await prisma.$transaction(async (tx) => {
+    const created = await tx.therapySession.create({
     data: {
       therapistId: req.user!.sub, patientId: input.patientId, scheduledAt: input.scheduledAt,
       ...(input.sceneId && sceneConfig ? { sceneId: input.sceneId, sceneConfig } : {}),
       ...(input.plannedMinutes ? { plannedMinutes: input.plannedMinutes } : {}),
       ...(input.goal ? { goal: input.goal } : {}),
+      ...(recommendation?.authorizedLevel ? { authorizedLevel: recommendation.authorizedLevel } : {}),
     },
     include: sessionInclude,
+    });
+    if (recommendation) {
+      const applied = await tx.exposureRecommendation.updateMany({ where: { id: recommendation.id, appliedSessionId: null }, data: { appliedSessionId: created.id } });
+      if (!applied.count) throw conflict("This recommendation was already used in a session.", "ALREADY_APPLIED");
+    }
+    await audit(tx, actorOf(req), { action: "session.created", entityType: "TherapySession", entityId: created.id, patientId: created.patientId, ...(recommendation ? { metadata: { recommendationId: recommendation.id } } : {}) });
+    return created;
   });
   await recordEvent(session.id, "THERAPIST", "session.created");
-  await notify(input.patientId, "session.scheduled", "New session scheduled", `${fullName(session.therapist)} scheduled a session for ${session.scheduledAt.toISOString()}.`, `/patient/sessions/${session.id}`);
+  await notify(input.patientId, "session.scheduled", "New session scheduled", `${fullName(session.therapist)} scheduled a session for ${session.scheduledAt.toISOString()}.`, `/patient/sessions/${session.id}`, { name: fullName(session.therapist), at: session.scheduledAt.toISOString() });
   res.status(201).json({ session: serializeSession(session, "THERAPIST") });
 });
 
@@ -231,6 +276,8 @@ const updateSchema = z.object({
   realWaterTest: z.string().trim().max(2000).nullable().optional(),
   nextStep: z.enum(["REPEAT", "RAISE", "LOWER", "OTHER"]).nullable().optional(),
   summaryShared: z.boolean().optional(),
+  observation: z.enum(["CALM", "COPING", "AVOIDANT", "OVERWHELMED"]).nullable().optional(),
+  overrideReason,
 }).strict();
 
 router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) => {
@@ -239,7 +286,7 @@ router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) =>
   requireStatus(session, ["SCHEDULED", "IN_PROGRESS", "COMPLETED"], "edit");
   const planning = ["scheduledAt", "plannedMinutes", "goal", "sceneId", "sceneConfig"].filter((k) => k in input);
   const preparation = ["checklist", "anxietyBefore"].filter((k) => k in input);
-  const results = ["anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared"].filter((k) => k in input);
+  const results = ["anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared", "observation"].filter((k) => k in input);
   if (planning.length && session.status !== "SCHEDULED") throw conflict("The plan and scene settings can be changed only before the session starts. During a session, send scene changes to the VR application instead.", "INVALID_STATUS");
   if (preparation.length && session.status === "COMPLETED") throw conflict("Preparation can't be changed after the session ended.", "INVALID_STATUS");
   if (results.length && session.status === "SCHEDULED") throw conflict("Results can be recorded once the session has started.", "INVALID_STATUS");
@@ -252,6 +299,7 @@ router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) =>
     if (input.sceneId === null) { data.scene = { disconnect: true }; data.sceneConfig = Prisma.DbNull; }
     else {
       const scene = await getActiveScene(input.sceneId);
+      if (scene.id !== session.sceneId) requireHeadsetScene(scene);
       data.scene = { connect: { id: scene.id } };
       data.sceneConfig = configFor(scene, input.sceneConfig, scene.id === session.sceneId ? (session.sceneConfig as SceneConfig | null) : null);
     }
@@ -260,30 +308,75 @@ router.patch("/sessions/:id", ...therapistOnly, async (req: AuthRequest, res) =>
     data.sceneConfig = configFor(session.scene, input.sceneConfig, session.sceneConfig as SceneConfig | null);
   }
   if (input.checklist) data.checklist = input.checklist;
-  for (const key of ["anxietyBefore", "anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared"] as const) {
+  for (const key of ["anxietyBefore", "anxietyPeak", "anxietyAfter", "notes", "realWaterTest", "nextStep", "summaryShared", "observation"] as const) {
     if (input[key] !== undefined) (data as Record<string, unknown>)[key] = input[key];
   }
-  const updated = await prisma.therapySession.update({ where: { id: session.id }, data, include: sessionInclude });
+  // Another scene has its own levels, so an earlier authorisation no longer applies.
+  if (input.sceneId !== undefined && input.sceneId !== session.sceneId) data.authorizedLevel = null;
+  // A headset loads the plan when it pairs, so once one is waiting or connected a higher level must pass the gate now.
+  const level = data.sceneConfig && data.sceneConfig !== Prisma.DbNull
+    ? plannedLevel({ scene: input.sceneId ? await getActiveScene(input.sceneId) : session.scene, sceneConfig: data.sceneConfig }) : null;
+  const authorization = level != null && ["WAITING", "CONNECTED"].includes(effectiveVrStatus(session))
+    ? await authorizeLevel({ ...gateTarget({ ...session, sceneId: input.sceneId ?? session.sceneId }), level, authorizedLevel: data.authorizedLevel === null ? null : session.authorizedLevel, overrideReason: input.overrideReason }) : null;
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.therapySession.update({ where: { id: session.id }, data });
+    if (authorization) await recordAuthorization(tx, actorOf(req), session, authorization, "plan");
+    // Which fields changed, never their content.
+    await audit(tx, actorOf(req), { action: "session.updated", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, metadata: { fields: Object.keys(input).filter((k) => k !== "overrideReason") } });
+    return tx.therapySession.findUniqueOrThrow({ where: { id: session.id }, include: sessionInclude });
+  });
+  if (input.observation !== undefined && updated.status === "COMPLETED") await refreshPendingRecommendation(updated.id);
   if (input.scheduledAt && input.scheduledAt.getTime() !== session.scheduledAt.getTime()) {
-    await notify(session.patientId, "session.rescheduled", "Session rescheduled", `Your session with ${fullName(session.therapist)} moved to ${input.scheduledAt.toISOString()}.`, `/patient/sessions/${session.id}`);
+    await notify(session.patientId, "session.rescheduled", "Session rescheduled", `Your session with ${fullName(session.therapist)} moved to ${input.scheduledAt.toISOString()}.`, `/patient/sessions/${session.id}`, { name: fullName(session.therapist), at: input.scheduledAt.toISOString() });
   }
   if (input.summaryShared && !session.summaryShared && updated.status === "COMPLETED") {
-    await notify(session.patientId, "session.summary", "Session summary available", `${fullName(session.therapist)} shared the summary of your session.`, `/patient/sessions/${session.id}`);
+    await notify(session.patientId, "session.summary", "Session summary available", `${fullName(session.therapist)} shared the summary of your session.`, `/patient/sessions/${session.id}`, { name: fullName(session.therapist) });
   }
   res.json({ session: serializeSession(updated, "THERAPIST") });
+});
+
+/** New information about a session (observation, the patient's feedback) updates its recommendation while it is undecided. */
+async function refreshPendingRecommendation(sessionId: string) {
+  const pending = await prisma.exposureRecommendation.findFirst({ where: { sourceSessionId: sessionId, status: "PENDING" } });
+  if (pending) await createRecommendation(pending.therapistId, pending.patientId, pending.sceneId, SYSTEM_ACTOR);
+}
+
+/* The patient's own feedback on a finished session. */
+router.post("/sessions/:id/feedback", requirePermission("feedback:give"), async (req: AuthRequest, res) => {
+  const session = await loadOwnSession(req, param(req, "id"));
+  requireStatus(session, ["COMPLETED"], "give feedback on");
+  const input = parse(z.object({ pace: z.enum(["SLOWER", "SAME", "FASTER"]), note: z.string().trim().max(1000).nullable().optional() }).strict(), req.body);
+  const updated = await prisma.$transaction(async (tx) => {
+    await audit(tx, actorOf(req), { action: "feedback.given", entityType: "TherapySession", entityId: session.id, patientId: session.patientId });
+    return tx.therapySession.update({ where: { id: session.id }, data: { feedbackPace: input.pace, feedbackNote: input.note || null, feedbackAt: new Date() }, include: sessionInclude });
+  });
+  if (await hasActiveLink(session.therapistId, session.patientId)) {
+    await refreshPendingRecommendation(session.id);
+    if (!session.feedbackAt) await notify(session.therapistId, "feedback.received", "Session feedback received", `${fullName(session.patient)} gave feedback on their session.`, `/therapist/sessions/${session.id}`, { name: fullName(session.patient) });
+  }
+  res.json({ session: serializeSession(updated, "PATIENT") });
 });
 
 /* -------------------------------- lifecycle -------------------------------- */
 
 router.post("/sessions/:id/start", ...therapistOnly, async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
+  const session = await loadAccessibleSession(req, param(req, "id"));
   requireStatus(session, ["SCHEDULED"], "start");
-  if (!session.sceneId) throw new HttpError(400, "Choose a scene before starting the session.", "NO_SCENE");
+  if (!session.scene) throw new HttpError(400, "Choose a scene before starting the session.", "NO_SCENE");
+  requireHeadsetScene(session.scene);
   const checklist = session.checklist as Record<string, boolean> | null;
   if (!checklist?.consent || !checklist.healthScreening || !checklist.stopSignal) {
     throw new HttpError(400, "Confirm consent, health screening and the stop signal before starting.", "CHECKLIST_INCOMPLETE");
   }
-  const updated = await prisma.therapySession.update({ where: { id: session.id }, data: { status: "IN_PROGRESS", startedAt: new Date() }, include: sessionInclude });
+  const input = parse(z.object({ overrideReason }).strict(), req.body ?? {});
+  const authorization = await authorizeLevel({ ...gateTarget(session), level: plannedLevel(session), authorizedLevel: session.authorizedLevel, overrideReason: input.overrideReason });
+  const updated = await prisma.$transaction(async (tx) => {
+    const started = await tx.therapySession.updateMany({ where: { id: session.id, status: "SCHEDULED" }, data: { status: "IN_PROGRESS", startedAt: new Date() } });
+    if (!started.count) throw conflict("This session was already started.", "INVALID_STATUS");
+    await recordAuthorization(tx, actorOf(req), session, authorization, "start");
+    await audit(tx, actorOf(req), { action: "session.started", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, metadata: { level: plannedLevel(session) } });
+    return tx.therapySession.findUniqueOrThrow({ where: { id: session.id }, include: sessionInclude });
+  });
   await recordEvent(session.id, "THERAPIST", "session.started");
   publish(session.id, { type: "session.updated", status: "IN_PROGRESS" });
   res.json({ session: serializeSession(updated, "THERAPIST") });
@@ -297,29 +390,37 @@ const completeSchema = z.object({
   realWaterTest: z.string().trim().max(2000).nullable().optional(),
   nextStep: z.enum(["REPEAT", "RAISE", "LOWER", "OTHER"]).nullable().optional(),
   summaryShared: z.boolean().optional(),
+  observation: z.enum(["CALM", "COPING", "AVOIDANT", "OVERWHELMED"]).nullable().optional(),
 }).strict();
 
 router.post("/sessions/:id/complete", ...therapistOnly, async (req: AuthRequest, res) => {
   const session = await loadOwnSession(req, param(req, "id"));
   requireStatus(session, ["IN_PROGRESS"], "complete");
   const input = parse(completeSchema, req.body ?? {});
+  // A session that was left open did not last until now.
+  const endedAt = session.needsReviewAt ? await realEnd(session) : new Date();
   const [updated] = await prisma.$transaction([
     prisma.therapySession.update({
       where: { id: session.id },
       data: {
-        ...defined(input), status: "COMPLETED", endedAt: new Date(),
+        ...defined(input), status: "COMPLETED", endedAt, needsReviewAt: null,
         // End the VR link: issued VR tokens stop working.
         vrTokenVersion: { increment: 1 }, vrPairingCodeHash: null, vrPairingExpiresAt: null,
         vrStatus: session.vrStatus === "CONNECTED" ? "DISCONNECTED" : "NOT_CONNECTED", vrClientState: null,
       },
       include: sessionInclude,
     }),
-    prisma.sceneCommand.updateMany({ where: { sessionId: session.id, status: { in: ["PROPOSED", "APPROVED", "DELIVERED"] } }, data: { status: "EXPIRED", completedAt: new Date() } }),
+    prisma.sceneCommand.updateMany({ where: { sessionId: session.id, status: { in: ["PROPOSED", "APPROVED", "DELIVERED", "UNCONFIRMED"] } }, data: { status: "EXPIRED", completedAt: new Date() } }),
+    prisma.auditLog.create({ data: { actorId: req.user!.sub, actorRole: req.user!.role, action: "session.completed", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, ip: req.ip ?? null } }),
   ]);
   await recordEvent(session.id, "THERAPIST", "session.completed");
+  // Results, report draft and recommendation. A failure here must not undo the completed session; all three can be made again.
+  if (await hasActiveLink(session.therapistId, session.patientId)) {
+    await refreshOutcome(session.id, requestLanguage(req)).catch((error) => console.error("Could not prepare the session results:", error));
+  }
   publish(session.id, { type: "session.updated", status: "COMPLETED" });
   publish(session.id, { type: "vr.status", vrStatus: effectiveVrStatus(updated), vrLastSeenAt: updated.vrLastSeenAt?.toISOString() ?? null, vrDeviceName: updated.vrDeviceName, vrClientState: null });
-  if (updated.summaryShared) await notify(session.patientId, "session.summary", "Session summary available", `${fullName(session.therapist)} shared the summary of your session.`, `/patient/sessions/${session.id}`);
+  if (updated.summaryShared) await notify(session.patientId, "session.summary", "Session summary available", `${fullName(session.therapist)} shared the summary of your session.`, `/patient/sessions/${session.id}`, { name: fullName(session.therapist) });
   res.json({ session: serializeSession(updated, "THERAPIST") });
 });
 
@@ -338,10 +439,12 @@ router.post("/sessions/:id/cancel", authorize("THERAPIST", "PATIENT"), async (re
     include: sessionInclude,
   });
   await recordEvent(session.id, byTherapist ? "THERAPIST" : "SYSTEM", "session.cancelled", { by: req.user!.role });
+  await audit(prisma, actorOf(req), { action: "session.cancelled", entityType: "TherapySession", entityId: session.id, patientId: session.patientId });
   await notify(
     byTherapist ? session.patientId : session.therapistId, "session.cancelled", "Session cancelled",
     byTherapist ? `${fullName(session.therapist)} cancelled your session.` : `${fullName(session.patient)} cancelled their session.`,
     byTherapist ? `/patient/sessions/${session.id}` : `/therapist/sessions/${session.id}`,
+    { name: fullName(byTherapist ? session.therapist : session.patient), by: req.user!.role },
   );
   res.json({ session: serializeSession(updated, req.user!.role) });
 });
@@ -352,16 +455,24 @@ const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const hashPairingCode = (code: string) => createHash("sha256").update(code.toUpperCase()).digest("hex");
 
 router.post("/sessions/:id/vr/pairing", ...therapistOnly, async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
+  const session = await loadAccessibleSession(req, param(req, "id"));
   requireStatus(session, ["SCHEDULED", "IN_PROGRESS"], "connect a headset to");
-  if (!session.sceneId) throw new HttpError(400, "Choose a scene before connecting the VR application.", "NO_SCENE");
+  if (!session.scene) throw new HttpError(400, "Choose a scene before connecting the VR application.", "NO_SCENE");
+  requireHeadsetScene(session.scene);
   if (effectiveVrStatus(session) === "CONNECTED") throw conflict("A VR application is already connected to this session. Disconnect it first.", "VR_ALREADY_CONNECTED");
+  // The headset loads the plan as soon as it pairs, so the gate is checked here as well as at the start.
+  const input = parse(z.object({ overrideReason }).strict(), req.body ?? {});
+  const authorization = await authorizeLevel({ ...gateTarget(session), level: plannedLevel(session), authorizedLevel: session.authorizedLevel, overrideReason: input.overrideReason });
   const code = Array.from({ length: 6 }, () => PAIRING_ALPHABET[randomInt(PAIRING_ALPHABET.length)]).join("");
   const expiresAt = new Date(Date.now() + 10 * 60_000);
-  const updated = await prisma.therapySession.update({
-    where: { id: session.id },
-    data: { vrPairingCodeHash: hashPairingCode(code), vrPairingExpiresAt: expiresAt, vrStatus: "WAITING", vrTokenVersion: { increment: 1 } },
-    include: sessionInclude,
+  const updated = await prisma.$transaction(async (tx) => {
+    await recordAuthorization(tx, actorOf(req), session, authorization, "pairing");
+    await audit(tx, actorOf(req), { action: "vr.pairing_code_issued", entityType: "TherapySession", entityId: session.id, patientId: session.patientId });
+    return tx.therapySession.update({
+      where: { id: session.id },
+      data: { vrPairingCodeHash: hashPairingCode(code), vrPairingExpiresAt: expiresAt, vrStatus: "WAITING", vrTokenVersion: { increment: 1 } },
+      include: sessionInclude,
+    });
   });
   await recordEvent(session.id, "THERAPIST", "vr.pairing_code_issued");
   publish(session.id, { type: "vr.status", vrStatus: "WAITING", vrLastSeenAt: null, vrDeviceName: null, vrClientState: null });
@@ -378,23 +489,29 @@ router.delete("/sessions/:id/vr", ...therapistOnly, async (req: AuthRequest, res
     include: sessionInclude,
   });
   await recordEvent(session.id, "THERAPIST", "vr.disconnected_by_therapist");
+  await audit(prisma, actorOf(req), { action: "vr.disconnected", entityType: "TherapySession", entityId: session.id, patientId: session.patientId });
   publish(session.id, { type: "vr.status", vrStatus: effectiveVrStatus(updated), vrLastSeenAt: updated.vrLastSeenAt?.toISOString() ?? null, vrDeviceName: updated.vrDeviceName, vrClientState: null });
   res.json({ session: serializeSession(updated, "THERAPIST") });
 });
 
-router.get("/sessions/:id/events", authorize("THERAPIST"), async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
-  const events = await prisma.sessionEvent.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: "desc" }, take: 100 });
-  res.json({ events: events.reverse() });
+router.get("/sessions/:id/events", requirePermission("telemetry:read"), async (req: AuthRequest, res) => {
+  const session = await loadAccessibleSession(req, param(req, "id"));
+  await auditView(req, { action: "telemetry.viewed", entityType: "TherapySession", entityId: session.id, patientId: session.patientId });
+  const events = await prisma.sessionEvent.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: "desc" }, take: 500 });
+  res.json({ events: events.reverse(), purgedAt: session.telemetryPurgedAt });
 });
 
 // Live updates for the therapist's session page (Server-Sent Events).
-router.get("/sessions/:id/stream", authorize("THERAPIST"), async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
+router.get("/sessions/:id/stream", requirePermission("telemetry:read"), async (req: AuthRequest, res) => {
+  const session = await loadAccessibleSession(req, param(req, "id"));
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(`event: vr.status\ndata: ${JSON.stringify({ type: "vr.status", vrStatus: effectiveVrStatus(session), vrLastSeenAt: session.vrLastSeenAt?.toISOString() ?? null, vrDeviceName: session.vrDeviceName, vrClientState: session.vrClientState })}\n\n`);
   const unsubscribe = subscribe(session.id, res);
-  const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 25_000);
+  // Each keep-alive also checks that the patient still allows access, in case the revocation message was missed.
+  const keepAlive = setInterval(() => {
+    res.write("event: ping\ndata: {}\n\n"); // the page treats silence as an interruption
+    hasActiveLink(session.therapistId, session.patientId).then((allowed) => { if (!allowed) res.end(); }, () => {});
+  }, 10_000);
   req.on("close", () => { clearInterval(keepAlive); unsubscribe(); });
 });
 
@@ -406,7 +523,7 @@ const serializeCommand = (c: { id: string; origin: string; instruction: string |
 });
 
 router.get("/sessions/:id/commands", authorize("THERAPIST"), async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
+  const session = await loadAccessibleSession(req, param(req, "id"));
   const commands = await prisma.sceneCommand.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: "desc" }, take: 50 });
   res.json({ commands: commands.map(serializeCommand) });
 });
@@ -425,34 +542,68 @@ function buildChanges(session: SessionWithRelations, requested: Record<string, u
   return changes;
 }
 
+/** The gate for a change during the session. It also counts how the current session has gone so far. */
+async function authorizeChanges(session: SessionWithRelations, changes: Record<string, unknown>, reason: string | undefined) {
+  const parameters = sceneParameters(session.scene!);
+  const current = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
+  const level = requestedLevel(parameters, changes, current);
+  // Easing is always possible, and staying at the running level needs no new permission.
+  if (level == null || level <= exposureLevel(parameters, current)) return null;
+  return authorizeLevel({ ...gateTarget(session), level, authorizedLevel: session.authorizedLevel, overrideReason: reason, live: session });
+}
+const changesSchema = z.record(z.string(), z.unknown());
+
 router.post("/sessions/:id/commands", ...therapistOnly, async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
-  const { changes } = parse(z.object({ changes: z.record(z.string(), z.unknown()) }).strict(), req.body);
+  const session = await loadAccessibleSession(req, param(req, "id"));
+  const input = parse(z.object({ changes: changesSchema, overrideReason }).strict(), req.body);
   requireLiveVr(session);
-  const command = await prisma.sceneCommand.create({
-    data: { sessionId: session.id, createdById: req.user!.sub, origin: "THERAPIST", changes: buildChanges(session, changes) as Prisma.InputJsonValue, status: "APPROVED", approvedAt: new Date() },
+  const changes = buildChanges(session, input.changes);
+  const authorization = await authorizeChanges(session, input.changes, input.overrideReason);
+  const command = await prisma.$transaction(async (tx) => {
+    if (authorization) await recordAuthorization(tx, actorOf(req), session, authorization, "live");
+    const created = await tx.sceneCommand.create({
+      data: { sessionId: session.id, createdById: req.user!.sub, origin: "THERAPIST", changes: changes as Prisma.InputJsonValue, status: "APPROVED", approvedAt: new Date(), approvedById: req.user!.sub },
+    });
+    await audit(tx, actorOf(req), { action: "command.sent", entityType: "SceneCommand", entityId: created.id, patientId: session.patientId, metadata: { sessionId: session.id, changes } as Prisma.InputJsonValue });
+    return created;
   });
   await recordEvent(session.id, "THERAPIST", "command.approved", { commandId: command.id });
   publish(session.id, { type: "command.updated", command: { id: command.id, status: command.status } });
   res.status(201).json({ command: serializeCommand(command) });
 });
 
+/* The therapist's decision on a change the assistant proposed: approve it, change it and then approve it, or reject it. */
 router.post("/sessions/:id/commands/:commandId/:decision", ...therapistOnly, async (req: AuthRequest, res) => {
   const decision = req.params.decision;
-  if (decision !== "approve" && decision !== "reject") throw notFound();
-  const session = await loadOwnSession(req, param(req, "id"));
+  if (decision !== "approve" && decision !== "reject" && decision !== "modify") throw notFound();
+  const session = await loadAccessibleSession(req, param(req, "id"));
+  const input = parse(z.object({ changes: changesSchema.optional(), overrideReason, note: z.string().trim().max(1000).optional() }).strict(), req.body ?? {});
+  if (decision === "modify" && !input.changes) throw new HttpError(400, "No changes to send", "VALIDATION_ERROR");
   const command = await prisma.sceneCommand.findFirst({ where: { id: param(req, "commandId"), sessionId: session.id, status: "PROPOSED" } });
   if (!command) throw notFound("Proposed change");
-  if (decision === "approve") {
+  let changes: ReturnType<typeof buildChanges> | null = null;
+  let authorization: Awaited<ReturnType<typeof authorizeChanges>> = null;
+  if (decision !== "reject") {
     requireLiveVr(session);
-    const requested = Object.fromEntries((command.changes as { parameter: string; value: unknown }[]).map((c) => [c.parameter, c.value]));
-    buildChanges(session, requested); // re-validate against the current configuration
+    const requested = decision === "modify" ? input.changes! : Object.fromEntries((command.changes as { parameter: string; value: unknown }[]).map((c) => [c.parameter, c.value]));
+    changes = buildChanges(session, requested); // validated against the current configuration
+    authorization = await authorizeChanges(session, requested, input.overrideReason);
   }
-  const updated = await prisma.sceneCommand.update({
-    where: { id: command.id },
-    data: decision === "approve" ? { status: "APPROVED", approvedAt: new Date() } : { status: "REJECTED", completedAt: new Date() },
+  const updated = await prisma.$transaction(async (tx) => {
+    // Only one decision counts, even when two arrive together.
+    const decided = await tx.sceneCommand.updateMany({
+      where: { id: command.id, status: "PROPOSED" },
+      data: changes ? { status: "APPROVED", approvedAt: new Date(), approvedById: req.user!.sub, changes: changes as Prisma.InputJsonValue } : { status: "REJECTED", completedAt: new Date() },
+    });
+    if (!decided.count) throw notFound("Proposed change");
+    if (authorization) await recordAuthorization(tx, actorOf(req), session, authorization, "live");
+    await audit(tx, actorOf(req), {
+      action: decision === "reject" ? "command.rejected" : decision === "modify" ? "command.modified" : "command.approved", entityType: "SceneCommand", entityId: command.id, patientId: session.patientId, reason: input.note || null,
+      metadata: { sessionId: session.id, origin: command.origin, proposed: command.changes, ...(changes ? { final: changes } : {}) } as Prisma.InputJsonValue,
+    });
+    return tx.sceneCommand.findUniqueOrThrow({ where: { id: command.id } });
   });
-  await recordEvent(session.id, "THERAPIST", decision === "approve" ? "command.approved" : "command.rejected", { commandId: command.id });
+  await recordEvent(session.id, "THERAPIST", changes ? "command.approved" : "command.rejected", { commandId: command.id });
   publish(session.id, { type: "command.updated", command: { id: updated.id, status: updated.status } });
   res.json({ command: serializeCommand(updated) });
 });
@@ -465,7 +616,7 @@ router.get("/assistant/status", authorize("THERAPIST"), (_req, res) => {
 });
 
 router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest, res) => {
-  const session = await loadOwnSession(req, param(req, "id"));
+  const session = await loadAccessibleSession(req, param(req, "id"));
   const { instruction } = parse(z.object({ instruction: z.string().trim().min(3).max(500) }).strict(), req.body);
   const provider = getAssistantProvider();
   if (!provider) {
@@ -483,6 +634,7 @@ router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest
   const command = await prisma.sceneCommand.create({
     data: { sessionId: session.id, createdById: req.user!.sub, origin: "AI_ASSISTANT", instruction, changes: buildChanges(session, requested) as Prisma.InputJsonValue, status: "PROPOSED" },
   });
+  await audit(prisma, actorOf(req), { action: "command.proposed", entityType: "SceneCommand", entityId: command.id, patientId: session.patientId, metadata: { sessionId: session.id, provider: provider.name, changes: command.changes } as Prisma.InputJsonValue });
   publish(session.id, { type: "command.updated", command: { id: command.id, status: command.status } });
   res.status(201).json({ result, command: serializeCommand(command) });
 });

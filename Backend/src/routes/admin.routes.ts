@@ -5,6 +5,9 @@ import { conflict, notFound, param, parse } from "../lib/http.js";
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import { notify } from "../services/notify.js";
+import { requirePermission } from "../lib/permissions.js";
+import { actorOf, audit } from "../services/audit.js";
+import { retentionPolicy, runRetention } from "../services/retention.js";
 
 // Administrator: therapist verification review and contact messages.
 const router = Router();
@@ -51,15 +54,50 @@ router.post("/therapists/:userId/review", async (req: AuthRequest, res) => {
     prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: decision, ...(decision === "APPROVED" ? { approvedAt: new Date() } : {}) } }),
     prisma.therapistDocument.updateMany({ where: { therapistProfileId: profile.id, isCurrent: true }, data: { reviewStatus: decision, ...(decision === "REJECTED" ? { rejectionReason: reason ?? null } : {}) } }),
   ]);
+  await audit(prisma, actorOf(req), { action: decision === "APPROVED" ? "verification.approved" : "verification.rejected", entityType: "User", entityId: profile.userId, reason: reason ?? null });
   await notify(profile.userId, decision === "APPROVED" ? "verification.approved" : "verification.rejected",
     decision === "APPROVED" ? "Profile verified" : "Verification needs attention",
     decision === "APPROVED" ? "Your therapist profile has been approved. You can now add patients and schedule sessions." : `Your profile needs changes: ${reason}`,
-    "/therapist/verification");
+    "/therapist/verification", reason ? { reason } : undefined);
   res.json({ message: decision === "APPROVED" ? "Therapist approved" : "Changes requested" });
 });
 
 router.get("/contact-messages", async (_req, res) => {
   res.json({ messages: await prisma.contactMessage.findMany({ orderBy: { createdAt: "desc" }, take: 200 }) });
+});
+
+/*
+ * The audit trail for administrators: who did what, when and to which record. Reasons and clinical details stay
+ * hidden; only the therapist who wrote them sees those (GET /therapist/patients/:id/decisions).
+ */
+router.get("/audit", requirePermission("audit:read"), async (req, res) => {
+  const { group, before, actor } = parse(z.object({
+    group: z.string().regex(/^[a-z]{2,20}$/).optional(), before: z.string().datetime({ offset: true }).optional(), actor: z.string().trim().max(120).optional(),
+  }), req.query);
+  const actors = actor ? await prisma.user.findMany({ where: { OR: [{ email: { contains: actor, mode: "insensitive" } }, { firstName: { contains: actor, mode: "insensitive" } }, { lastName: { contains: actor, mode: "insensitive" } }] }, select: { id: true }, take: 200 }) : null;
+  const rows = await prisma.auditLog.findMany({
+    where: { ...(group ? { action: { startsWith: `${group}.` } } : {}), ...(before ? { createdAt: { lt: new Date(before) } } : {}), ...(actors ? { actorId: { in: actors.map((a) => a.id) } } : {}) },
+    orderBy: { createdAt: "desc" }, take: 51, select: { id: true, actorId: true, actorRole: true, action: true, entityType: true, entityId: true, patientId: true, ip: true, createdAt: true, reason: true },
+  });
+  const entries = rows.slice(0, 50);
+  const users = await prisma.user.findMany({ where: { id: { in: [...new Set(entries.flatMap((e) => (e.actorId ? [e.actorId] : [])))] } }, select: { id: true, firstName: true, lastName: true } });
+  const codes = await prisma.patientProfile.findMany({ where: { userId: { in: [...new Set(entries.flatMap((e) => (e.patientId ? [e.patientId] : [])))] } }, select: { userId: true, patientCode: true } });
+  res.json({
+    entries: entries.map(({ reason, patientId, ...e }) => {
+      const user = users.find((u) => u.id === e.actorId);
+      return { ...e, actorName: user ? `${user.firstName} ${user.lastName}` : null, patientCode: codes.find((c) => c.userId === patientId)?.patientCode ?? null, hasReason: Boolean(reason) };
+    }),
+    nextBefore: rows.length > 50 ? entries[49]!.createdAt : null,
+  });
+});
+
+router.get("/retention", requirePermission("retention:manage"), async (_req, res) => {
+  res.json({ policy: retentionPolicy(), runs: await prisma.retentionRun.findMany({ orderBy: { createdAt: "desc" }, take: 10 }) });
+});
+router.post("/retention/run", requirePermission("retention:manage"), async (req: AuthRequest, res) => {
+  const result = await runRetention(actorOf(req));
+  if (!result) throw conflict("A clean-up is already running.", "RETENTION_RUNNING");
+  res.json(result);
 });
 
 export default router;

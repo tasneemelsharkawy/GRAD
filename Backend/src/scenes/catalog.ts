@@ -22,6 +22,8 @@ export type SceneDefinition = {
   description: string;
   therapeuticPurpose: string;
   sortOrder: number;
+  /** false: the Unity application has no such scene yet, so no session can use it. */
+  headsetAvailable?: boolean;
   parameters: ParameterDefinition[];
 };
 
@@ -586,6 +588,7 @@ export const SCENE_CATALOG: SceneDefinition[] = [
   },
   {
     slug: "acrophobia-heights",
+    headsetAvailable: false,
     name: "Acrophobia · Heights",
     category: "Heights",
     summary: "A building view where height and distance from the edge are adjusted gradually.",

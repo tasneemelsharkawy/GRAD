@@ -4,8 +4,8 @@
 .section .lead { max-width: 600px; min-height: 87px; margin-top: 36px; }
 
 /* The "Head artwork · lotus" slot (x 820, y 190, 600×400 on the 1440×1024 frame). */
-.lotus-slot { position: absolute; top: 18vh; right: max(8px, calc(50% - 700px)); width: min(41vw, 600px, 66vh); aspect-ratio: 3 / 2; pointer-events: none; }
-.section--faq .lotus-slot { top: 100px; width: min(28vw, 390px, 40vh); right: max(24px, calc(50% - 520px)); }
+.lotus-slot { position: absolute; top: 18vh; inset-inline-end: max(8px, calc(50% - 700px)); width: min(41vw, 600px, 66vh); aspect-ratio: 3 / 2; pointer-events: none; }
+.section--faq .lotus-slot { top: 100px; width: min(28vw, 390px, 40vh); inset-inline-end: max(24px, calc(50% - 520px)); }
 
 /* Soft halo shown while the 3D chunk loads, so there is no empty hole or flash. */
 .journey[data-mode="loading"] .lotus-slot {
@@ -32,7 +32,7 @@
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary span { flex: none; width: 24px; text-align: center; font-size: 28px; line-height: 32px; color: var(--accent); transition: transform 0.2s; }
 .faq details[open] summary span { transform: rotate(45deg); }
-.faq details p { padding: 0 68px 24px 28px; font-size: 17px; line-height: 24px; color: var(--text-muted); }
+.faq details p { padding: 0 28px 24px; padding-inline-end: 68px; font-size: 17px; line-height: 24px; color: var(--text-muted); }
 
 /* ---------- Tablet portrait & mobile: lotus is a hero block that scrolls away ---------- */
 @media (max-width: 1023px) {
@@ -41,7 +41,7 @@
   .section--about { padding-top: calc(96px + max(40svh, 250px) + 12px); }
   .section--faq { min-height: 80vh; }
   .lotus-slot { display: none; }
-  .section--about .lotus-slot { display: block; top: 96px; right: auto; left: 0; width: 100%; height: 40vh; height: 40svh; min-height: 250px; aspect-ratio: auto; }
+  .section--about .lotus-slot { display: block; top: 96px; inset-inline-end: auto; inset-inline-start: 0; width: 100%; height: 40vh; height: 40svh; min-height: 250px; aspect-ratio: auto; }
   .section .lead { min-height: 0; margin-top: 20px; }
   .cards { grid-template-columns: 1fr; gap: 12px; margin-top: 24px; }
   .card { min-height: 0; padding: 22px; }

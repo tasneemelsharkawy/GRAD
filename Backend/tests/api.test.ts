@@ -45,7 +45,7 @@ const state: Record<string, any> = {};
 const profile = { acceptedTerms: true, acceptedPrivacy: true };
 
 before(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "Notification","ContactMessage","SceneCommand","SessionEvent","TherapySession","Scene","TherapistPatientLink","PatientProfile","TherapistProfileReview","TherapistDocument","TherapistQualification","TherapistProfile","EmailVerificationToken","PasswordResetToken","User" CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "AuditLog","RetentionRun","Notification","ContactMessage","SceneCommand","SessionEvent","TherapySession","Scene","TherapistPatientLink","PatientProfile","TherapistProfileReview","TherapistDocument","TherapistQualification","TherapistProfile","EmailVerificationToken","PasswordResetToken","User" CASCADE`);
   await syncSceneCatalog();
   await new Promise<void>((resolve) => { server = app.listen(0, resolve); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -241,7 +241,11 @@ test("VR client: pairing, heartbeat, telemetry, command delivery and confirmatio
   assert.equal(r.body.session.sceneConfig.distanceFromPool, 8, "config follows what the VR app applied");
 
   // A stage change implies other settings: the VR app reports everything it applied.
+  // Jumping from stage 1 to 6 is above the open level, so it needs a recorded reason.
   r = await call("POST", `/api/sessions/${state.sessionId}/commands`, { cookie: state.therapist, body: { changes: { exposureStage: 6 } } });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, "STAGE_GATE_BLOCKED");
+  r = await call("POST", `/api/sessions/${state.sessionId}/commands`, { cookie: state.therapist, body: { changes: { exposureStage: 6 }, overrideReason: "Practised in a real pool this week" } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await call("GET", "/api/vr/commands", { bearer: vr });
   r = await call("POST", `/api/vr/commands/${r.body.commands[0].id}/result`, { bearer: vr, body: { status: "APPLIED", appliedConfig: { exposureStage: 6, distanceFromPool: 0, waterDepth: 0.25, notAKey: 1 } } });

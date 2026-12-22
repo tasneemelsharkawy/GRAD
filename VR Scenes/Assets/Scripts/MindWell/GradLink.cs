@@ -29,6 +29,9 @@ namespace MindWell
     ///   POST /api/vr/telemetry session events (SUDS, stages, comfort, interactions)
     ///   POST /api/vr/disconnect
     ///
+    /// Events wait on disk until the server has them (TelemetryOutbox), also after the session ended or the app was
+    /// closed. The server may hand the same command over twice when an answer got lost: it is carried out once.
+    ///
     /// Safety: the link can only deliver setting changes, which the router and the scene validate. When the
     /// connection drops, nothing is replayed: a change that raises exposure and may have waited offline is refused,
     /// the scene stays as it is, and the patient is told. The emergency exit never depends on this link.
@@ -64,14 +67,15 @@ namespace MindWell
 
         public event Action Changed;
 
-        const int MaxQueuedEvents = 1000;
         const int MaxEventsPerRequest = 50;
 
         string token;
         float heartbeatInterval = 10f, nextHeartbeat, nextPoll, nextFlush;
         bool heartbeatBusy, pollBusy, flushBusy, resultBusy, firstPollAfterReconnect;
         string lastClientState, lastSentConfigJson;
-        readonly List<Dictionary<string, object>> telemetryQueue = new List<Dictionary<string, object>>();
+        TelemetryOutbox outbox;
+        // what became of each command of this pairing, in case the server hands it over again
+        readonly Dictionary<string, ChangeResult> handled = new Dictionary<string, ChangeResult>();
         readonly List<PendingResult> pendingResults = new List<PendingResult>();
 
         class PendingResult { public string id; public string json; }
@@ -83,6 +87,7 @@ namespace MindWell
             if (Instance != null && Instance != this) { Destroy(this); return; }
             Instance = this;
             LoadConfig();
+            outbox = new TelemetryOutbox(Path.Combine(Application.persistentDataPath, "mindwell_outbox"), Debug.LogWarning);
         }
 
         void OnDestroy()
@@ -112,7 +117,8 @@ namespace MindWell
 
         void OnApplicationQuit()
         {
-            if (string.IsNullOrEmpty(token)) return;
+            // disconnecting ends the token, and events that are still waiting need it at the next start
+            if (string.IsNullOrEmpty(token) || (outbox.Current != null && outbox.Current.Count > 0)) return;
             // best effort: the backend also notices the missing heartbeat
             var req = MakeRequest("POST", "/api/vr/disconnect", "{}");
             req.SendWebRequest();
@@ -192,6 +198,9 @@ namespace MindWell
                 heartbeatInterval = Mathf.Clamp((float)MiniJson.Num(d, "heartbeatIntervalSeconds", 10), 2f, 30f);
                 if (string.IsNullOrEmpty(token)) { SetStatus(LinkState.NotPaired, "The server did not accept the pairing."); yield break; }
 
+                string sessionId = MiniJson.Str(MiniJson.Obj(d, "session"), "sessionId");
+                outbox.Open(baseUrl, sessionId ?? "", token);
+                handled.Clear();
                 lastSentConfigJson = null;
                 lastClientState = null;
                 firstPollAfterReconnect = false;
@@ -260,9 +269,23 @@ namespace MindWell
         public void Disconnect()
         {
             if (string.IsNullOrEmpty(token)) { SetStatus(LinkState.NotPaired, "Not connected."); return; }
-            var req = MakeRequest("POST", "/api/vr/disconnect", "{}");
-            req.SendWebRequest().completed += _ => req.Dispose();
+            StartCoroutine(DisconnectRoutine(outbox.Current, token));
             End(LinkState.NotPaired, "Disconnected from your therapist. The exercise works on its own.", notifyPatient: false);
+        }
+
+        /// <summary>Sends what is still waiting first, because disconnecting ends the token.</summary>
+        IEnumerator DisconnectRoutine(TelemetryOutbox.Box box, string bearer)
+        {
+            for (int tries = 0; box != null && box.Count > 0 && !box.Refused && tries < 5;)
+            {
+                if (flushBusy) { yield return null; continue; }
+                tries++;
+                yield return FlushTelemetry(box);
+            }
+            // still offline: the events are on disk and the token has to stay valid for them
+            if (box != null && box.Count > 0 && !box.Refused) yield break;
+            using (var req = MakeRequest("POST", "/api/vr/disconnect", "{}", bearer: bearer))
+                yield return req.SendWebRequest();
         }
 
         void End(LinkState state, string message, bool notifyPatient)
@@ -298,15 +321,20 @@ namespace MindWell
                     QueueTelemetry("error", new Dictionary<string, object> { { "message", $"Could not open the session scene {SceneSlug}" } });
                 }
             }
-            if (string.IsNullOrEmpty(token)) return;
             float now = Time.unscaledTime;
+            // events of this session, and those of earlier ones that ended or lost power while the headset was offline
+            if (!flushBusy && now >= nextFlush)
+            {
+                var box = outbox.Next(State != LinkState.Reconnecting && State != LinkState.Connecting);
+                if (box != null) StartCoroutine(FlushTelemetry(box));
+            }
+            if (string.IsNullOrEmpty(token)) return;
 
             if (!heartbeatBusy && now >= nextHeartbeat) StartCoroutine(Heartbeat());
 
             if (State != LinkState.Connected) return;
             if (!pollBusy && now >= nextPoll && SessionStatus == "IN_PROGRESS") StartCoroutine(PollCommands());
             if (!resultBusy && pendingResults.Count > 0) StartCoroutine(SendPendingResults());
-            if (!flushBusy && now >= nextFlush && telemetryQueue.Count > 0) StartCoroutine(FlushTelemetry());
         }
 
         string ClientState()
@@ -402,6 +430,12 @@ namespace MindWell
                     if (!(o is Dictionary<string, object> cmd)) continue;
                     string id = MiniJson.Str(cmd, "id");
                     if (string.IsNullOrEmpty(id)) continue;
+                    if (handled.TryGetValue(id, out ChangeResult earlier))
+                    {
+                        // carried out before, but the server didn't hear of it: answer again, change nothing
+                        if (!pendingResults.Exists(p => p.id == id)) AddResult(id, earlier);
+                        continue;
+                    }
                     var changes = new List<ParameterChange>();
                     var list = MiniJson.Arr(cmd, "changes");
                     if (list != null)
@@ -416,18 +450,25 @@ namespace MindWell
                         ? router.HandleChanges(id, changes, CommandOrigin.Therapist, stale)
                         : ChangeResult.Fail("The headset is still loading.");
 
-                    var config = router != null ? router.CurrentConfig() : null;
-                    string configJson = config != null ? MiniJson.Serialize(config) : null;
-                    if (configJson != null) lastSentConfigJson = configJson;
-                    var body = new Dictionary<string, object>
-                    {
-                        { "status", r.ok ? "APPLIED" : "FAILED" },
-                        { "message", Truncate(r.message, 500) }
-                    };
-                    if (config != null) body["appliedConfig"] = config;
-                    pendingResults.Add(new PendingResult { id = id, json = MiniJson.Serialize(body) });
+                    handled[id] = r;
+                    AddResult(id, r);
                 }
             }
+        }
+
+        /// <summary>Queues the answer to a command, with the settings the scene runs with now.</summary>
+        void AddResult(string id, ChangeResult r)
+        {
+            var router = SessionCommandRouter.Instance;
+            var config = router != null ? router.CurrentConfig() : null;
+            if (config != null) lastSentConfigJson = MiniJson.Serialize(config);
+            var body = new Dictionary<string, object>
+            {
+                { "status", r.ok ? "APPLIED" : "FAILED" },
+                { "message", Truncate(r.message, 500) }
+            };
+            if (config != null) body["appliedConfig"] = config;
+            pendingResults.Add(new PendingResult { id = id, json = MiniJson.Serialize(body) });
         }
 
         IEnumerator SendPendingResults()
@@ -455,11 +496,11 @@ namespace MindWell
             var e = new Dictionary<string, object>
             {
                 { "type", type },
+                { "eventId", Guid.NewGuid().ToString("N") },   // stored once, however often it is sent
                 { "occurredAt", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ") },
                 { "data", Sanitise(data) }
             };
-            telemetryQueue.Add(e);
-            if (telemetryQueue.Count > MaxQueuedEvents) telemetryQueue.RemoveAt(0);
+            outbox.Add(MiniJson.Serialize(e));
         }
 
         static Dictionary<string, object> Sanitise(Dictionary<string, object> data)
@@ -483,13 +524,12 @@ namespace MindWell
             return clean;
         }
 
-        IEnumerator FlushTelemetry()
+        IEnumerator FlushTelemetry(TelemetryOutbox.Box box)
         {
             flushBusy = true;
-            int count = Mathf.Min(MaxEventsPerRequest, telemetryQueue.Count);
-            var batch = telemetryQueue.GetRange(0, count);
-            string json = MiniJson.Serialize(new Dictionary<string, object> { { "events", batch } });
-            using (var req = MakeRequest("POST", "/api/vr/telemetry", json))
+            var batch = outbox.Peek(box, MaxEventsPerRequest);
+            string json = "{\"events\":[" + string.Join(",", batch) + "]}";
+            using (var req = MakeRequest("POST", "/api/vr/telemetry", json, bearer: box.Token, server: box.Url))
             {
                 yield return req.SendWebRequest();
                 if (req.result == UnityWebRequest.Result.Success || req.responseCode == 400)
@@ -497,10 +537,15 @@ namespace MindWell
                     // 400 = the server rejected the batch (e.g. an unknown type in an older backend): drop it, the
                     // local session log still has every event
                     if (req.responseCode == 400) Debug.LogWarning("MindWell: telemetry batch rejected: " + req.downloadHandler.text);
-                    telemetryQueue.RemoveRange(0, Mathf.Min(count, telemetryQueue.Count));
-                    nextFlush = Time.unscaledTime + (telemetryQueue.Count > 0 ? 0.2f : telemetryFlushSeconds);
+                    outbox.Confirm(box, batch);
+                    nextFlush = Time.unscaledTime + (box.Count > 0 ? 0.2f : telemetryFlushSeconds);
                 }
-                else nextFlush = Time.unscaledTime + telemetryFlushSeconds;
+                else
+                {
+                    // 401 = this pairing is over. The events wait in case the headset pairs with the same session again.
+                    if (req.responseCode == 401) outbox.Refuse(box);
+                    nextFlush = Time.unscaledTime + (State == LinkState.Connected ? telemetryFlushSeconds : 10f);
+                }
             }
             flushBusy = false;
         }
@@ -542,9 +587,9 @@ namespace MindWell
 
         // ------------------------------------------------------------------ helpers
 
-        UnityWebRequest MakeRequest(string method, string path, string json, bool authorised = true)
+        UnityWebRequest MakeRequest(string method, string path, string json, bool authorised = true, string bearer = null, string server = null)
         {
-            var req = new UnityWebRequest(baseUrl.TrimEnd('/') + path, method)
+            var req = new UnityWebRequest((server ?? baseUrl).TrimEnd('/') + path, method)
             {
                 downloadHandler = new DownloadHandlerBuffer(),
                 timeout = Mathf.CeilToInt(requestTimeoutSeconds)
@@ -555,7 +600,8 @@ namespace MindWell
                 req.SetRequestHeader("Content-Type", "application/json");
             }
             req.SetRequestHeader("Accept", "application/json");
-            if (authorised && !string.IsNullOrEmpty(token)) req.SetRequestHeader("Authorization", "Bearer " + token);
+            string auth = bearer ?? token;
+            if (authorised && !string.IsNullOrEmpty(auth)) req.SetRequestHeader("Authorization", "Bearer " + auth);
             return req;
         }
 

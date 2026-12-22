@@ -1,12 +1,13 @@
 import { useId } from "react";
 import type { ParameterDefinition, SceneConfig } from "../lib/api";
+import { tr } from "../lib/i18n";
 
 /** Illustrations for the scene cards (drawn, not screenshots of the VR scenes). */
 export function SceneArt({ slug, className = "" }: { slug: string; className?: string }) {
   const id = useId().replace(/:/g, "");
   if (slug === "aquaphobia-sea") {
     return (
-      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a beach and the sea">
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Illustration of a beach and the sea")}>
         <defs>
           <linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#5b46b8" /></linearGradient>
           <linearGradient id={`sea${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a8fd0" /><stop offset="1" stopColor="#7fd3f2" /></linearGradient>
@@ -23,7 +24,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
   }
   if (slug.startsWith("thalassophobia")) {
     return (
-      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a platform on the open sea">
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Illustration of a platform on the open sea")}>
         <defs>
           <linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#5b46b8" /></linearGradient>
           <linearGradient id={`deep${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a8fd0" /><stop offset="1" stopColor="#0e1440" /></linearGradient>
@@ -40,7 +41,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
   }
   if (slug.startsWith("squalophobia")) {
     return (
-      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of an aquarium window with a shark">
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Illustration of an aquarium window with a shark")}>
         <defs>
           <linearGradient id={`tank${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7fd3f2" /><stop offset="1" stopColor="#2a4f9a" /></linearGradient>
         </defs>
@@ -56,7 +57,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
   }
   if (slug.startsWith("aquaphobia")) {
     return (
-      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a poolside">
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Illustration of a poolside")}>
         <defs>
           <linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#5b46b8" /></linearGradient>
           <linearGradient id={`water${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7fd3f2" /><stop offset="1" stopColor="#3a8fd0" /></linearGradient>
@@ -72,7 +73,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
   }
   if (slug.startsWith("acrophobia")) {
     return (
-      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Illustration of a high building view">
+      <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Illustration of a high building view")}>
         <defs><linearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2063" /><stop offset="1" stopColor="#7a5bd6" /></linearGradient></defs>
         <rect width="320" height="180" fill={`url(#sky${id})`} />
         {[[20, 120, 36], [62, 96, 30], [100, 132, 26], [196, 110, 34], [236, 86, 28], [270, 126, 40]].map(([x, y, w]) => (
@@ -88,48 +89,62 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
     );
   }
   return (
-    <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label="Scene illustration">
+    <svg className={`th-scene-art ${className}`} viewBox="0 0 320 180" role="img" aria-label={tr("Scene illustration")}>
       <rect width="320" height="180" fill="#2a2063" /><circle cx="160" cy="90" r="40" fill="#5b46b8" />
     </svg>
   );
 }
 
 export function formatValue(def: ParameterDefinition, value: unknown) {
-  if (def.type === "boolean") return value ? "On" : "Off";
-  if (def.type === "enum") return def.options.find((o) => o.value === value)?.label ?? String(value);
-  return `${value}${def.unit ? ` ${def.unit}` : ""}`;
+  if (def.type === "boolean") return value ? tr("On") : tr("Off");
+  if (def.type === "enum") return tr(def.options.find((o) => o.value === value)?.label ?? String(value));
+  return `${value}${def.unit ? ` ${tr(def.unit)}` : ""}`;
 }
 
 /** Controls for a scene's parameters, generated from the definitions the backend provides. */
+/**
+ * The scene's exposure level, as the stage gate counts it: its stage, or for the heights scene (which has no stages)
+ * a level from floor, edge distance and rail. Keep in step with exposureLevel in Backend/src/services/exposure.ts.
+ */
+export function exposureLevel(parameters: ParameterDefinition[], config: SceneConfig | null): number {
+  const value = (key: string) => config?.[key] ?? parameters.find((p) => p.key === key)?.default;
+  const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+  const has = (key: string) => parameters.some((p) => p.key === key);
+  if (has("exposureStage")) return num(value("exposureStage"), 1);
+  if (has("floorLevel")) return Math.ceil(num(value("floorLevel"), 1) / 5) + (num(value("distanceFromEdge"), 5) < 1.5 ? 1 : 0) + (value("safetyRail") === false ? 1 : 0);
+  return 1;
+}
+
 export function SceneConfigEditor({ parameters, value, onChange, disabled }: { parameters: ParameterDefinition[]; value: SceneConfig; onChange: (next: SceneConfig) => void; disabled?: boolean }) {
+  const uid = useId(); // several editors can be on one page
   const set = (key: string, v: number | boolean | string) => onChange({ ...value, [key]: v });
   return (
     <div className="th-config">
       {parameters.map((p) => {
         const current = value[p.key] ?? p.default;
-        const descId = `desc-${p.key}`;
+        const descId = `desc-${p.key}${uid}`;
         return (
           <div key={p.key} className="th-config-row">
             <div className="th-config-label">
-              <span id={`label-${p.key}`}>{p.label}</span>
+              <span id={`label-${p.key}${uid}`}>{tr(p.label)}</span>
               <strong aria-hidden="true">{formatValue(p, current)}</strong>
             </div>
             {p.type === "number" && (
               <input type="range" min={p.min} max={p.max} step={p.step} value={Number(current)} disabled={disabled}
-                aria-labelledby={`label-${p.key}`} aria-describedby={descId} aria-valuetext={formatValue(p, current)}
+                aria-labelledby={`label-${p.key}${uid}`} aria-describedby={descId} aria-valuetext={formatValue(p, current)}
                 onChange={(e) => set(p.key, Number(e.target.value))} />
             )}
             {p.type === "boolean" && (
-              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}`}>
-                {[true, false].map((v) => <button key={String(v)} type="button" role="radio" aria-checked={current === v} className={current === v ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, v)}>{v ? "On" : "Off"}</button>)}
+              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}${uid}`}>
+                {[true, false].map((v) => <button key={String(v)} type="button" role="radio" aria-checked={current === v} className={current === v ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, v)}>{v ? tr("On") : tr("Off")}</button>)}
               </div>
             )}
             {p.type === "enum" && (
-              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}`}>
-                {p.options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={current === o.value} className={current === o.value ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, o.value)}>{o.label}</button>)}
+              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}${uid}`}>
+                {p.options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={current === o.value} className={current === o.value ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, o.value)}>{tr(o.label)}</button>)}
               </div>
             )}
-            <p id={descId} className="th-fineprint">{p.description}{p.type === "number" ? ` (${p.min}–${p.max}${p.unit ? ` ${p.unit}` : ""})` : ""}</p>
+            <p id={descId} className="th-fineprint">{tr(p.description)}{p.type === "number" ? ` (${p.min}–${p.max}${p.unit ? ` ${tr(p.unit)}` : ""})` : ""}</p>
           </div>
         );
       })}
@@ -138,3 +153,24 @@ export function SceneConfigEditor({ parameters, value, onChange, disabled }: { p
 }
 
 export const defaultsOf = (parameters: ParameterDefinition[]): SceneConfig => Object.fromEntries(parameters.map((p) => [p.key, p.default]));
+
+/** Stage names per scene, as the VR app numbers them (see the scene catalog). */
+export const STAGE_NAMES_BY_SCENE: Record<string, Record<number, string>> = {
+  "aquaphobia-poolside": {
+    1: "Watch the pool from 5 m", 2: "Walk to 2 m from the edge", 3: "Stand at the edge", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
+    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Look into deeper water", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+  },
+  "aquaphobia-sea": {
+    1: "Watch the sea from the boardwalk", 2: "Walk onto the beach, to 2 m", 3: "Stand at the waterline", 4: "Sit as the waves reach the feet", 5: "Reach in and touch the water",
+    6: "Stand in ankle-deep water", 7: "Wade to knee depth", 8: "Wade toward waist depth", 9: "Chest depth by the buoy line", 10: "Deep water holding a float", 11: "Therapist-approved challenge",
+  },
+  "thalassophobia-deep-sea": {
+    1: "Watch the open sea from mid-platform", 2: "Walk toward the edge", 3: "Stand at the edge and look down", 4: "Sit with feet in the water", 5: "Reach in and touch the water",
+    6: "First swim step (ankle deep)", 7: "Knee deep on the steps", 8: "Waist deep on the steps", 9: "Landing over deep water", 10: "Float over the deep water", 11: "Therapist-approved challenge",
+  },
+  "squalophobia-sharks": {
+    1: "Pictures of sharks", 2: "Small sharks far away behind glass", 3: "Small sharks close to the glass", 4: "Larger sharks behind glass", 5: "Larger sharks close to the glass",
+    6: "Walk through the shark tunnel", 7: "Big sharks over the tunnel", 8: "A fin far out at sea", 9: "Knee-deep, fin far out", 10: "Waist-deep, shark passing at a distance",
+  },
+};
+export const stageName = (slug: string, stage: number): string | undefined => STAGE_NAMES_BY_SCENE[slug]?.[stage];

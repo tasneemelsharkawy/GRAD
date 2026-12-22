@@ -6,7 +6,7 @@
 .support__crisis { border-color: #f0a0b466; }
 .support h2 { font: 600 26px/1.2 "Urbanist Variable", Urbanist, sans-serif; color: var(--text-hero); margin-bottom: 12px; }
 .support__crisis p, .support__crisis li { color: var(--text-muted); font-size: 16px; line-height: 1.55; }
-.support__crisis ul { list-style: disc; padding-left: 20px; margin: 12px 0 20px; display: flex; flex-direction: column; gap: 8px; }
+.support__crisis ul { list-style: disc; padding-inline-start: 20px; margin: 12px 0 20px; display: flex; flex-direction: column; gap: 8px; }
 .support form { display: flex; flex-direction: column; gap: 16px; }
 .support label { display: flex; flex-direction: column; gap: 6px; color: var(--text); font-weight: 600; font-size: 14px; }
 .support input, .support select, .support textarea { font: 500 16px/1.4 Inter, Arial, sans-serif; color: #fff; background: #ffffff12; border: 1px solid #ffffff40; border-radius: 14px; padding: 12px 14px; }

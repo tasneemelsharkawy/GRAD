@@ -13,6 +13,7 @@ import { clearSessionCookie, readCookie, SESSION_COOKIE, setSessionCookie } from
 import jwt from "jsonwebtoken";
 import { randomInt } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
+import { audit } from "../services/audit.js";
 import {
   registerSchema,
   verifyEmailSchema,
@@ -286,6 +287,7 @@ export const login = async (req: Request, res: Response) => {
     );
 
     if (!isPasswordValid) {
+      await audit(prisma, { id: null, role: "ANONYMOUS", ip: req.ip }, { action: "auth.login_failed", entityType: "User", entityId: user.id });
       return res.status(401).json({
         message: "Invalid email or password",
       });
@@ -305,6 +307,7 @@ export const login = async (req: Request, res: Response) => {
     if (user.accountStatus === "SUSPENDED") {
       return res.status(403).json({
         message: "Your account has been suspended",
+        code: "ACCOUNT_SUSPENDED",
       });
     }
 
@@ -329,6 +332,7 @@ export const login = async (req: Request, res: Response) => {
 
     // The token travels only in an httpOnly cookie, never in the response body or browser storage.
     setSessionCookie(res, accessToken, tokenLifetimeMs(accessToken));
+    await audit(prisma, { id: user.id, role: user.role, ip: req.ip }, { action: "auth.login", entityType: "User", entityId: user.id });
 
     // Return safe user information
     return res.status(200).json({
@@ -508,6 +512,7 @@ export const resetPassword = async (req: Request, res: Response) => {
           usedAt: now,
         },
       });
+      await audit(tx, { id: resetToken.userId, role: "ANONYMOUS", ip: req.ip }, { action: "auth.password_reset", entityType: "User", entityId: resetToken.userId });
 
       return true;
     });
@@ -539,7 +544,8 @@ export const logout = async (req: Request, res: Response) => {
     if (token) {
       const decoded = jwt.verify(token, JWT_SECRET_VALUE, { algorithms: ["HS256"], audience: "mindwell-web" });
       if (typeof decoded === "object" && typeof decoded.sub === "string") {
-        await prisma.user.update({ where: { id: decoded.sub }, data: { tokenVersion: { increment: 1 } } });
+        const user = await prisma.user.update({ where: { id: decoded.sub }, data: { tokenVersion: { increment: 1 } } });
+        await audit(prisma, { id: user.id, role: user.role, ip: req.ip }, { action: "auth.logout", entityType: "User", entityId: user.id });
       }
     }
   } catch {
@@ -588,6 +594,7 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
     data: { passwordHash: await hashPassword(result.data.newPassword), tokenVersion: { increment: 1 } },
     select: { id: true, role: true, tokenVersion: true },
   });
+  await audit(prisma, { id: updated.id, role: updated.role, ip: req.ip }, { action: "auth.password_changed", entityType: "User", entityId: updated.id });
   // Other devices are signed out; this one gets a fresh session.
   const accessToken = generateAccessToken(updated.id, updated.role, updated.tokenVersion);
   setSessionCookie(res, accessToken, tokenLifetimeMs(accessToken));

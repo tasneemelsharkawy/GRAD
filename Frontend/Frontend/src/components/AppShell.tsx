@@ -4,15 +4,18 @@ import { Link, navigate } from "../lib/router";
 import { api, errorMessage, timeAgo, useApi } from "../lib/api";
 import type { NotificationItem, Role, SessionStatus, SessionUser, VrStatus } from "../lib/api";
 import { homeFor, useAuth } from "../lib/auth";
+import LanguageToggle from "./LanguageToggle";
 import { AuthStars } from "./Atmosphere";
 import ThemeToggle from "./ThemeToggle";
-import { BackIcon, BellIcon, CalendarIcon, HomeIcon, PatientsIcon, SettingsIcon, ShieldIcon, VrIcon } from "./TherapistIcons";
+import { BackIcon, BellIcon, CalendarIcon, CheckCircleIcon, HomeIcon, PatientsIcon, SettingsIcon, ShieldIcon, VrIcon } from "./TherapistIcons";
 import "../styles/auth.css";
 import "../styles/therapist.css";
+import { tr } from "../lib/i18n";
+import { notificationText } from "../lib/notifications";
 
 /* ------------------------------------------------------------------ navigation */
 
-export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "none";
+export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "approvals" | "practice" | "audit" | "none";
 type NavItem = { id: Tab; label: string; href: string; icon: ReactNode };
 const NAV: Record<Role, NavItem[]> = {
   THERAPIST: [
@@ -20,17 +23,20 @@ const NAV: Record<Role, NavItem[]> = {
     { id: "home", label: "Home", href: "/therapist", icon: <HomeIcon /> },
     { id: "patients", label: "Patients", href: "/therapist/patients", icon: <PatientsIcon /> },
     { id: "sessions", label: "Sessions", href: "/therapist/schedule", icon: <CalendarIcon /> },
+    { id: "approvals", label: "Approvals", href: "/therapist/approvals", icon: <CheckCircleIcon /> },
     { id: "vr", label: "VR Scenes", href: "/therapist/scenes", icon: <VrIcon /> },
   ],
   PATIENT: [
     { id: "settings", label: "Settings", href: "/patient/settings", icon: <SettingsIcon /> },
     { id: "home", label: "Dashboard", href: "/patient", icon: <HomeIcon /> },
     { id: "sessions", label: "Sessions", href: "/patient/sessions", icon: <CalendarIcon /> },
+    { id: "practice", label: "Practice", href: "/patient/homework", icon: <CheckCircleIcon /> },
     { id: "therapists", label: "Therapists", href: "/patient/therapists", icon: <PatientsIcon /> },
   ],
   ADMIN: [
     { id: "review", label: "Verification", href: "/admin", icon: <ShieldIcon /> },
     { id: "messages", label: "Messages", href: "/admin/messages", icon: <BellIcon /> },
+    { id: "audit", label: "Audit", href: "/admin/audit", icon: <CheckCircleIcon /> },
     { id: "settings", label: "Settings", href: "/admin/settings", icon: <SettingsIcon /> },
   ],
 };
@@ -64,26 +70,26 @@ export function Shell({ user, tab = "none", children, back, hideNav }: { user: S
       <AuthStars />
       <header className="th-topbar">
         {back ? (
-          <button type="button" className="th-icon-button th-back" aria-label="Go back" onClick={() => navigate(back)}><BackIcon /></button>
+          <button type="button" className="th-icon-button th-back" aria-label={tr("Go back")} onClick={() => navigate(back)}><BackIcon /></button>
         ) : (
-          <Link className="th-avatar-link" href={profileHref} aria-label="Your profile"><Avatar user={user} /></Link>
+          <Link className="th-avatar-link" href={profileHref} aria-label={tr("Your profile")}><Avatar user={user} /></Link>
         )}
-        <Link className="th-brand" href={base}>MindWell</Link>
+        <Link className="th-brand" href={base}>{tr("MindWell")}</Link>
         <div className="th-topbar-right">
-          <ThemeToggle compact />
-          {user.role === "PATIENT" && user.patientCode && <span className="th-role">Patient code <strong>{user.patientCode}</strong></span>}
-          {user.role !== "PATIENT" && <span className="th-role">{ROLE_LABEL[user.role]}</span>}
-          <Link className="th-icon-button th-bell" href={`${base === "/" ? "" : base}/notifications`} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+          <LanguageToggle /><ThemeToggle compact />
+          {user.role === "PATIENT" && user.patientCode && <span className="th-role"><span className="th-role-label">{tr("Patient code")}{" "}</span><strong>{user.patientCode}</strong></span>}
+          {user.role !== "PATIENT" && <span className="th-role">{tr(ROLE_LABEL[user.role])}</span>}
+          <Link className="th-icon-button th-bell" href={`${base === "/" ? "" : base}/notifications`} aria-label={unread ? tr("Notifications, {0} unread", [unread]) : tr("Notifications")}>
             <BellIcon />{unread > 0 && <span className="th-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
           </Link>
         </div>
       </header>
       <div className="th-main">{children}</div>
       {!hideNav && (
-        <nav className="th-bottom-nav" aria-label={`${ROLE_LABEL[user.role]} navigation`}>
+        <nav className="th-bottom-nav" aria-label={tr("{0} navigation", [tr(ROLE_LABEL[user.role])])}>
           {NAV[user.role].map((item) => (
             <Link key={item.id} href={item.href} className={item.id === tab ? "is-active" : ""} aria-current={item.id === tab ? "page" : undefined}>
-              {item.icon}<span>{item.label}</span>
+              {item.icon}<span>{tr(item.label)}</span>
             </Link>
           ))}
         </nav>
@@ -101,8 +107,8 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { er
     if (!this.state.error) return this.props.children;
     return (
       <div className="th-page th-page--no-nav"><div className="th-main"><div className="th-result" role="alert">
-        <span className="th-kicker">MINDWELL</span><h1>Something went wrong</h1><p>This screen ran into a problem. Reloading usually fixes it.</p>
-        <button type="button" className="th-button th-button--primary" onClick={() => window.location.reload()}>Reload this page</button>
+        <span className="th-kicker">{tr("MINDWELL")}</span><h1>{tr("Something went wrong")}</h1><p>{tr("This screen ran into a problem. Reloading usually fixes it.")}</p>
+        <button type="button" className="th-button th-button--primary" onClick={() => window.location.reload()}>{tr("Reload this page")}</button>
       </div></div></div>
     );
   }
@@ -111,12 +117,10 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { er
 /** Renders children only for a signed-in user with the given role. */
 export function RequireRole({ role, children }: { role: Role; children: (user: SessionUser) => ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <FullPageMessage title="Loading…" />;
-  if (!user) return <FullPageMessage title="Sign in to continue" cta={{ href: "/sign-in", label: "Sign in" }}>Sign in with your MindWell account to open this page.</FullPageMessage>;
+  if (loading) return <FullPageMessage title={tr("Loading…")} />;
+  if (!user) return <FullPageMessage title={tr("Sign in to continue")} cta={{ href: "/sign-in", label: tr("Sign in") }}>{tr("Sign in with your MindWell account to open this page.")}</FullPageMessage>;
   if (user.role !== role) {
-    return <FullPageMessage title="This area isn't available for your account" cta={{ href: homeFor(user.role), label: "Go to your dashboard" }}>
-      You're signed in as a {ROLE_LABEL[user.role].toLowerCase()}. This page is for {ROLE_LABEL[role].toLowerCase()} accounts.
-    </FullPageMessage>;
+    return <FullPageMessage title={tr("This area isn't available for your account")} cta={{ href: homeFor(user.role), label: tr("Go to your dashboard") }}>{tr("You're signed in with this account type: {0}. This page is for: {1}.", [tr(ROLE_LABEL[user.role]), tr(ROLE_LABEL[role])])}</FullPageMessage>;
   }
   return <ScreenErrorBoundary>{children(user)}</ScreenErrorBoundary>;
 }
@@ -125,9 +129,9 @@ export function FullPageMessage({ title, children, cta }: { title: string; child
   return (
     <div className="th-page th-page--no-nav">
       <AuthStars />
-      <div className="th-floating-toggle"><ThemeToggle compact /></div>
+      <div className="th-floating-toggle"><LanguageToggle /><ThemeToggle compact /></div>
       <div className="th-main"><div className="th-result" role={cta ? undefined : "status"}>
-        <span className="th-kicker">MINDWELL</span><h1>{title}</h1>{children && <p>{children}</p>}
+        <span className="th-kicker">{tr("MINDWELL")}</span><h1>{title}</h1>{children && <p>{children}</p>}
         {cta && <Link className="th-button th-button--primary" href={cta.href}>{cta.label}</Link>}
       </div></div>
     </div>
@@ -153,13 +157,13 @@ export const Chip = ({ children, active, ...props }: { children: ReactNode; acti
   <button type="button" className={`th-chip${active ? " is-active" : ""}`} aria-pressed={active} {...props}>{children}</button>
 );
 
-export const Loading = ({ label = "Loading…" }: { label?: string }) => <p className="th-loading" role="status"><span className="th-spinner" aria-hidden="true" />{label}</p>;
+export const Loading = ({ label = tr("Loading…") }: { label?: string }) => <p className="th-loading" role="status"><span className="th-spinner" aria-hidden="true" />{label}</p>;
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
     <div className="mw-message is-error th-error-state" role="alert">
       <span>{errorMessage(error)}</span>
-      {onRetry && <button type="button" className="th-text-button" onClick={onRetry}>Try again</button>}
+      {onRetry && <button type="button" className="th-text-button" onClick={onRetry}>{tr("Try again")}</button>}
     </div>
   );
 }
@@ -172,12 +176,12 @@ export function Notice({ kind, children }: { kind: "error" | "success" | "info";
 }
 
 const STATUS_LABEL: Record<SessionStatus, string> = { SCHEDULED: "Scheduled", IN_PROGRESS: "In progress", COMPLETED: "Completed", CANCELLED: "Cancelled" };
-export const SessionStatusBadge = ({ status }: { status: SessionStatus }) => <span className={`th-status th-status--${status.toLowerCase()}`}>{STATUS_LABEL[status]}</span>;
+export const SessionStatusBadge = ({ status }: { status: SessionStatus }) => <span className={`th-status th-status--${status.toLowerCase()}`}>{tr(STATUS_LABEL[status])}</span>;
 
 const VR_LABEL: Record<VrStatus, string> = { NOT_CONNECTED: "Not connected", WAITING: "Waiting for VR application", CONNECTED: "Connected", DISCONNECTED: "Disconnected" };
-export const VrBadge = ({ status }: { status: VrStatus }) => <span className={`th-vr th-vr--${status.toLowerCase()}`}><i aria-hidden="true" />{VR_LABEL[status]}</span>;
+export const VrBadge = ({ status }: { status: VrStatus }) => <span className={`th-vr th-vr--${status.toLowerCase()}`}><i aria-hidden="true" />{tr(VR_LABEL[status])}</span>;
 
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = "Keep it", onConfirm, onCancel, danger = true, busy }: { title: string; children: ReactNode; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel: () => void; danger?: boolean; busy?: boolean }) {
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = tr("Keep it"), onConfirm, onCancel, danger = true, busy }: { title: string; children: ReactNode; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel: () => void; danger?: boolean; busy?: boolean }) {
   const titleId = useId();
   const firstButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -193,7 +197,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = "Ke
         <h2 id={titleId}>{title}</h2>
         <div className="th-dialog-body">{children}</div>
         <button ref={firstButton} type="button" className="th-button th-button--light" onClick={onCancel}>{cancelLabel}</button>
-        <button type="button" className={`th-button ${danger ? "th-button--danger" : "th-button--primary"}`} onClick={onConfirm} disabled={busy}>{busy ? "Working…" : confirmLabel}</button>
+        <button type="button" className={`th-button ${danger ? "th-button--danger" : "th-button--primary"}`} onClick={onConfirm} disabled={busy}>{busy ? tr("Working…") : confirmLabel}</button>
       </div>
     </div>
   );
@@ -214,31 +218,31 @@ export function NotificationsPage({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="none">
       <div className="th-narrow">
-        <Heading kicker="NOTIFICATIONS" title="Notifications" />
+        <Heading kicker={tr("NOTIFICATIONS")} title={tr("Notifications")} />
         <div className="th-toolbar">
-          <div className="th-chip-row" role="group" aria-label="Filter notifications">
-            <Chip active={filter === "all"} onClick={() => setFilter("all")}>All</Chip>
-            <Chip active={filter === "unread"} onClick={() => setFilter("unread")}>Unread{data?.unread ? ` · ${data.unread}` : ""}</Chip>
+          <div className="th-chip-row" role="group" aria-label={tr("Filter notifications")}>
+            <Chip active={filter === "all"} onClick={() => setFilter("all")}>{tr("All")}</Chip>
+            <Chip active={filter === "unread"} onClick={() => setFilter("unread")}>{tr("Unread{0}", [data?.unread ? ` · ${data.unread}` : ""])}</Chip>
           </div>
-          {data?.unread ? <button type="button" className="th-text-button" onClick={readAll}>Mark all as read</button> : null}
+          {data?.unread ? <button type="button" className="th-text-button" onClick={readAll}>{tr("Mark all as read")}</button> : null}
         </div>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
-        {data && items.length === 0 && <Empty>{filter === "unread" ? "You're all caught up." : "No notifications yet."}</Empty>}
+        {data && items.length === 0 && <Empty>{filter === "unread" ? tr("You're all caught up.") : tr("No notifications yet.")}</Empty>}
         {(["today", "earlier"] as const).map((group) => {
           const groupItems = items.filter((n) => (new Date(n.createdAt).toDateString() === today) === (group === "today"));
           if (!groupItems.length) return null;
           return (
-            <section key={group} aria-label={group === "today" ? "Today" : "Earlier"}>
-              <h2 className="th-section-label">{group === "today" ? "TODAY" : "EARLIER"}</h2>
+            <section key={group} aria-label={group === "today" ? tr("Today") : tr("Earlier")}>
+              <h2 className="th-section-label">{group === "today" ? tr("TODAY") : tr("EARLIER")}</h2>
               <ul className="th-stack th-stack--tight">
                 {groupItems.map((n) => (
                   <li key={n.id}>
                     <button type="button" className={`th-card th-notification${n.readAt ? "" : " is-unread"}`} onClick={() => open(n)}>
-                      {!n.readAt && <span className="th-dot"><span className="th-sr">Unread: </span></span>}
-                      <span className="th-notification-title">{n.title}</span>
+                      {!n.readAt && <span className="th-dot"><span className="th-sr">{tr("Unread:")}{" "}</span></span>}
+                      <span className="th-notification-title">{notificationText(n).title}</span>
                       <span className="th-notification-time">{timeAgo(n.createdAt)}</span>
-                      <span className="th-notification-body">{n.body.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}</span>
+                      <span className="th-notification-body">{notificationText(n).body}</span>
                     </button>
                   </li>
                 ))}
@@ -256,22 +260,22 @@ export function ChangePasswordForm() {
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [done, setDone] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(""); setDone(false);
-    if (next !== confirm) { setError("The new passwords don't match."); return; }
-    if (!/(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}/.test(next)) { setError("Use 8+ characters, 1 number and 1 symbol."); return; }
+    if (next !== confirm) { setError(tr("The new passwords don't match.")); return; }
+    if (!/(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}/.test(next)) { setError(tr("Use 8+ characters, 1 number and 1 symbol.")); return; }
     setBusy(true);
     try { await api("/auth/change-password", { body: { currentPassword: current, newPassword: next } }); setDone(true); setCurrent(""); setNext(""); setConfirm(""); }
     catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   }
   return (
     <form className="th-panel th-panel--auto th-form-panel" onSubmit={submit} noValidate>
-      <h2>Change password</h2>
-      <label className="th-field"><span>Current password</span><input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>
-      <label className="th-field"><span>New password</span><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required /></label>
-      <label className="th-field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
-      <p className="th-fineprint">Changing your password signs you out on your other devices.</p>
+      <h2>{tr("Change password")}</h2>
+      <label className="th-field"><span>{tr("Current password")}</span><input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>
+      <label className="th-field"><span>{tr("New password")}</span><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required /></label>
+      <label className="th-field"><span>{tr("Confirm new password")}</span><input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
+      <p className="th-fineprint">{tr("Changing your password signs you out on your other devices.")}</p>
       <Notice kind="error">{error}</Notice>
-      <Notice kind="success">{done ? "Your password was changed." : ""}</Notice>
-      <button className="th-button th-button--primary" disabled={busy || !current || !next}>{busy ? "Saving…" : "Change password"}</button>
+      <Notice kind="success">{done ? tr("Your password was changed.") : ""}</Notice>
+      <button className="th-button th-button--primary" disabled={busy || !current || !next}>{busy ? tr("Saving…") : tr("Change password")}</button>
     </form>
   );
 }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getLang, locale, tr, trServer } from "./i18n";
 
 // In development the Vite dev server proxies /api to the backend (see vite.config.ts).
 // Set VITE_API_BASE_URL only when the API is served from another origin.
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string, public errors?: { path?: string; message?: string }[]) {
+  constructor(public status: number, message: string, public code?: string, public details?: unknown) {
     super(message);
   }
 }
@@ -18,13 +19,13 @@ export async function api<T = unknown>(path: string, options: { method?: string;
     response = await fetch(`${API_BASE}/api${path}`, {
       method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
       credentials: "include",
-      headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: { "Accept-Language": getLang(), ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new ApiError(0, "Can't reach the server. Check your connection and try again.", "NETWORK_ERROR");
+    throw new ApiError(0, tr("Can't reach the server. Check your connection and try again."), "NETWORK_ERROR");
   }
   let data: any = {};
   try { data = await response.json(); } catch (error) {
@@ -33,12 +34,12 @@ export async function api<T = unknown>(path: string, options: { method?: string;
   }
   if (!response.ok) {
     const detail = Array.isArray(data.errors) ? data.errors.find((e: { message?: string }) => e.message)?.message : undefined;
-    throw new ApiError(response.status, detail || data.message || "Something went wrong. Please try again.", data.code, data.errors);
+    throw new ApiError(response.status, trServer(detail || data.message || "Something went wrong. Please try again.", response.status), data.code, data.errors);
   }
   return data as T;
 }
 
-export const errorMessage = (error: unknown, fallback = "Something went wrong. Please try again.") =>
+export const errorMessage = (error: unknown, fallback = tr("Something went wrong. Please try again.")) =>
   error instanceof Error && error.message ? error.message : fallback;
 
 /** Loads data for a page. Pass null to skip. */
@@ -81,7 +82,9 @@ export type ParameterDefinition =
   | { key: string; label: string; description: string; type: "boolean"; default: boolean }
   | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string };
 export type SceneConfig = Record<string, number | boolean | string>;
-export type Scene = { id: string; slug: string; name: string; category: string; summary: string; description: string; therapeuticPurpose: string; parameters: ParameterDefinition[] };
+export type Scene = { id: string; slug: string; name: string; category: string; summary: string; description: string; therapeuticPurpose: string; headsetAvailable: boolean; parameters: ParameterDefinition[] };
+export type Observation = "CALM" | "COPING" | "AVOIDANT" | "OVERWHELMED";
+export type FeedbackPace = "SLOWER" | "SAME" | "FASTER";
 export type VrStatus = "NOT_CONNECTED" | "WAITING" | "CONNECTED" | "DISCONNECTED";
 export type SessionStatus = "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type TherapySession = {
@@ -89,7 +92,9 @@ export type TherapySession = {
   cancelledAt: string | null; cancelReason: string | null;
   scene: { id: string; slug: string; name: string; category: string } | null;
   therapist: { id: string; name: string; professionalTitle: string | null };
+  feedback?: { pace: FeedbackPace; note: string | null; at: string } | null;
   // Therapist view only
+  observation?: Observation | null; authorizedLevel?: number | null; hasResults?: boolean; needsReview?: boolean;
   patient?: { id: string; name: string; patientCode: string | null };
   goal?: string | null; sceneConfig?: SceneConfig | null; sceneParameters?: ParameterDefinition[];
   checklist?: { consent: boolean; healthScreening: boolean; stopSignal: boolean };
@@ -99,19 +104,19 @@ export type TherapySession = {
   // Patient view only
   summary?: { durationMinutes: number | null; anxietyBefore: number | null; anxietyAfter: number | null; anxietyPeak: number | null } | null;
 };
-export type NotificationItem = { id: string; type: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string };
+export type NotificationItem = { id: string; type: string; title: string; body: string; params?: Record<string, string> | null; link: string | null; readAt: string | null; createdAt: string };
 
 /* ---------- formatting ---------- */
 
-export const formatDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-export const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const formatDateTime = (iso: string) => new Date(iso).toLocaleString(locale(), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export const formatDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
 export function timeAgo(iso: string) {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return tr("Just now");
+  if (minutes < 60) return tr("{0} min ago", [minutes]);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return tr("{0} h ago", [hours]);
   const days = Math.round(hours / 24);
-  return days === 1 ? "Yesterday" : `${days} days ago`;
+  return days === 1 ? tr("Yesterday") : tr("{0} days ago", [days]);
 }

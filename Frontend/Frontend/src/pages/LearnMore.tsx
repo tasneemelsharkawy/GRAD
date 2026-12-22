@@ -5,6 +5,7 @@ import { Link } from "../lib/router";
 import { useApi } from "../lib/api";
 import type { Scene } from "../lib/api";
 import "../styles/learn-more.css";
+import { tr } from "../lib/i18n";
 
 type Card = { title: string; body: string };
 
@@ -44,8 +45,8 @@ function Cards({ items, heading: Heading = "h3" }: { items: Card[]; heading?: "h
     <ul className="cards">
       {items.map(({ title, body }) => (
         <li key={title} className="card" onPointerEnter={() => pulseLotus(0.6)}>
-          <Heading>{title}</Heading>
-          <p>{body}</p>
+          <Heading>{tr(title)}</Heading>
+          <p>{tr(body)}</p>
         </li>
       ))}
     </ul>
@@ -54,9 +55,9 @@ function Cards({ items, heading: Heading = "h3" }: { items: Card[]; heading?: "h
 
 function Experiences() {
   const { data, error, loading } = useApi<{ scenes: Scene[] }>("/scenes");
-  if (loading) return <p className="lead" role="status">Loading experiences…</p>;
-  if (error || !data) return <p className="lead">The list of experiences couldn't be loaded right now.</p>;
-  return <Cards items={data.scenes.map((s) => ({ title: s.name, body: `${s.summary} ${s.therapeuticPurpose}` }))} />;
+  if (loading) return <p className="lead" role="status">{tr("Loading experiences…")}</p>;
+  if (error || !data) return <p className="lead">{tr("The list of experiences couldn't be loaded right now.")}</p>;
+  return <Cards items={data.scenes.map((s) => ({ title: tr(s.name), body: `${tr(s.summary)} ${tr(s.therapeuticPurpose)}` }))} />;
 }
 
 export default function LearnMore() {
@@ -69,37 +70,34 @@ export default function LearnMore() {
   return (
     <Experience>
       <Section id="about">
-        <h1 id="about-title" className="display">Built to help you feel <span className="accent">steady.</span></h1>
-        <p className="lead">
-          MindWell connects patients and therapists for guided virtual-reality exposure sessions. Your therapist manages
-          the sessions and the scene; MindWell keeps your information organised and private.
-        </p>
+        <h1 id="about-title" className="display">{tr("Built to help you feel")}{" "}<span className="accent">{tr("steady.")}</span></h1>
+        <p className="lead">{tr("MindWell connects patients and therapists for guided virtual-reality exposure sessions. Your therapist manages the sessions and the scene; MindWell keeps your information organised and private.")}</p>
         <Cards items={ABOUT} heading="h2" />
       </Section>
 
       <Section id="how-it-works">
-        <h2 id="how-it-works-title" className="display">How it <span className="accent">works.</span></h2>
-        <p className="lead">Four steps, always with your therapist.</p>
+        <h2 id="how-it-works-title" className="display">{tr("How it")}{" "}<span className="accent">{tr("works.")}</span></h2>
+        <p className="lead">{tr("Four steps, always with your therapist.")}</p>
         <Cards items={STEPS} />
       </Section>
 
       <Section id="experiences">
-        <h2 id="experiences-title" className="display">Available <span className="accent">experiences.</span></h2>
-        <p className="lead">VR scenes your therapist can choose from today. More will be added over time.</p>
+        <h2 id="experiences-title" className="display">{tr("Available")}{" "}<span className="accent">{tr("experiences.")}</span></h2>
+        <p className="lead">{tr("VR scenes your therapist can choose from today. More will be added over time.")}</p>
         <Experiences />
       </Section>
 
       <Section id="faq">
-        <h2 id="faq-title" className="display">Questions, <span className="accent">answered.</span></h2>
+        <h2 id="faq-title" className="display">{tr("Questions,")}{" "}<span className="accent">{tr("answered.")}</span></h2>
         <div className="faq">
           {FAQ.map(({ q, a }) => (
             <details key={q} onToggle={(event) => event.currentTarget.open && pulseLotus(1)}>
-              <summary>{q}<span aria-hidden="true">+</span></summary>
-              <p>{a}</p>
+              <summary>{tr(q)}<span aria-hidden="true">+</span></summary>
+              <p>{tr(a)}</p>
             </details>
           ))}
         </div>
-        <p className="lead">Still have a question? <Link href="/support">Contact us</Link>.</p>
+        <p className="lead">{tr("Still have a question?")}{" "}<Link href="/support">{tr("Contact us")}</Link>.</p>
       </Section>
     </Experience>
   );

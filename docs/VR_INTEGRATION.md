@@ -85,6 +85,14 @@ Types: `scene.loaded`, `scene.started`, `scene.paused`, `scene.resumed`, `scene.
 `cybersickness.reported`, `patient.interaction`, `briefing.completed`, `consent.confirmed`.
 `data` values are strings (≤ 500 chars), numbers, booleans or null. Max 50 events per call.
 
+Give each event an `eventId` (8–64 characters, unique per event): a batch re-sent after a lost connection is then
+stored once (without it, events are recognised by type, time and content). The answer is `{ "accepted", "duplicates" }`.
+After the session ends the token still accepts `POST /telemetry` for 15 minutes, so events queued offline can be
+uploaded. A `patient.stop_requested` event withdraws any permission for higher levels: for the rest of the session the
+level it happened at, and everything above it, needs a recorded reason (unless the patient's criteria allow more stop
+requests). Changes that would raise the exposure and are still waiting for the headset become `EXPIRED`; easing ones
+are still delivered. Who can read this data and how long it is kept: see `DATA_PROTECTION.md`.
+
 `parameter.applied` carries the **whole configuration the scene actually runs with** (catalog keys), plus `parameter`
 (the keys that changed) and `reason` (`plan`, `therapist`, `patient_exit`, `reconnected`, …). The backend stores the
 scene's keys as the session configuration (invalid values are ignored), so the therapist page shows the real scene, for
@@ -111,7 +119,12 @@ To support new telemetry (for example heart rate from a headset that provides it
 in `vr.routes.ts`, a label in the website, and document it here.
 
 ### `GET /api/vr/commands`
-Approved scene changes, oldest first. Each is returned once (status becomes `DELIVERED`).
+Approved scene changes, oldest first (status becomes `DELIVERED`).
+
+**The same command can be returned again.** This answer may get lost on the way, so a command without a result after
+5 seconds is handed over again, at most three times. Only changes that can't raise the exposure are repeated: easing and
+pausing, never an increase or a resume, and never a change that a newer one replaced. Remember the ids you handled; when
+an id comes back, send its result again and change nothing.
 ```json
 { "commands": [ { "id": "…", "changes": [ { "parameter": "distanceFromPool", "value": 8 } ], "ageSeconds": 3 } ] }
 ```
@@ -128,13 +141,28 @@ depth) show up on the therapist page. A command is applied completely or not at 
 ### `POST /api/vr/disconnect`
 The VR app is closing. Status becomes `DISCONNECTED`; the token stops working.
 
+## Scenes without a headset version
+
+A scene with `headsetAvailable: false` in `Backend/src/scenes/catalog.ts` (now: `acrophobia-heights`) is shown in the
+scene library but can't be planned, paired or started (`409 SCENE_NOT_IN_HEADSET`). Remove the line in the release that
+adds the scene to the Unity app.
+
+## Sessions that were never closed
+
+A session that is still `IN_PROGRESS` one hour after its planned end, with no sign of its headset for 30 minutes, is
+flagged and its therapist is notified. A heartbeat clears the flag. When the therapist completes it, it ends at the
+headset's last event, not at the present time.
+
 ## Scene command lifecycle
 
 ```
 Therapist change (manual) ─────────────────────────▶ APPROVED ─▶ DELIVERED ─▶ APPLIED | FAILED
 AI assistant proposal ─▶ PROPOSED ─▶ therapist approve ─▶ APPROVED …   (reject ─▶ REJECTED)
+No result 12 seconds after the last delivery ─▶ UNCONFIRMED (a late result still counts: APPLIED | FAILED)
 Session ends with commands still open ──────────────────────────────▶ EXPIRED
 ```
+With `UNCONFIRMED` the therapist sees a warning on every part of the session page and can send the change again.
+
 Commands can be created only while the session is `IN_PROGRESS` **and** a VR app is `CONNECTED`; otherwise the API
 answers 409 `VR_NOT_CONNECTED`. Every value is validated against the scene's parameter definitions.
 
@@ -156,7 +184,10 @@ WebSockets later, add a gateway (e.g. the `ws` package) at `/api/vr/ws` that:
 2. subscribes to `sessionHub` for its session and pushes `{ "type": "command", "id", "changes" }` messages,
 3. accepts `{ "type": "heartbeat" | "telemetry" | "command.result", … }` messages and calls the same logic as the
    REST handlers.
-The hub is in-memory; to run several API instances, back it with a shared broker (e.g. Redis pub/sub).
+The hub uses PostgreSQL `LISTEN/NOTIFY`, so several API instances can serve the same sessions (see
+`DATA_PROTECTION.md` for the connection it needs). A page that reconnects receives `hub.resync` and reloads its data.
+The server also sends a `ping` event every 10 seconds. After 25 seconds of silence the page warns the therapist that it
+may be out of date and opens a new stream.
 
 ## Live streaming (future integration point)
 

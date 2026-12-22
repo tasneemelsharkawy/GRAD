@@ -33,7 +33,7 @@ The exercise works fully without connecting. The emergency exit and every patien
 | `POST /api/vr/heartbeat` | every `heartbeatIntervalSeconds`, and right away when the state changes: `LOADING`, `READY` (menu or briefing), `RUNNING`, `PAUSED`, `STOPPED` |
 | `GET /api/vr/commands` | every 2 s while the session is `IN_PROGRESS`, and right away when the heartbeat reports `pendingCommands` |
 | `POST /api/vr/commands/:id/result` | after each command: `APPLIED` or `FAILED`, the message, and `appliedConfig` (the whole configuration) |
-| `POST /api/vr/telemetry` | every 2 s, up to 50 events per call; events queued offline are sent after reconnecting |
+| `POST /api/vr/telemetry` | every 2 s, up to 50 events per call. Events wait in `persistentDataPath/mindwell_outbox` until the server has them, also after a crash or a restart, for at most five hours |
 | `POST /api/vr/disconnect` | Disconnect button, or quitting the app |
 
 ## Commands: setting changes only
@@ -47,7 +47,7 @@ A command is a list of `{parameter, value}` pairs keyed like the scene catalog (
 - **Raising the exposure** (higher stage, closer, deeper, murkier, livelier, louder, dimmer, more swimmers, fewer
   reminders, ...) is refused while the patient has paused or used the exit, while the session is paused or
   finished, and when the command may have waited offline: older than 45 s (`ageSeconds`), or in the first fetch
-  after a lost connection. Queued increases are never replayed.
+  after a lost connection. Queued increases are never replayed. A command that arrives twice is carried out once.
 - **Lowering, pausing and stopping** are always applied.
 - **`pauseExposure`** pauses (therapist pause) or resumes. A pause the patient started can only be ended by the
   patient.

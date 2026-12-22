@@ -7,9 +7,11 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/cairo": "^5.3.1",
     "@fontsource-variable/urbanist": "^5.3.1",
     "leaflet": "^1.9.4",
     "react": "^19.3.1",

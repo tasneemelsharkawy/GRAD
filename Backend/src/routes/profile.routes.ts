@@ -10,6 +10,9 @@ import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js
 import { authorize } from "../middleware/authorize.middleware.js";
 import { ensurePatientCode } from "../controllers/auth.controller.js";
 import { notify } from "../services/notify.js";
+import { actorOf, audit } from "../services/audit.js";
+import { REASSURANCE_KEYS } from "../services/adaptive.js";
+import { json } from "../services/clinical.js";
 
 const router = Router();
 router.use(authenticate);
@@ -37,6 +40,8 @@ const patientUpdate = z.object({
   dateOfBirth: dateOnly.nullable().optional(),
   supportPreferences: z.array(z.enum(["Phobias", "Anxiety", "Other"])).max(3).optional(),
   shareDataWithTherapist: z.boolean().optional(),
+  // How the patient prefers to practise; the recommendations for the therapist take it into account.
+  exposurePreferences: z.object({ pace: z.enum(["GENTLE", "STANDARD"]), calmWater: z.boolean(), reassurance: z.array(z.enum(REASSURANCE_KEYS)).max(REASSURANCE_KEYS.length) }).strict().optional(),
 }).strict();
 const therapistUpdate = z.object({
   ...commonFields,
@@ -57,7 +62,7 @@ async function loadProfile(userId: string, role: string) {
   if (role === "PATIENT") {
     await ensurePatientCode(userId);
     const p = await prisma.patientProfile.findUniqueOrThrow({ where: { userId } });
-    return { user, patient: { patientCode: p.patientCode, gender: p.gender, dateOfBirth: isoDay(p.dateOfBirth), supportPreferences: p.supportPreferences, shareDataWithTherapist: p.shareDataWithTherapist } };
+    return { user, patient: { patientCode: p.patientCode, gender: p.gender, dateOfBirth: isoDay(p.dateOfBirth), supportPreferences: p.supportPreferences, shareDataWithTherapist: p.shareDataWithTherapist, exposurePreferences: p.exposurePreferences } };
   }
   if (role === "THERAPIST") {
     const t = await prisma.therapistProfile.upsert({
@@ -87,11 +92,11 @@ router.get("/profile", async (req: AuthRequest, res) => {
 router.patch("/profile", async (req: AuthRequest, res) => {
   const { sub: userId, role } = req.user!;
   if (role === "PATIENT") {
-    const { firstName, lastName, phone, dateOfBirth, ...rest } = parse(patientUpdate, req.body);
+    const { firstName, lastName, phone, dateOfBirth, exposurePreferences, ...rest } = parse(patientUpdate, req.body);
     await ensurePatientCode(userId);
     await prisma.$transaction([
       prisma.user.update({ where: { id: userId }, data: { ...(firstName ? { firstName } : {}), ...(lastName ? { lastName } : {}), ...(phone !== undefined ? { phone } : {}) } }),
-      prisma.patientProfile.update({ where: { userId }, data: defined({ ...rest, dateOfBirth: toDate(dateOfBirth) }) }),
+      prisma.patientProfile.update({ where: { userId }, data: { ...defined({ ...rest, dateOfBirth: toDate(dateOfBirth) }), ...(exposurePreferences ? { exposurePreferences: json(exposurePreferences) } : {}) } }),
     ]);
   } else if (role === "THERAPIST") {
     const { firstName, lastName, phone, dateOfBirth, licenseNumber, ...rest } = parse(therapistUpdate, req.body);
@@ -111,6 +116,7 @@ router.patch("/profile", async (req: AuthRequest, res) => {
     const { firstName, lastName, phone } = parse(z.object(commonFields).strict(), req.body);
     await prisma.user.update({ where: { id: userId }, data: { ...(firstName ? { firstName } : {}), ...(lastName ? { lastName } : {}), ...(phone !== undefined ? { phone } : {}) } });
   }
+  await audit(prisma, actorOf(req), { action: "profile.updated", entityType: "User", entityId: userId, metadata: { fields: Object.keys(req.body) } });
   res.json(await loadProfile(userId, role));
 });
 
@@ -160,6 +166,7 @@ router.get("/therapist/documents/:id/file", authorize("THERAPIST", "ADMIN"), asy
   const document = await prisma.therapistDocument.findUnique({ where: { id: param(req, "id") }, include: { therapistProfile: { select: { userId: true } } } });
   if (!document) throw notFound("Document");
   if (req.user!.role === "THERAPIST" && document.therapistProfile.userId !== req.user!.sub) throw notFound("Document");
+  if (req.user!.role === "ADMIN") await audit(prisma, actorOf(req), { action: "document.viewed", entityType: "TherapistDocument", entityId: document.id });
   await sendDocument(res, document);
 });
 
@@ -182,6 +189,7 @@ router.post("/therapist/verification/submit", authorize("THERAPIST"), async (req
   if (!profile.documents.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE")) missing.push("a license or degree certificate document");
   if (missing.length) throw new HttpError(400, `Add your ${missing.join(", ")} before submitting.`, "PROFILE_INCOMPLETE", missing);
   await prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: "PENDING_REVIEW", submittedAt: new Date() } });
+  await audit(prisma, actorOf(req), { action: "verification.submitted", entityType: "TherapistProfile", entityId: profile.id });
   const admins = await prisma.user.findMany({ where: { role: "ADMIN", accountStatus: "ACTIVE" }, select: { id: true } });
   await Promise.all(admins.map((admin) => notify(admin.id, "verification.submitted", "Therapist profile submitted", "A therapist submitted their profile for verification.", `/admin/therapists/${req.user!.sub}`)));
   res.json(await loadProfile(req.user!.sub, "THERAPIST"));

@@ -48,7 +48,7 @@
 
 /* Where the switch sits */
 .nav__actions, .mw-header-actions { display: flex; align-items: center; gap: 14px; }
-.th-floating-toggle { position: absolute; top: 20px; right: 20px; z-index: 3; }
+.th-floating-toggle { position: absolute; top: 20px; inset-inline-end: 20px; z-index: 3; }
 
 /* Making room for the theme switch and the Sign In / Sign Up buttons: on screens 980px and wider the
    nav links sit centred between the logo and the buttons; on tablets (768–979px) they get their own row. */
@@ -127,7 +127,7 @@
 /* Home */
 :root[data-theme="light"] .home__highlights { border-color: #e2dcef; background: linear-gradient(#ffffffe6, #f5f1fde6); box-shadow: 0 6px 24px rgb(60 40 120 / .06); }
 :root[data-theme="light"] .home__highlights li { color: #4a4560; }
-:root[data-theme="light"] .home__highlights li + li { border-left-color: #e2dcef; }
+:root[data-theme="light"] .home__highlights li + li { border-inline-start-color: #e2dcef; }
 
 /* Learn more */
 :root[data-theme="light"] .card { box-shadow: 0 4px 18px rgb(60 40 120 / .05); }
@@ -352,7 +352,7 @@
 :root[data-theme="light"] .th-live-view { border-color: #d6cee8; }
 :root[data-theme="light"] .th-command-status { color: #5b47b8; }
 :root[data-theme="light"] .th-command-status.is-applied { color: #1d7a52; }
-:root[data-theme="light"] .th-command-status.is-failed, :root[data-theme="light"] .th-command-status.is-rejected { color: #b3263f; }
+:root[data-theme="light"] .th-command-status.is-failed, :root[data-theme="light"] .th-command-status.is-unconfirmed, :root[data-theme="light"] .th-command-status.is-rejected { color: #b3263f; }
 :root[data-theme="light"] .th-event-source { background: #f1eef7; }
 :root[data-theme="light"] .th-event-source.is-vr_client { background: #e3f5ec; color: #1d6b48; }
 :root[data-theme="light"] .th-chat-msg.is-you { background: #ece5fc; }
