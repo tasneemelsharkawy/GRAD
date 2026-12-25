@@ -118,6 +118,29 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
+/** For administrators: somebody lost the phone and the recovery codes. */
+export function TwoStepReset() {
+  const [email, setEmail] = useState(""); const [reason, setReason] = useState(""); const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [done, setDone] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setDone(false);
+    try { await api("/admin/two-factor/reset", { body: { email: email.trim(), reason: reason.trim(), password } }); setDone(true); setEmail(""); setReason(""); }
+    catch (err) { setError(errorMessage(err)); } finally { setPassword(""); setBusy(false); }
+  }
+  return (
+    <form className="th-panel th-panel--auto th-form-panel" onSubmit={submit} noValidate>
+      <h2>{tr("Somebody lost their phone and recovery codes")}</h2>
+      <p className="th-muted">{tr("First make sure it is really them: call them on a number you already know, or see them in person. An email is not enough. This turns off their two-step sign-in and signs them out everywhere. They then sign in with their password and set it up again.")}</p>
+      <label className="th-field"><span>{tr("Email of the therapist or administrator")}</span><input type="email" dir="ltr" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <label className="th-field"><span>{tr("Reason, and how you checked who it is")}</span><input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
+      <label className="th-field"><span>{tr("Your own password")}</span><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      <Notice kind="error">{error}</Notice>
+      <Notice kind="success">{done ? tr("Two-step sign-in was reset. They have been told by email.") : ""}</Notice>
+      <button className="th-button th-button--danger" disabled={busy || !email || !password || reason.trim().length < 10}>{busy ? tr("Working…") : tr("Reset two-step sign-in")}</button>
+    </form>
+  );
+}
+
 /** Therapists and administrators only: a code from an authenticator app on top of the password. */
 export function TwoStepForm({ user }: { user: SessionUser }) {
   const { refresh } = useAuth();

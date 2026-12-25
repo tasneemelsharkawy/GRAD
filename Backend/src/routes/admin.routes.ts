@@ -9,6 +9,8 @@ import { notify } from "../services/notify.js";
 import { requirePermission } from "../lib/permissions.js";
 import { actorOf, audit } from "../services/audit.js";
 import { retentionPolicy, runRetention } from "../services/retention.js";
+import { resetTwoFactor } from "../services/twoFactor.js";
+import { codeLimiter, confirmPassword } from "./twoFactor.routes.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { therapistAway } from "../services/presence.js";
 
@@ -85,6 +87,15 @@ router.put("/flags/:key", requirePermission("flags:manage"), async (req: AuthReq
   const { enabled, reason } = parse(putFlagsBody, req.body);
   await setFlag(actorOf(req), String(req.params.key), enabled, reason);
   res.json({ flags: await listFlags() });
+});
+
+/* Somebody lost their phone and their recovery codes. The administrator's own password is asked for again. */
+export const postTwoFactorResetBody = z.object({ email: z.string().trim().email("Enter a valid email address.").max(255), password: z.string().min(1, "Enter your current password").max(200), reason: z.string().trim().min(10, "Explain the reason in at least 10 characters").max(500) }).strict();
+router.post("/two-factor/reset", requirePermission("two-factor:reset"), codeLimiter, async (req: AuthRequest, res) => {
+  const { email, password, reason } = parse(postTwoFactorResetBody, req.body);
+  await confirmPassword(req, password);
+  await resetTwoFactor(actorOf(req), email, reason);
+  res.json({ ok: true });
 });
 
 router.get("/contact-messages", async (_req, res) => {

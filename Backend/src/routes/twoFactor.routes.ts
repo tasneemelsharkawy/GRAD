@@ -15,7 +15,7 @@ import { generateAccessToken, tokenLifetimeMs } from "../utils/jwt.js";
 const router = Router();
 
 // Six digits can be guessed, so wrong codes are counted per account, wherever they come from.
-const codeLimiter = rateLimit({
+export const codeLimiter = rateLimit({
   windowMs: 15 * 60_000, limit: 5, skipSuccessfulRequests: true, standardHeaders: "draft-8", legacyHeaders: false,
   keyGenerator: (req) => (req as AuthRequest).user?.sub ?? readTicket(String(req.body?.ticket ?? ""))?.userId ?? ipKeyGenerator(req.ip ?? ""),
   message: { message: "Too many attempts. Please wait a few minutes and try again.", code: "RATE_LIMITED" },
@@ -44,7 +44,7 @@ router.post("/verify", codeLimiter, async (req, res) => {
 router.use(authenticate, requirePermission("two-factor:use"));
 
 /** Changing two-step sign-in needs the password again: an unlocked computer must not be enough. */
-async function confirmPassword(req: AuthRequest, password: string) {
+export async function confirmPassword(req: AuthRequest, password: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { email: true, passwordHash: true, totpEnabledAt: true } });
   if (!(await comparePassword(password, user.passwordHash))) throw new HttpError(400, "Your current password is incorrect", "WRONG_PASSWORD");
   return user;

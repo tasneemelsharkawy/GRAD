@@ -15,6 +15,7 @@ import { randomInt } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { audit } from "../services/audit.js";
 import { log } from "../lib/logger.js";
+import { parse } from "../lib/http.js";
 import { issueTicket, mayUseTwoFactor, twoFactorRequired } from "../services/twoFactor.js";
 import {
   registerSchema,
@@ -119,7 +120,7 @@ export const register = async (req: Request, res: Response) => {
       return newUser;
     });
 
-    await sendVerificationEmail(user.email, verificationToken);
+    void sendVerificationEmail(user.email, verificationToken); // in the background; the page can ask for another one
 
     return res.status(201).json({
       message: "Account created successfully",
@@ -303,6 +304,7 @@ export const login = async (req: Request, res: Response) => {
     ) {
       return res.status(403).json({
         message: "Please verify your email before logging in",
+        code: "EMAIL_NOT_VERIFIED",
       });
     }
 
@@ -428,7 +430,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
       });
     });
 
-    await sendPasswordResetEmail(email, resetToken);
+    void sendPasswordResetEmail(email, resetToken);
 
     return res.status(200).json(successResponse);
   } catch (error) {
@@ -438,6 +440,23 @@ export const forgotPassword = async (req: Request, res: Response) => {
       message: "Something went wrong while processing your request",
     });
   }
+};
+
+// RESEND THE VERIFICATION LINK
+// The answer is the same for every address, so it doesn't reveal who has an account. Older links stop working.
+export const resendVerification = async (req: Request, res: Response) => {
+  const { email } = parse(forgotPasswordSchema, req.body);
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, accountStatus: true } });
+  if (user?.accountStatus === "PENDING_EMAIL_VERIFICATION") {
+    const token = generateToken();
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.emailVerificationToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } }),
+      prisma.emailVerificationToken.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } }),
+    ]);
+    void sendVerificationEmail(email, token);
+  }
+  res.json({ message: "If this address is waiting for confirmation, a new link has been sent." });
 };
 
 // RESET PASSWORD

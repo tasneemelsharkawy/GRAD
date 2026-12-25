@@ -72,7 +72,7 @@ npm run dev               # http://localhost:5173
 
 ## Trying it
 
-1. **Patient:** sign up at `/sign-up`, choose Patient and finish the steps. Email sending isn't configured yet, so the
+1. **Patient:** sign up at `/sign-up`, choose Patient and finish the steps. Without a mail server (`SMTP_URL`) the
    backend terminal prints the verification link; open it, then sign in. Your dashboard shows your 9-digit patient code.
 2. **Therapist:** sign up as Therapist (second browser or private window), verify, sign in, open **Verification**,
    add your professional details, upload a license or degree certificate (PDF/PNG/JPG) and submit.
@@ -106,7 +106,10 @@ This runs everything, including the website in a real browser (needs Node.js 22+
 | `PORT` | API port (default 3000) |
 | `NODE_ENV` | `production` enables Secure cookies and stops printing email links |
 | `CORS_ORIGIN` | Allowed frontend origins |
-| `FRONTEND_URL` | Used in email links |
+| `FRONTEND_URL` | Used in email links; required in production |
+| `SMTP_URL`, `MAIL_FROM` | The mail server and the sender. Required in production: **the API doesn't start without them**. Empty in development: links are printed |
+| `BACKUP_DIR`, `BACKUP_KEY`, `BACKUP_KEEP`, `PG_BIN` | Encrypted backups, `npm run backup`; see `docs/BACKUPS.md` |
+| `RATE_LIMIT_ADDRESS`, `RATE_LIMIT_USER`, `RATE_LIMIT_USER_WRITES` | Requests per minute (1200, 600, 120); see `docs/THREAT_MODEL.md` |
 | `UPLOAD_DIR` | Where verification documents are stored |
 | `AI_PROVIDER` | Empty until an AI provider is implemented |
 | `MESSAGING_DATABASE_URL` | Optional direct PostgreSQL connection for live updates (`LISTEN/NOTIFY`); defaults to `DATABASE_URL` |
@@ -128,6 +131,6 @@ in `Frontend/Frontend` prints them. `GET /health` says that the API runs, `GET /
 
 ## Not available yet
 
-Email delivery (links are printed in development), live video from the headset, the AI scene assistant (recommendations
+Live video from the headset, the AI scene assistant (recommendations
 and report drafts use fixed rules, not an AI model), patient booking and payments, mood check-ins and email changes. The interface
 labels each of these instead of simulating them.

@@ -8,6 +8,7 @@ export const forgotPasswordRateLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     message: "Too many password reset requests. Please try again after 15 minutes.",
+    code: "RATE_LIMITED",
   },
 });
 
@@ -18,5 +19,6 @@ export const resetPasswordRateLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     message: "Too many password reset attempts. Please try again after 15 minutes.",
+    code: "RATE_LIMITED",
   },
 });

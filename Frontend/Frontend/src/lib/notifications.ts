@@ -19,6 +19,7 @@ const TEXT: Record<string, [title: string, body: string]> = {
   "headset.revoked": ["Headset key revoked", "An administrator revoked the key of the headset in one of your sessions."],
   "safety.flagged": ["Session to look at", "Something happened in the session with {name} that you should look at before the next one."],
   "crisis.high_rating": ["Very high distress", "{name} rated their distress at {value} out of 100. This is not a diagnosis. Please contact them."],
+  "auth.two_factor_reset": ["Two-step sign-in was reset", "An administrator reset your two-step sign-in. If you didn't ask for this, change your password and tell your administrator."],
   "session.summary": ["Session summary available", "{name} shared the summary of your session."],
   "feedback.received": ["Session feedback received", "{name} gave feedback on their session."],
   "homework.assigned": ["New practice task", "{name} gave you a practice task: {title}."],

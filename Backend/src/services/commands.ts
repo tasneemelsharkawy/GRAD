@@ -22,9 +22,10 @@ import { therapistAway } from "./presence.js";
  * this one, is thrown away (EXPIRED) and never replayed; while the therapist is away it is held back. Easing changes
  * have no such limit: a pause that arrives late is still a pause.
  */
-const INCREASE_WINDOW_MS = 45_000;
+// Both limits are explained in docs/VR_INTEGRATION.md ("Why 12 seconds, and why 45"). They follow from the headset's timing.
+const INCREASE_WINDOW_MS = 45_000; // 30 s until a headset counts as gone + 8 s request timeout + 2 s + 5 s to spare
 const RESEND_AFTER_MS = 5_000; // the headset asks every 2 seconds and reports a result right away
-const CONFIRM_TIMEOUT_MS = 12_000;
+const CONFIRM_TIMEOUT_MS = 12_000; // 8 s request timeout + 2 s until the next request + 2 s to spare
 const MAX_DELIVERIES = 3;
 
 type Changes = { parameter: string; value: unknown }[];

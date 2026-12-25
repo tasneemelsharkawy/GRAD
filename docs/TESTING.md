@@ -9,6 +9,9 @@ cd Backend
 $env:TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/mindwell_test"
 npm run test:all
 ```
+For `backup.test.ts` the user must be allowed to create databases, and `pg_dump` must be found (`PG_BIN`). **Without `pg_dump` the backup
+tests are skipped, not failed**; set `REQUIRE_BACKUP_TEST=1` in CI so that this can't go unnoticed.
+
 The database must be empty and have "test" in its name, because the tests **delete everything in it**. You also need Node.js
 22 or newer and Chrome or Edge (`CHROME_PATH` if it is in an unusual place). The command runs all steps even if one fails,
 and lists the failures at the end. CI should call exactly this command.
@@ -45,6 +48,9 @@ nobody can add a private field to an answer by accident.
 | `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks |
 | `review.test.ts` | Safety review, help after a high rating, replay, feature switches |
 | `security.test.ts` | Headers, two-step sign-in, logs without personal data |
+| `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |
+| `limits.test.ts` | Too many requests are refused, and never stand in the way of the emergency stop |
+| `backup.test.ts` | Makes a backup, restores it and compares it; wrong key, damaged file |
 | `e2e.test.ts` | The live session and the most important pages, in a browser |
 
 ## The live session from end to end

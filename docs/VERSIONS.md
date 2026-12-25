@@ -14,6 +14,7 @@ this page fails.
 | API | prisma | 7.10.1 | `Backend/package-lock.json` |
 | API | @prisma/client | 7.10.1 | `Backend/package-lock.json` |
 | API | pg | 8.23.1 | `Backend/package-lock.json` |
+| API | nodemailer | 10.6.11 | `Backend/package-lock.json` |
 | API | tsx | 4.23.15 | `Backend/package-lock.json` |
 | Website | react | 19.3.1 | `Frontend/Frontend/package-lock.json` |
 | Website | vite | 8.4.2 | `Frontend/Frontend/package-lock.json` |
@@ -35,4 +36,5 @@ tested with 19.0).
 3. Change the row here. After a change of Unity, URP or OpenXR the headset test must be done again
    ([HEADSET_TEST.md](HEADSET_TEST.md)): these decide how the picture and the buttons work.
 
-Known and left alone on purpose: Prisma 8 is out. It is a major version, so moving to it is a task of its own.
+Known and left alone on purpose: nodemailer 11 came out only days before email was added (December 2026), so MindWell starts with
+the settled version 10. Prisma 8 is out. It is a major version, so moving to it is a task of its own.

@@ -41,6 +41,46 @@ administrators sign in with a second step, and in production they can't skip it.
 by the program: the database refuses it. **What remains:** whoever runs the database can read everything in it and could
 remove that protection. An administrator can also stop a session without need; it is logged, and the therapist is told.
 
+## Too many requests: guessing, spam and floods
+Nobody works as fast as a program, so there are limits. A refused request gets `429 RATE_LIMITED`.
+
+| What | Limit | Counted for |
+|---|---|---|
+| **Stopping, easing or completing a session, withdrawing consent, blocking a headset, "the therapist is here"** | **none, on purpose** | |
+| Everything else under `/api` | 1200 a minute | one address |
+| Everything a signed-in person does | 600 a minute, of which 120 changes | one account |
+| Requests of a headset that are refused (wrong key) | 300 a minute | one address |
+| Pairing codes | 10 a minute | one address |
+| Failed sign-ins | 5 in 15 minutes | one address |
+| Wrong second-step codes | 5 in 15 minutes | one account |
+| New accounts | 20 an hour | one address |
+| "Forgot password" / "send the link again" | 3 / 5 in 15 minutes | one address |
+| The same two together, so nobody can flood somebody's inbox | 5 an hour | one mailbox |
+| Setting the new password | 5 in 15 minutes | one address |
+| "Is this email free?" | 20 in 15 minutes | one address |
+| Contact form | 5 in 15 minutes | one address |
+| Uploads | 30 an hour, 5 MB each | one account |
+
+An emergency stop that answers "too many requests" would be worse than any flood. That is why the first row exists, and a
+test floods the server and then presses the button (`tests/limits.test.ts`). The numbers are the developers' choice: far above what
+a person needs, not measured with a real clinic. A big clinic behind one address can raise them (`RATE_LIMIT_…` in
+`.env.example`). **What remains:** the counters are in memory, so they start again after a restart and count for each API instance
+on its own. Somebody with many addresses can guess the password of one account slowly; therapists and administrators have the
+second step against that, patients don't. A flood from thousands of computers must be stopped before it reaches the program,
+by the hosting company or a service in front of it.
+
+## Losing the records
+A broken disk, a wrong command or a virus that encrypts everything. `npm run backup` saves the database and the documents
+encrypted and proves each time that they can be restored ([BACKUPS.md](BACKUPS.md)). **What remains:** somebody has to set up the daily
+run, the second place and the alarm. Up to a day of work can be lost. A thief who controls the server can also
+delete the backups it can reach, so one copy must be out of its reach.
+
+## Somebody pretends to have lost their phone
+Resetting two-step sign-in is the way around it, so it is the obvious thing to trick an administrator into. It needs another
+administrator, their own password again and a written reason; the person is told in MindWell and by email, and the audit log keeps it.
+**What remains:** an administrator who doesn't call back on a known number. The steps are in
+[DATA_PROTECTION.md](DATA_PROTECTION.md#signing-in-with-a-second-step).
+
 ## Data for an AI
 No AI is connected and nothing is sent to one. Two switches stand in the way: there is no provider in the code, and the
 feature `ai.assistant` is off. If one is added, it gets the therapist's instruction, the scene's settings and their
@@ -49,5 +89,4 @@ approves it. **What remains:** a therapist could type a name into an instruction
 needs a filter or a clear warning, and a contract with the provider about storage and training.
 
 ## Not covered here
-A stolen, unlocked laptop with an open session; attacks on the clinic's network; denial of service beyond the limits on
-sign-in and pairing; faults in Unity, the headset's system or the libraries. They need the clinic's own measures.
+A stolen, unlocked laptop with an open session; attacks on the clinic's network; a flood from many computers at once; faults in Unity, the headset's system or the libraries. They need the clinic's own measures.
