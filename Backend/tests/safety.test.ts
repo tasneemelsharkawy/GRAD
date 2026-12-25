@@ -78,6 +78,14 @@ test("a lost headset: its key is dead at once, the session goes on with another 
   const answer = await heartbeat(token);
   assert.deepEqual([answer.status, answer.body.forceSafeState, answer.body.reason], [401, true, "KEY_REVOKED"]);
   assert.equal((await call("POST", "/api/vr/telemetry", { bearer: token, body: { events: [{ type: "scene.started" }] } })).status, 401);
+  // Nothing the blocked headset sends afterwards is accepted or recorded, and it is told to calm the scene each time.
+  const ratingsBefore = await prisma.sessionEvent.count({ where: { sessionId: id } });
+  for (const r of [
+    await call("GET", "/api/vr/commands", { bearer: token }),
+    await call("GET", "/api/vr/session", { bearer: token }),
+    await call("POST", "/api/vr/telemetry", { bearer: token, body: { events: [{ type: "suds.reported", eventId: "after-block-0001", data: { suds: 90, stage: 1 } }] } }),
+  ]) assert.deepEqual([r.status, r.body.forceSafeState], [401, true]);
+  assert.equal(await prisma.sessionEvent.count({ where: { sessionId: id } }), ratingsBefore, "no rating or event from the blocked headset");
   assert.equal(await status(waiting), "EXPIRED", "nothing meant for that device reaches the next one");
   assert.equal((await prisma.auditLog.findFirstOrThrow({ where: { action: "vr.key_revoked", entityId: id } })).reason, "Stolen from the clinic");
   assert.equal((await session(id)).status, "IN_PROGRESS");
@@ -219,4 +227,24 @@ test("a headset that is silent for more than 30 seconds counts as disconnected, 
   await sweepStaleVrConnections(); await sweepStaleVrConnections();
   assert.equal((await session(id)).vrStatus, "DISCONNECTED");
   assert.equal(await prisma.sessionEvent.count({ where: { sessionId: id, type: "vr.connection_lost" } }), 1, "reported once");
+});
+
+test("a headset clock that is hours behind changes no timeout: last seen and the 30-second check use the server's clock", async () => {
+  const { sweepStaleVrConnections } = await import("../src/services/vrStatus.js");
+  const { id, token } = await live();
+  const behind = new Date(Date.now() - 9 * 3600_000).toISOString(); // the headset thinks it is nine hours earlier
+  ok(await call("POST", "/api/vr/telemetry", { bearer: token, body: { sentAt: behind, events: [{ type: "suds.reported", occurredAt: behind, eventId: "skew-behind-0001", data: { suds: 30, stage: 1 } }] } }), 202);
+  const seen = (await session(id)).vrLastSeenAt!.getTime();
+  assert.ok(Math.abs(Date.now() - seen) < 5000, "last seen is the server's time, not the headset's");
+  await sweepStaleVrConnections();
+  assert.equal((await session(id)).vrStatus, "CONNECTED", "a wrong clock doesn't make a live headset look silent");
+  const rating = await prisma.sessionEvent.findFirstOrThrow({ where: { sessionId: id, type: "vr.suds.reported" }, orderBy: { createdAt: "desc" } });
+  const ratedAt = Date.parse((rating.payload as { occurredAt: string }).occurredAt);
+  assert.ok(Math.abs(Date.now() - ratedAt) < 60_000, "the rating is put right to the server's time, not nine hours ago");
+  // A change waits by the server's clock too: approved 46 seconds ago (server time) is stale, whatever the headset says.
+  const raise = ok(await send(id, { exposureStage: 2 }), 201).command.id;
+  await prisma.sceneCommand.update({ where: { id: raise }, data: { approvedAt: back(46) } });
+  assert.deepEqual(await fetched(token), []);
+  assert.equal(await status(raise), "EXPIRED");
+  ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
 });

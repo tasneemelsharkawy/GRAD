@@ -45,7 +45,7 @@ nobody can add a private field to an answer by accident.
 | `api.test.ts` | Accounts, access, sessions, the headset's connection |
 | `clinical.test.ts` | Rules with real data, reports, homework, audit, retention |
 | `suggestions.test.ts` | Scene suggestions |
-| `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks |
+| `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks. Which test covers which safety scenario, and the dated results: [SAFETY_SCENARIOS.md](SAFETY_SCENARIOS.md) |
 | `review.test.ts` | Safety review, help after a high rating, replay, feature switches |
 | `security.test.ts` | Headers, two-step sign-in, logs without personal data |
 | `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |

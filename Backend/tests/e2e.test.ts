@@ -82,6 +82,37 @@ test("e2e: with a silent headset the page tells the therapist to act in the room
   await prisma.therapySession.update({ where: { id }, data: { vrLastSeenAt: new Date(Date.now() - 120_000) } });
   await doc.go(`/therapist/sessions/${id}`); await doc.click("Emergency stop");
   await doc.sees("The headset isn't answering");
+  // As promised: the page tells the therapist to help in the room, because the headset can't be reached.
+  await doc.sees("Speak to the patient now and help them take it off");
+});
+
+test("e2e: a headset silent for more than 30 seconds shows a warning on the therapist's page", async () => {
+  const { sweepStaleVrConnections } = await import("../src/services/vrStatus.js");
+  const { id } = await live();
+  await doc.go(`/therapist/sessions/${id}`); await doc.sees("LIVE SESSION");
+  await prisma.therapySession.update({ where: { id }, data: { vrLastSeenAt: new Date(Date.now() - 25_000) } });
+  await sweepStaleVrConnections();
+  assert.ok(!(await doc.text()).includes("stopped responding"), "no warning before 30 seconds");
+  await prisma.therapySession.update({ where: { id }, data: { vrLastSeenAt: new Date(Date.now() - 31_000) } });
+  await sweepStaleVrConnections();
+  await doc.sees("The VR application stopped responding"); // arrives by the live stream, nobody reloads the page
+  ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
+});
+
+test("e2e: pressing Send twice quickly makes one change, not two", async () => {
+  const { id, token } = await live();
+  ok(await call("POST", "/api/vr/heartbeat", { bearer: token, body: { state: "RUNNING" } }));
+  await doc.go(`/therapist/sessions/${id}`); await doc.sees("Adjust the scene");
+  // Turn the pool hall echo off (an easing), then press the send button twice in the same moment.
+  await doc.run(`(() => { const row = [...document.querySelectorAll("[role=radiogroup], .th-field, label, div")].find((e) => e.innerText?.trim().startsWith("Pool hall echo") && e.querySelector("[role=radio]")); [...row.querySelectorAll("[role=radio]")].find((b) => b.innerText.trim() === "Off").click(); return true; })()`);
+  await doc.sees("Send changes to the headset (1)");
+  await doc.run(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.innerText.trim().startsWith("Send changes to the headset")); b.click(); b.click(); return true; })()`);
+  await until(async () => (await prisma.sceneCommand.count({ where: { sessionId: id } })) > 0, "the change to be saved");
+  await new Promise((r) => setTimeout(r, 1500)); // time for a second one to arrive, if it were sent
+  // Both presses reached the server (the button wasn't disabled in time), so it is the idempotency key that holds.
+  assert.equal(doc.requests.filter((r) => r.method === "POST" && r.path === `/api/sessions/${id}/commands`).length, 2, "two requests went out");
+  assert.equal(await prisma.sceneCommand.count({ where: { sessionId: id } }), 1, "one press or two, one command");
+  ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
 });
 
 test("e2e: the patient withdraws consent, and the therapist's page follows", async () => {
