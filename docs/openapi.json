@@ -763,6 +763,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -944,6 +954,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -1102,6 +1122,115 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/auth/resend-verification": {
+   "post": {
+    "summary": "Sends the verification link again. The answer is the same whether or not the address has an account.",
+    "x-access": "public",
+    "security": [],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email",
+          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+         }
+        },
+        "required": [
+         "email"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "HTTPS_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -1204,7 +1333,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -1294,6 +1423,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -1446,6 +1585,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -1585,6 +1734,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -1968,6 +2127,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -2078,6 +2247,16 @@
      },
      "403": {
       "description": "HTTPS_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -2212,6 +2391,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -2462,6 +2651,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -2578,6 +2777,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -2761,6 +2970,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -2850,6 +3069,16 @@
      },
      "403": {
       "description": "HTTPS_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -3018,6 +3247,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -3094,6 +3333,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -3348,6 +3597,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -3425,6 +3684,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -3572,6 +3841,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -3707,6 +3986,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -3818,6 +4107,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -4018,6 +4317,164 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/two-factor/reset": {
+   "post": {
+    "summary": "For a therapist or administrator who lost the phone and the recovery codes: turns two-step sign-in off and signs them out everywhere. Needs the own password and a reason; the owner is told.",
+    "x-access": "admin",
+    "x-permission": "two-factor:reset",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "maxLength": 255,
+          "format": "email",
+          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+         },
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+         }
+        },
+        "required": [
+         "email",
+         "password",
+         "reason"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean",
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_PASSWORD",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "NOT_ON, OWN_ACCOUNT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -4078,6 +4535,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -4261,6 +4728,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -4328,6 +4805,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -4415,6 +4902,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -4542,6 +5039,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -4617,6 +5124,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -4720,6 +5237,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -5013,6 +5540,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -5594,6 +6131,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -5743,6 +6290,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -5809,6 +6366,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -5902,6 +6469,16 @@
      },
      "409": {
       "description": "DOCUMENTS_LOCKED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -6225,6 +6802,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -8192,6 +8779,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -8924,6 +9521,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -9522,6 +10129,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -10279,6 +10896,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -10996,6 +11623,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -11359,6 +11996,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -11925,6 +12572,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -12567,6 +13224,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -13362,6 +14029,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -14192,6 +14869,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -15009,6 +15696,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -15134,6 +15831,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -15242,6 +15949,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -15826,6 +16543,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -16345,6 +17072,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -16478,6 +17215,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -16651,6 +17398,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -16718,6 +17475,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -16914,6 +17681,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -17166,6 +17943,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -17446,6 +18233,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -17508,6 +18305,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -17764,6 +18571,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -17933,6 +18750,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -18085,6 +18912,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -18228,6 +19065,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -18301,6 +19148,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -18902,6 +19759,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -18975,6 +19842,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -19130,6 +20007,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -19262,6 +20149,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -19345,6 +20242,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -19414,6 +20321,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -19520,6 +20437,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -19739,6 +20666,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -19854,6 +20791,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -19939,6 +20886,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -20163,6 +21120,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -20272,6 +21239,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -20443,6 +21420,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -21072,6 +22059,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -21400,6 +22397,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -21763,6 +22770,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -21894,6 +22911,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -22086,6 +23113,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -22319,6 +23356,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -22588,6 +23635,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -22843,6 +23900,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -23123,6 +24190,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -23395,6 +24472,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -23502,6 +24589,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -23685,6 +24782,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -23885,6 +24992,16 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -24147,6 +25264,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -24401,6 +25528,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -24624,6 +25761,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -24745,6 +25892,16 @@
        }
       }
      },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "500": {
       "description": "INTERNAL_ERROR",
       "content": {
@@ -24823,6 +25980,16 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {
@@ -24939,6 +26106,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
       "content": {
        "application/json": {
         "schema": {

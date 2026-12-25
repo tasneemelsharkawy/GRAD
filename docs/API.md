@@ -13,7 +13,8 @@ storage. The **headset** uses its own Bearer token, which works for one session 
 patient data checks that the record belongs to the caller, and for therapists that the patient still gives them access. When
 it doesn't, the answer is 404, so nobody can find out that a record exists.
 
-**Errors every route can give:** `INTERNAL_ERROR` (500), `HTTPS_REQUIRED` (403). With a body: `VALIDATION_ERROR`,
+**Errors every route can give:** `INTERNAL_ERROR` (500), `HTTPS_REQUIRED` (403), `RATE_LIMITED` (429; the limits are in
+`THREAT_MODEL.md`, and stopping a session is never limited). With a body: `VALIDATION_ERROR`,
 `BAD_JSON` (400), `TOO_LARGE` (413). With an id in the path: `NOT_FOUND` (404). Signed in: `UNAUTHENTICATED` (401),
 `ACCOUNT_SUSPENDED`, `TWO_FACTOR_SETUP_REQUIRED` (403). With a role: `FORBIDDEN` (403); verified therapist:
 `THERAPIST_NOT_VERIFIED` (403). Headset: `UNAUTHENTICATED`, `VR_SESSION_ENDED` (401). The table lists what comes on top.
@@ -27,22 +28,23 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 ## Signing in
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
-| POST | `/api/auth/2fa/verify` | public |  | The second step: the ticket from `/login` and a code from the app, or a recovery code. Sets the session cookie. 5 wrong codes per account per 15 minutes. | `ticket`, `code` | `RATE_LIMITED` 429, `WRONG_CODE` 400, `TICKET_EXPIRED` 401 |
-| POST | `/api/auth/2fa/setup` | therapist, admin | `two-factor:use` | Makes a secret for the authenticator app. Counts only after `/enable`. | `password` | `RATE_LIMITED` 429, `WRONG_PASSWORD` 400, `ALREADY_ON` 409 |
-| POST | `/api/auth/2fa/enable` | therapist, admin | `two-factor:use` | Turns two-step sign-in on with a first code. Answers the recovery codes, once. | `code` | `RATE_LIMITED` 429, `WRONG_CODE` 400 |
-| POST | `/api/auth/2fa/disable` | therapist, admin | `two-factor:use` | Turns it off, where it isn't required. | `password`, `code` | `RATE_LIMITED` 429, `WRONG_CODE` 400, `WRONG_PASSWORD` 400, `TWO_FACTOR_REQUIRED` 409 |
-| POST | `/api/auth/2fa/recovery-codes` | therapist, admin | `two-factor:use` | New recovery codes. The old ones stop working. | `password`, `code` | `RATE_LIMITED` 429, `WRONG_CODE` 400, `WRONG_PASSWORD` 400 |
+| POST | `/api/auth/2fa/verify` | public |  | The second step: the ticket from `/login` and a code from the app, or a recovery code. Sets the session cookie. 5 wrong codes per account per 15 minutes. | `ticket`, `code` | `WRONG_CODE` 400, `TICKET_EXPIRED` 401 |
+| POST | `/api/auth/2fa/setup` | therapist, admin | `two-factor:use` | Makes a secret for the authenticator app. Counts only after `/enable`. | `password` | `WRONG_PASSWORD` 400, `ALREADY_ON` 409 |
+| POST | `/api/auth/2fa/enable` | therapist, admin | `two-factor:use` | Turns two-step sign-in on with a first code. Answers the recovery codes, once. | `code` | `WRONG_CODE` 400 |
+| POST | `/api/auth/2fa/disable` | therapist, admin | `two-factor:use` | Turns it off, where it isn't required. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400, `TWO_FACTOR_REQUIRED` 409 |
+| POST | `/api/auth/2fa/recovery-codes` | therapist, admin | `two-factor:use` | New recovery codes. The old ones stop working. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400 |
 | GET | `/api/auth` | public |  | Says that the module is there. |  |  |
 | POST | `/api/auth/register` | public |  | Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers. | `firstName`, `lastName`, `email`, `password`, `role`, `profile?` | `EMAIL_EXISTS` 409, `LICENSE_EXISTS` 409 |
-| POST | `/api/auth/email-available` | public |  | Tells the first sign-up screen whether an account exists. | `email` | `RATE_LIMITED` 429 |
+| POST | `/api/auth/email-available` | public |  | Tells the first sign-up screen whether an account exists. | `email` |  |
 | GET | `/api/auth/verify-email` | public |  | Activate the account with the link from the email. | query: `token` |  |
-| POST | `/api/auth/login` | public |  | Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes. | `email`, `password` | `RATE_LIMITED` 429, `ACCOUNT_SUSPENDED` 403 |
+| POST | `/api/auth/resend-verification` | public |  | Sends the verification link again. The answer is the same whether or not the address has an account. | `email` |  |
+| POST | `/api/auth/login` | public |  | Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes. | `email`, `password` | `ACCOUNT_SUSPENDED` 403, `EMAIL_NOT_VERIFIED` 403 |
 | POST | `/api/auth/logout` | public |  | Clears the cookie and ends every session of this user. |  |  |
 | GET | `/api/auth/me` | signed in |  | The current user. |  |  |
 | GET | `/api/auth/session` | public |  | The current user, or `{ "user": null }` when nobody is signed in. |  | `UNAUTHENTICATED` 401, `ACCOUNT_SUSPENDED` 403 |
-| POST | `/api/auth/change-password` | signed in |  | Signs out the other devices. | `currentPassword`, `newPassword` | `RATE_LIMITED` 429, `WRONG_PASSWORD` 400 |
-| POST | `/api/auth/forgot-password` | public |  | Sends a reset link. The answer is the same whether or not the address has an account. | `email` | `RATE_LIMITED` 429 |
-| POST | `/api/auth/reset-password` | public |  | Sets a new password with the link from the email. | `token`, `newPassword` | `RATE_LIMITED` 429 |
+| POST | `/api/auth/change-password` | signed in |  | Signs out the other devices. | `currentPassword`, `newPassword` | `WRONG_PASSWORD` 400 |
+| POST | `/api/auth/forgot-password` | public |  | Sends a reset link. The answer is the same whether or not the address has an account. | `email` |  |
+| POST | `/api/auth/reset-password` | public |  | Sets a new password with the link from the email. | `token`, `newPassword` |  |
 | GET | `/api/auth/protected` | admin |  | Only shows that the role check works. |  |  |
 
 ## Scenes
@@ -54,7 +56,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 ## Headset
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
-| POST | `/api/vr/connect` | public |  | Pair with the code from the website. Answers the key for this session. | `pairingCode`, `deviceName?`, `clientVersion?` | `RATE_LIMITED` 429, `INVALID_PAIRING_CODE` 401 |
+| POST | `/api/vr/connect` | public |  | Pair with the code from the website. Answers the key for this session. | `pairingCode`, `deviceName?`, `clientVersion?` | `INVALID_PAIRING_CODE` 401 |
 | GET | `/api/vr/session` | paired headset |  | The plan of the session. |  |  |
 | POST | `/api/vr/heartbeat` | paired headset |  | Every 10 seconds. A 401 with `forceSafeState: true` means: go to the calm state now. | `state?` |  |
 | POST | `/api/vr/telemetry` | paired headset |  | Up to 50 events. `eventId` stores an event once; `sentAt` corrects a wrong headset clock. Accepted for 15 minutes after the end, except after withdrawn consent or a revoked key. | `sentAt?`, `events` |  |
@@ -65,7 +67,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 ## Notifications and contact
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
-| POST | `/api/contact` | public |  | A message to the team. | `name`, `email`, `topic?`, `message` | `RATE_LIMITED` 429 |
+| POST | `/api/contact` | public |  | A message to the team. | `name`, `email`, `topic?`, `message` |  |
 | GET | `/api/notifications` | signed in |  | Own notifications and the number that is unread. |  |  |
 | POST | `/api/notifications/read-all` | signed in |  | Mark all as read. |  |  |
 | POST | `/api/notifications/:id/read` | signed in |  | Mark one as read. |  |  |
@@ -79,6 +81,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | GET | `/api/admin/live-sessions` | therapist, admin | `sessions:kill` | Sessions running now, for the emergency stop and lost headsets. No clinical content. |  |  |
 | GET | `/api/admin/flags` | admin | `flags:manage` | The feature switches. |  |  |
 | PUT | `/api/admin/flags/:key` | admin | `flags:manage` | Switch a scene or feature on or off, with a reason. What isn't built can't be switched on. | `enabled`, `reason` | `FEATURE_NOT_READY` 409 |
+| POST | `/api/admin/two-factor/reset` | admin | `two-factor:reset` | For a therapist or administrator who lost the phone and the recovery codes: turns two-step sign-in off and signs them out everywhere. Needs the own password and a reason; the owner is told. | `email`, `password`, `reason` | `WRONG_PASSWORD` 400, `NOT_FOUND` 404, `OWN_ACCOUNT` 409, `NOT_ON` 409 |
 | GET | `/api/admin/contact-messages` | admin |  | Messages from the contact form. |  |  |
 | GET | `/api/admin/audit` | admin | `audit:read` | The audit trail, 50 entries per page, without reasons or clinical details. | query: `group?`, `before?`, `actor?` |  |
 | GET | `/api/admin/retention` | admin | `retention:manage` | How long data is kept, and the last clean-ups. |  |  |

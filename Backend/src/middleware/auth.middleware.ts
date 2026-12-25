@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import { log } from "../lib/logger.js";
+import { userLimiter, userWriteLimiter } from "./rateLimits.js";
 import { mayUseTwoFactor, twoFactorRequired } from "../services/twoFactor.js";
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -128,7 +129,8 @@ export const authenticate = async (
       role: user.role,
     };
 
-    return next();
+    // Only now is it known whose request this is. Each limiter answers by itself when there are too many.
+    return void userLimiter(req, res, (error) => (error ? next(error) : void userWriteLimiter(req, res, next)));
   } catch (error) {
     log("error", "auth.middleware_failed", { error });
 

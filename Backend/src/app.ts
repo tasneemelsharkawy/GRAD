@@ -17,6 +17,7 @@ import { errorHandler } from "./lib/http.js";
 import { log, requestLogger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
 import { securityHeaders } from "./middleware/securityHeaders.middleware.js";
+import { addressLimiter, headsetLimiter } from "./middleware/rateLimits.js";
 import { hubReady } from "./services/sessionHub.js";
 
 const app = express();
@@ -34,6 +35,7 @@ if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PRO
 app.use(requestLogger);
 app.use(securityHeaders);
 app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use("/api", addressLimiter, headsetLimiter); // before the body is read
 
 // Small JSON bodies everywhere except the document upload, which carries a base64 file (max 5 MB).
 const smallJson = express.json({ limit: "100kb" });

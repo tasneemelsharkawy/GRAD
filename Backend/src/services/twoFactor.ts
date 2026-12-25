@@ -3,6 +3,10 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { JWT_SECRET_VALUE } from "../utils/jwt.js";
+import { sendTwoFactorResetEmail } from "../utils/mailer.js";
+import { conflict, notFound } from "../lib/http.js";
+import { audit, type Actor } from "./audit.js";
+import { notify } from "./notify.js";
 
 /*
  * Two-step sign-in for therapists and administrators: the password, then a 6-digit code from an authenticator app
@@ -109,6 +113,24 @@ export const turnOff = (userId: string) => prisma.$transaction([
   prisma.user.update({ where: { id: userId }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null } }),
   prisma.recoveryCode.deleteMany({ where: { userId } }),
 ]);
+/**
+ * For somebody who lost the phone and the recovery codes: turns two-step sign-in off and ends every session, so that the
+ * person sets it up again with their password. The caller has made sure by phone or in person that it is really them.
+ * Until then the password alone opens the account, which is why it is logged and the owner is told.
+ */
+export async function resetTwoFactor(actor: Actor, email: string, reason: string) {
+  const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, email: true, role: true, totpEnabledAt: true } });
+  if (!user || !mayUseTwoFactor(user.role)) throw notFound("Account");
+  if (user.id === actor.id) throw conflict("You can't reset your own two-step sign-in. Use a recovery code, or ask another administrator.", "OWN_ACCOUNT");
+  if (!user.totpEnabledAt) throw conflict("Two-step sign-in is not on for this account.", "NOT_ON");
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, tokenVersion: { increment: 1 } } });
+    await tx.recoveryCode.deleteMany({ where: { userId: user.id } });
+    await audit(tx, actor, { action: "auth.two_factor_reset", entityType: "User", entityId: user.id, reason });
+  });
+  await notify(user.id, "auth.two_factor_reset", "Two-step sign-in was reset", "An administrator reset your two-step sign-in. If you didn't ask for this, change your password and tell your administrator.");
+  await sendTwoFactorResetEmail(user.email);
+}
 export const newRecoveryCodes = (userId: string) => prisma.$transaction((tx) => issueRecoveryCodes(tx, userId));
 
 /* Between the two steps: proof that the password was right, valid for five minutes and for nothing else. */

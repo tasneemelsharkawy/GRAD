@@ -61,9 +61,10 @@ function SignIn() {
   const { refresh, user: current } = useAuth();
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [unverified, setUnverified] = useState(false);
   const [ticket, setTicket] = useState(""); const [code, setCode] = useState(""); // the second step, for accounts that use it
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setError("");
+    e.preventDefault(); setBusy(true); setError(""); setUnverified(false);
     try {
       if (ticket) await request("/2fa/verify", { ticket, code: code.trim() });
       else {
@@ -75,6 +76,7 @@ function SignIn() {
     } catch (err) {
       const message = err instanceof Error ? err.message : tr("Unable to sign in.");
       if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") { navigate("/account-suspended"); return; }
+      if (err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED") setUnverified(true);
       if (err instanceof ApiError && err.code === "TICKET_EXPIRED") { setTicket(""); setCode(""); }
       setError(message);
     } finally { setBusy(false); }
@@ -89,7 +91,7 @@ function SignIn() {
     <label className="mw-field"><span>{tr("Email")}</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={tr("you@example.com")} autoComplete="email" required /></div></label>
     <label className="mw-field"><span>{tr("Password")}</span><PasswordInput value={password} onChange={setPassword} placeholder={tr("Enter your password")} autoComplete="current-password" /></label>
     <div className="mw-forgot-row"><Link href="/forgot-password">{tr("Forgot password?")}</Link></div>
-    <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? tr("Signing in…") : tr("Sign In")}</button>
+    <Message error={error} />{unverified && <p className="mw-form-foot"><Link href="/email-verification">{tr("Send me the link again")}</Link></p>}<button className="mw-primary-button" disabled={busy}>{busy ? tr("Signing in…") : tr("Sign In")}</button>
     <p className="mw-form-foot">{tr("Don't have an account?")}{" "}<Link href="/sign-up">{tr("Sign up")}</Link></p>
   </form></div></AuthShell>;
 }
@@ -273,14 +275,30 @@ function ResetPassword() {
 }
 
 
+/** The link expires after a day, and an email can get lost. The answer never says whether the address has an account. */
+function ResendLink({ known }: { known: string }) {
+  const [email, setEmail] = useState(known); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError(""); setSent(false);
+    try { await request("/resend-verification", { email: email.trim() }); setSent(true); }
+    catch (err) { setError(err instanceof Error ? err.message : tr("Unable to process your request.")); } finally { setBusy(false); }
+  }
+  return <form className="mw-auth-form" onSubmit={submit}>
+    {!known && <label className="mw-field"><span>{tr("Email Address")}</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={tr("name@example.com")} required /></div></label>}
+    <Message error={error} success={sent ? tr("If this address is waiting for confirmation, a new link has been sent.") : ""} />
+    <button className="mw-secondary-button" disabled={busy}>{busy ? tr("Sending…") : tr("Send the link again")}</button>
+  </form>;
+}
+
 function EmailVerificationScreen() {
   const params = new URLSearchParams(window.location.search);
-  const email = params.get("email") || tr("your email address");
+  const email = params.get("email") ?? "";
   const therapist = params.get("role") === "therapist";
   return <AuthShell variant="recovery"><div className="mw-recovery-wrap mw-verification-wrap"><span className="mw-auth-kicker">{tr("VERIFY EMAIL")}</span><div className="mw-verify-icon">✉</div>
     <h1>{tr("Check your email")}</h1>
-    <p>{tr("Your account was created. We sent a verification link to")}{" "}<strong>{email}</strong>{tr(". Open it to activate your account, then sign in.{0}", [therapist ? " " + tr("After you sign in, upload your documents under Verification so our team can review your profile.") : ""])}</p>
-    {import.meta.env.DEV && <p className="mw-verify-resend">{tr("Email sending isn't set up yet: in development, the link is printed in the backend terminal.")}</p>}
+    {!email ? <p>{tr("Enter your email and we will send the verification link again. Look in your spam folder too.")}</p> : <p>{tr("Your account was created. We sent a verification link to")}{" "}<strong>{email}</strong>{tr(". Open it to activate your account, then sign in.{0}", [therapist ? " " + tr("After you sign in, upload your documents under Verification so our team can review your profile.") : ""])}</p>}
+    <ResendLink known={email} />
+    {import.meta.env.DEV && <p className="mw-verify-resend">{tr("In development without a mail server, the link is printed in the backend terminal.")}</p>}
     <Link className="mw-primary-button" href="/sign-in">{tr("Go to sign in →")}</Link>
   </div></AuthShell>;
 }
@@ -297,7 +315,7 @@ function VerifyEmail() {
       .then(() => { setOk(true); setMessage(tr("Your email is verified. Your account is now active, so you can sign in.")); })
       .catch(err => { setFailed(true); setMessage(err instanceof Error ? err.message : tr("This link may have expired.")); });
   }, []);
-  return <AuthShell variant="recovery"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">{tr("EMAIL VERIFICATION")}</span><h1>{ok ? tr("You're all set") : failed ? tr("We couldn't verify your email") : tr("Confirming your email")}</h1><p>{message}</p>{ok && <Link className="mw-primary-button" href="/sign-in">{tr("Sign in →")}</Link>}</div></AuthShell>;
+  return <AuthShell variant="recovery"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">{tr("EMAIL VERIFICATION")}</span><h1>{ok ? tr("You're all set") : failed ? tr("We couldn't verify your email") : tr("Confirming your email")}</h1><p>{message}</p>{ok && <Link className="mw-primary-button" href="/sign-in">{tr("Sign in →")}</Link>}{failed && <ResendLink known="" />}</div></AuthShell>;
 }
 
 function AccountSuspended() {

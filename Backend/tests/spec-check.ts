@@ -4,6 +4,8 @@
  */
 import type { Endpoint } from "../src/api/endpoints.js";
 
+// The tests are faster than any person. tests/limits.test.ts sets its own limits.
+for (const name of ["ADDRESS", "USER", "USER_WRITES", "REGISTER", "MAILBOX"]) process.env[`RATE_LIMIT_${name}`] ??= "1000000";
 const realFetch = globalThis.fetch;
 type Checked = { method: string; pattern: RegExp; key: string; endpoint: Endpoint; codes: Record<string, string> };
 let table: Promise<Checked[]> | undefined;

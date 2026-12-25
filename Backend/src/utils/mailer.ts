@@ -1,27 +1,79 @@
-// Email delivery is not set up yet. Until it is, the links that would be emailed are
-// printed to the server console (outside production) so the flow can be tested end to end.
-// Replace the bodies of these functions with a real email provider (e.g. Nodemailer) later.
+import nodemailer from "nodemailer";
+import { log } from "../lib/logger.js";
 
-const FRONTEND_URL = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
-const isProduction = process.env.NODE_ENV === "production";
+/*
+ * The emails MindWell sends: confirm an address, reset a password, and tell somebody that their two-step sign-in was reset.
+ *
+ * An email can be read by others and lies around for years, so it never says anything about therapy, and it repeats
+ * nothing that a person typed: a "name" with an advert in it could otherwise be sent to strangers from our address.
+ * We don't know the reader's language before they sign in, so every email is in Arabic and English.
+ *
+ * Without SMTP_URL, development prints the links to the console, and production doesn't start (checkMailSettings).
+ */
+const FRONTEND_URL = () => (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+const isProduction = () => process.env.NODE_ENV === "production";
 
-const logLink = (label: string, email: string, link: string) => {
-  if (isProduction) return;
-  console.log(`\n[dev email] ${label} for ${email}:\n  ${link}\n`);
+/** Called at the start. Without email nobody could confirm a new account, and people would find out one by one. */
+export function checkMailSettings() {
+  if (!isProduction()) return;
+  const missing = ["SMTP_URL", "MAIL_FROM", "FRONTEND_URL"].filter((name) => !process.env[name]?.trim());
+  if (missing.length) throw new Error(`Email can't be sent: set ${missing.join(", ")} (see .env.example)`);
+}
+
+const transport = () => {
+  const url = new URL(process.env.SMTP_URL!);
+  const local = ["localhost", "127.0.0.1"].includes(url.hostname);
+  return nodemailer.createTransport({
+    host: url.hostname, secure: url.protocol === "smtps:", port: Number(url.port) || (url.protocol === "smtps:" ? 465 : 587),
+    requireTLS: url.protocol !== "smtps:" && !local, // a link that opens an account never travels unencrypted
+    ...(url.username ? { auth: { user: decodeURIComponent(url.username), pass: decodeURIComponent(url.password) } } : {}),
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000, disableFileAccess: true, disableUrlAccess: true,
+  });
 };
 
-export const sendVerificationEmail = async (email: string, token: string) => {
-  logLink(
-    "Email verification link",
-    email,
-    `${FRONTEND_URL}/verify-email?token=${encodeURIComponent(token)}`
-  );
-};
+type Mail = { kind: string; subject: string; en: string[]; ar: string[]; link?: { url: string; en: string; ar: string } };
 
-export const sendPasswordResetEmail = async (email: string, token: string) => {
-  logLink(
-    "Password reset link",
-    email,
-    `${FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`
-  );
-};
+/**
+ * Sends in the background and never fails the request: a slow mail server must not hold up the page, and how long an
+ * answer takes must not reveal whether an address has an account. A failure is logged as an alert, without the address.
+ */
+async function deliver(to: string, mail: Mail) {
+  if (!process.env.SMTP_URL) {
+    if (!isProduction()) console.log(`\n[dev email] ${mail.subject} for ${to}:\n  ${mail.link?.url ?? mail.en.join(" ")}\n`);
+    return;
+  }
+  const paragraph = (text: string) => `<p>${text}</p>`;
+  const button = (text: string) => (mail.link ? `<p><a href="${mail.link.url}">${text}</a></p>` : "");
+  try {
+    await transport().sendMail({
+      from: process.env.MAIL_FROM, to, subject: mail.subject,
+      text: [...mail.en, mail.link?.url, "----", ...mail.ar, mail.link?.url].filter(Boolean).join("\n\n"),
+      html: `<div dir="ltr" lang="en">${mail.en.map(paragraph).join("")}${button(mail.link?.en ?? "")}</div><hr><div dir="rtl" lang="ar">${mail.ar.map(paragraph).join("")}${button(mail.link?.ar ?? "")}</div>`,
+    });
+    log("info", "email.sent", { kind: mail.kind });
+  } catch (error) {
+    // The message of a mail server can repeat the address, so only its code is logged.
+    const { code, responseCode } = error as { code?: string; responseCode?: number };
+    log("error", "email.failed", { alert: true, kind: mail.kind, code: code ?? null, responseCode: responseCode ?? null });
+  }
+}
+
+export const sendVerificationEmail = (email: string, token: string) => deliver(email, {
+  kind: "verify", subject: "MindWell: confirm your email / تأكيد بريدك الإلكتروني",
+  en: ["Hello,", "Please confirm your email address to activate your MindWell account. The link works for 24 hours.", "If you didn't create an account, ignore this email."],
+  ar: ["مرحبًا،", "يرجى تأكيد بريدك الإلكتروني لتفعيل حسابك في MindWell. الرابط صالح لمدة 24 ساعة.", "إذا لم تنشئ حسابًا، فتجاهل هذه الرسالة."],
+  link: { url: `${FRONTEND_URL()}/verify-email?token=${encodeURIComponent(token)}`, en: "Confirm my email", ar: "تأكيد بريدي الإلكتروني" },
+});
+
+export const sendPasswordResetEmail = (email: string, token: string) => deliver(email, {
+  kind: "reset", subject: "MindWell: reset your password / إعادة تعيين كلمة المرور",
+  en: ["Hello,", "Use this link to choose a new password. It works once, for one hour.", "If you didn't ask for this, ignore this email. Your password stays as it is."],
+  ar: ["مرحبًا،", "استخدم هذا الرابط لاختيار كلمة مرور جديدة. يعمل مرة واحدة ولمدة ساعة.", "إذا لم تطلب ذلك، فتجاهل هذه الرسالة. ستبقى كلمة مرورك كما هي."],
+  link: { url: `${FRONTEND_URL()}/reset-password?token=${encodeURIComponent(token)}`, en: "Choose a new password", ar: "اختيار كلمة مرور جديدة" },
+});
+
+export const sendTwoFactorResetEmail = (email: string) => deliver(email, {
+  kind: "two_factor_reset", subject: "MindWell: two-step sign-in was reset / تمت إعادة ضبط تسجيل الدخول بخطوتين",
+  en: ["Hello,", "An administrator reset the two-step sign-in of your MindWell account and signed you out everywhere. Sign in with your password and set it up again now.", "If you didn't ask for this, change your password and tell your administrator at once."],
+  ar: ["مرحبًا،", "أعاد أحد المسؤولين ضبط تسجيل الدخول بخطوتين لحسابك في MindWell وأنهى جلساتك على كل الأجهزة. سجّل الدخول بكلمة مرورك وأعد إعداده الآن.", "إذا لم تطلب ذلك، فغيّر كلمة مرورك وأبلغ المسؤول فورًا."],
+});

@@ -14,5 +14,6 @@ export const loginRateLimiter = rateLimit({
 
   message: {
     message: "Too many login attempts. Please try again after 15 minutes.",
+    code: "RATE_LIMITED",
   },
 });

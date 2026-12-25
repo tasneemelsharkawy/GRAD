@@ -176,6 +176,35 @@ Session ends with commands still open ──────────────
 ```
 With `UNCONFIRMED` the therapist sees a warning on every part of the session page and can send the change again.
 
+### Why 12 seconds, and why 45
+
+The headset asks every 2 seconds, while the website is told at once (SSE). Both limits are built from the
+headset's own timing (`GradLink.cs`): it asks every 2 s and gives up on a request after 8 s.
+
+**`UNCONFIRMED` after 12 s** = one request that hangs until it is given up (8 s) + the next time the headset asks (2 s) + 2 s to
+spare. It is counted from the *last* delivery, and an easing change is delivered up to three times, 5 s apart. It is short on
+purpose, and being wrong costs little: it changes nothing in the headset, it only tells the therapist "I don't know if this arrived, look at the
+patient". If the answer comes later, it still counts and the warning goes away. Waiting longer would leave a therapist
+believing in a change that never happened.
+
+**`EXPIRED` after 45 s**, only for changes that make the scene harder = the time after which a silent headset counts as disconnected (30 s) +
+one request that hangs (8 s) + the next one (2 s) + 5 s to spare. So an increase survives a short hiccup of the Wi-Fi, but not a real
+loss of connection: by then the patient may be in another state than when the therapist decided. Being wrong here is harmless too: the
+therapist sees that it wasn't applied and can send it again. Easing changes never expire.
+
+| If the limit were… | …then |
+|---|---|
+| `UNCONFIRMED` below 10 s | One slow request would already raise a false alarm, and people learn to ignore alarms |
+| `UNCONFIRMED` much longer | The therapist finds out too late |
+| `EXPIRED` below about 40 s | Increases would be lost in every short hiccup |
+| `EXPIRED` much longer | A level could go up long after the decision, perhaps after the patient asked for a break |
+
+**Not measured yet.** The numbers are calculated, not tested on a clinic's Wi-Fi. The headset test measures them (S5 and S7 in
+[HEADSET_TEST.md](HEADSET_TEST.md)). If more than about 1 in 100 changes becomes `UNCONFIRMED` although it arrived, look at the Wi-Fi
+first and raise the 12 s second. Making the 45 s **longer** is a clinical decision, not a technical one. The values are in
+`Backend/src/services/commands.ts`; the 45 s must be the same in `GradLink.cs` (`maxRaiseCommandAge`). Whoever changes the timing in Unity must do the
+sum above again.
+
 The website sends an `idempotencyKey` with every change. The same key with the same change answers with the first command
 and sends nothing again; with another change it is refused (`IDEMPOTENCY_KEY_REUSED`).
 

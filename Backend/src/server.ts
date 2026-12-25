@@ -9,12 +9,14 @@ import { flagUnfinishedSessions } from "./services/unfinished.js";
 import { raiseAlerts, sweepAbsentTherapists } from "./services/presence.js";
 import { reviewFinishedSessions } from "./services/safetyReview.js";
 import { crisisThreshold } from "./services/crisis.js";
+import { checkMailSettings } from "./utils/mailer.js";
 import { log, logError } from "./lib/logger.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 
 async function main() {
   crisisThreshold(); // a wrong setting should stop the start, not a patient's rating
+  checkMailSettings();
   // Keep the Scene table in step with src/scenes/catalog.ts.
   await syncSceneCatalog();
   // Session updates are shared between all API instances.

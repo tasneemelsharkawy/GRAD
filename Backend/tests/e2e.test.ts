@@ -148,3 +148,18 @@ test("no page broke, and the security headers blocked nothing of our own", async
   const headers = (await fetch(origin)).headers;
   assert.match(headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
 });
+
+// Last, because it signs the therapist out.
+test("e2e: an administrator lets somebody back in who lost the phone, and an unconfirmed address gets its link again", async () => {
+  await admin.go("/admin/settings"); await admin.sees("Somebody lost their phone");
+  await admin.type("Email of the therapist", "doc@example.com"); await admin.type("Reason, and how you checked", "Called on the clinic's number"); await admin.type("Your own password", PASSWORD);
+  await admin.click("Reset two-step sign-in"); await admin.sees("Two-step sign-in was reset");
+  await prisma.user.update({ where: { id: u.otherPat.id }, data: { accountStatus: "PENDING_EMAIL_VERIFICATION", emailVerifiedAt: null } });
+  const page = await browser.person(origin);
+  await signIn(page, "doc@example.com"); await page.sees("Your practice at a glance"); // no second step any more
+  await signIn(doc, "doc@example.com"); await doc.sees("Your practice at a glance"); // the reset signed this one out
+  const other = await browser.person(origin);
+  await signIn(other, "otherpat@example.com"); await other.click("Send me the link again"); await other.sees("Look in your spam folder");
+  await other.type("Email Address", "otherpat@example.com"); await other.click("Send the link again"); await other.sees("a new link has been sent");
+  await prisma.user.update({ where: { id: u.otherPat.id }, data: { accountStatus: "ACTIVE", emailVerifiedAt: new Date() } });
+});

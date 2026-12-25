@@ -12,7 +12,7 @@ Permissions are defined in one place, `Backend/src/lib/permissions.ts`:
 | `patients:read`, `progress:read`, `telemetry:read` | Therapist | A patient's profile, sessions, progress and headset events |
 | `gate:manage`, `recommendations:decide`, `reports:manage`, `homework:assign` | Therapist | Clinical decisions |
 | `homework:perform`, `feedback:give` | Patient | Their own homework and session feedback |
-| `audit:read`, `retention:manage`, `flags:manage` | Administrator | The audit trail, the retention job and the feature switches, never clinical content |
+| `audit:read`, `retention:manage`, `flags:manage`, `two-factor:reset` | Administrator | The audit trail, the retention job, the feature switches and letting somebody back in who lost their phone, never clinical content |
 | `sessions:kill`, `headset:revoke` | Therapist, administrator | Emergency stop and blocking a headset |
 | `consent:withdraw` | Patient, therapist | Ends a session at once |
 | `two-factor:use` | Therapist, administrator | Second step when signing in |
@@ -72,8 +72,9 @@ they must be kept depends on local law and the clinic's policy.
 
 ### Why these periods
 
-**Status: needs a lawyer.** The reasons below are the developers' own. We found no Egyptian rule that names a period for
-this kind of data. A lawyer and the clinic must confirm the periods before real patients use the service.
+**Status: needs a lawyer. Not reviewed.** The reasons below are the developers' own. We found no Egyptian rule that names a
+period for this kind of data. A lawyer and the clinic must confirm the periods before real patients use the service. The
+questions to send them are below, with a table for the answers.
 
 **Raw headset events: 365 days.**
 - *Clinical reason:* a course of exposure therapy and its follow-up usually fit into a year. In that time the therapist may
@@ -93,8 +94,23 @@ this kind of data. A lawyer and the clinic must confirm the periods before real 
   HIPAA doesn't apply in Egypt, and it doesn't clearly say that audit logs belong to that documentation. It is a benchmark,
   not an obligation.
 
-**To be answered by the clinic's lawyer:** how long clinical records themselves must be kept in Egypt, what must be deleted
-when a patient withdraws consent, and whether an audit entry about a deleted patient may stay.
+### Questions for the clinic's lawyer
+
+Until every row has a decision and a name, the periods are a guess. Changing a period needs no new code, only the setting in
+the table above. The other answers may need work, so ask early.
+
+| # | Question | What MindWell does now | Decision | Lawyer, date |
+|---|---|---|---|---|
+| 1 | How long may the raw headset events be kept? | 365 days after the session | | |
+| 2 | How long must or may the audit log be kept? | 6 years | | |
+| 3 | How long must clinical records be kept in Egypt? Is it longer for children? | Never deleted by themselves | | |
+| 4 | What must be deleted when a patient withdraws consent or asks for it, and how fast? | The session ends; nothing is deleted | | |
+| 5 | May an audit entry about a deleted patient stay? | It stays, with the patient's code | | |
+| 6 | Deleted data stays in the backups for up to 14 days, longer in copies kept elsewhere. Is that acceptable? | See [BACKUPS.md](BACKUPS.md) | | |
+| 7 | May the data, the backups and the emails be stored or sent outside Egypt? Which licence or permit is needed? | Depends on the hosting and the mail provider the clinic chooses | | |
+| 8 | Is a contract needed with the hosting company and the mail provider? | None exists | | |
+
+The same rows can go to the data protection officer. Whoever signs row 1 and 2 also signs the settings of the live server.
 
 ### Who owns the retention job
 
@@ -111,7 +127,8 @@ The job runs once a day by itself. A failed run writes an error to the log and i
 Live updates to therapists' pages travel through PostgreSQL `LISTEN/NOTIFY` (`services/sessionHub.ts`), so every API
 instance receives every update and the API can run on several machines behind a load balancer. That connection must
 not go through a transaction-mode pooler such as PgBouncer: set `MESSAGING_DATABASE_URL` to a direct connection.
-Still per instance: the sign-in rate limiter and the uploads folder (use shared storage when scaling out).
+Still per instance: the request limits, which are counted in memory (with three instances somebody gets up to three times as many
+tries), and the uploads folder (use shared storage when scaling out).
 
 ## Logs of the server
 
@@ -125,6 +142,33 @@ change the headset hasn't answered for as long. Point the alerts of your log ser
 Therapists and administrators use an authenticator app on top of the password. In production it is required
 (`REQUIRE_TWO_FACTOR`), because their accounts open patient records. The secret is stored encrypted (`TWO_FACTOR_KEY`), the
 ten recovery codes only as hashes.
+
+**Recovery codes.** There are ten, and each works once. New ones can be made at any time under **Settings → Two-step sign-in**
+with the password and a code; the old ones stop working at once. Make new ones when few are left or somebody may have seen them.
+
+**Wrong codes.** After five wrong codes in 15 minutes the account must wait until the 15 minutes are over, then it can try again.
+There is no permanent lock, on purpose: otherwise anybody who knows a password could lock a therapist out for good, perhaps
+during a session. Pages that are already signed in keep working.
+
+**Phone and codes both lost.** There is no way to do this alone, and no email can do it: whoever has the mailbox can already reset the
+password, and would then have both steps.
+1. The person calls another administrator.
+2. The administrator **calls back on a number the clinic already has**, or sees them in person.
+3. The administrator opens **Administration → Settings**, and enters the person's email, the reason and how they checked, and
+   their own password.
+4. Two-step sign-in is off, all their sessions end, and they are told in MindWell and by email. It is in the audit log.
+5. They sign in with the password and set it up again. In production they can do nothing else before that.
+
+Between steps 4 and 5 the password alone is enough to start step 5, so do it while still on the phone.
+Nobody can reset their own. **Have at least two administrators.** With only one, somebody with access to the server runs
+`npm run two-factor:reset -- <email> "<reason>"` in `Backend`.
+
+## Emails
+
+MindWell sends three: confirm the address, reset the password, and "your two-step sign-in was reset". They say nothing about
+therapy and don't repeat a name. The links work once: 24 hours for the address, one hour for the password. If an email gets lost, the
+person can ask for a new link; the older one then stops working. A failed email is a log line with `"alert":true`, without the address.
+The mail provider sees the address and that the person has a MindWell account. For a patient that alone is sensitive.
 
 ## Transport
 

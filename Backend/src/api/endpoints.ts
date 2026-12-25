@@ -118,7 +118,6 @@ const dashboard = z.union([
 /* ---------------------------------- groups ---------------------------------- */
 
 const inGroup = (group: string, entries: Record<string, Omit<Endpoint, "group">>) => Object.fromEntries(Object.entries(entries).map(([k, e]) => [k, { group, ...e }]));
-const RATE = { RATE_LIMITED: "429" };
 const SCENE = { NO_SCENE: "400", INVALID_SCENE_CONFIG: "400", SCENE_NOT_IN_HEADSET: "409" };
 const STATUS = { INVALID_STATUS: "409" };
 
@@ -130,21 +129,22 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   ...inGroup("Signing in", {
     "GET /api/auth": { summary: "Says that the module is there.", answer: details },
     "POST /api/auth/register": { summary: "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers.", body: registerSchema, status: 201, answer: z.looseObject({ message: text }), errors: { EMAIL_EXISTS: "409", LICENSE_EXISTS: "409" } },
-    "POST /api/auth/email-available": { summary: "Tells the first sign-up screen whether an account exists.", body: forgotPasswordSchema, answer: obj({ available: flag }), errors: RATE },
+    "POST /api/auth/email-available": { summary: "Tells the first sign-up screen whether an account exists.", body: forgotPasswordSchema, answer: obj({ available: flag }) },
     "GET /api/auth/verify-email": { summary: "Activate the account with the link from the email.", query: verifyEmailSchema, answer: z.looseObject({ message: text }) },
-    "POST /api/auth/login": { summary: "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes.", body: loginSchema, answer: z.union([obj({ twoFactorRequired: z.literal(true), ticket: text }), z.looseObject({ message: text, user: details })]), errors: { ...RATE, ACCOUNT_SUSPENDED: "403" } },
+    "POST /api/auth/resend-verification": { summary: "Sends the verification link again. The answer is the same whether or not the address has an account.", body: forgotPasswordSchema, answer: message },
+    "POST /api/auth/login": { summary: "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes.", body: loginSchema, answer: z.union([obj({ twoFactorRequired: z.literal(true), ticket: text }), z.looseObject({ message: text, user: details })]), errors: { ACCOUNT_SUSPENDED: "403", EMAIL_NOT_VERIFIED: "403" } },
     "POST /api/auth/logout": { summary: "Clears the cookie and ends every session of this user.", answer: message },
     "GET /api/auth/me": { summary: "The current user.", answer: obj({ user }) },
     "GET /api/auth/session": { summary: "The current user, or `{ \"user\": null }` when nobody is signed in.", answer: obj({ user: user.nullable() }), errors: { UNAUTHENTICATED: "401", ACCOUNT_SUSPENDED: "403" } },
-    "POST /api/auth/change-password": { summary: "Signs out the other devices.", body: changePasswordSchema, answer: message, errors: { ...RATE, WRONG_PASSWORD: "400" } },
-    "POST /api/auth/forgot-password": { summary: "Sends a reset link. The answer is the same whether or not the address has an account.", body: forgotPasswordSchema, answer: message, errors: RATE },
-    "POST /api/auth/reset-password": { summary: "Sets a new password with the link from the email.", body: resetPasswordSchema, answer: message, errors: RATE },
+    "POST /api/auth/change-password": { summary: "Signs out the other devices.", body: changePasswordSchema, answer: message, errors: { WRONG_PASSWORD: "400" } },
+    "POST /api/auth/forgot-password": { summary: "Sends a reset link. The answer is the same whether or not the address has an account.", body: forgotPasswordSchema, answer: message },
+    "POST /api/auth/reset-password": { summary: "Sets a new password with the link from the email.", body: resetPasswordSchema, answer: message },
     "GET /api/auth/protected": { summary: "Only shows that the role check works.", answer: details },
-    "POST /api/auth/2fa/verify": { summary: "The second step: the ticket from `/login` and a code from the app, or a recovery code. Sets the session cookie. 5 wrong codes per account per 15 minutes.", body: twoFactor.postVerifyBody, answer: obj({ message: text, recoveryCodesLeft: num }), errors: { ...RATE, WRONG_CODE: "400", TICKET_EXPIRED: "401" } },
-    "POST /api/auth/2fa/setup": { summary: "Makes a secret for the authenticator app. Counts only after `/enable`.", body: twoFactor.postSetupBody, answer: obj({ secret: text, uri: text }), errors: { ...RATE, WRONG_PASSWORD: "400", ALREADY_ON: "409" } },
-    "POST /api/auth/2fa/enable": { summary: "Turns two-step sign-in on with a first code. Answers the recovery codes, once.", body: twoFactor.postEnableBody, answer: recoveryCodes, errors: { ...RATE, WRONG_CODE: "400" } },
-    "POST /api/auth/2fa/disable": { summary: "Turns it off, where it isn't required.", body: twoFactor.postDisableBody, answer: done, errors: { ...RATE, WRONG_CODE: "400", WRONG_PASSWORD: "400", TWO_FACTOR_REQUIRED: "409" } },
-    "POST /api/auth/2fa/recovery-codes": { summary: "New recovery codes. The old ones stop working.", body: twoFactor.postRecoveryCodesBody, answer: recoveryCodes, errors: { ...RATE, WRONG_CODE: "400", WRONG_PASSWORD: "400" } },
+    "POST /api/auth/2fa/verify": { summary: "The second step: the ticket from `/login` and a code from the app, or a recovery code. Sets the session cookie. 5 wrong codes per account per 15 minutes.", body: twoFactor.postVerifyBody, answer: obj({ message: text, recoveryCodesLeft: num }), errors: { WRONG_CODE: "400", TICKET_EXPIRED: "401" } },
+    "POST /api/auth/2fa/setup": { summary: "Makes a secret for the authenticator app. Counts only after `/enable`.", body: twoFactor.postSetupBody, answer: obj({ secret: text, uri: text }), errors: { WRONG_PASSWORD: "400", ALREADY_ON: "409" } },
+    "POST /api/auth/2fa/enable": { summary: "Turns two-step sign-in on with a first code. Answers the recovery codes, once.", body: twoFactor.postEnableBody, answer: recoveryCodes, errors: { WRONG_CODE: "400" } },
+    "POST /api/auth/2fa/disable": { summary: "Turns it off, where it isn't required.", body: twoFactor.postDisableBody, answer: done, errors: { WRONG_CODE: "400", WRONG_PASSWORD: "400", TWO_FACTOR_REQUIRED: "409" } },
+    "POST /api/auth/2fa/recovery-codes": { summary: "New recovery codes. The old ones stop working.", body: twoFactor.postRecoveryCodesBody, answer: recoveryCodes, errors: { WRONG_CODE: "400", WRONG_PASSWORD: "400" } },
   }),
   ...inGroup("Profiles", {
     "GET /api/profile": { summary: "The user with the patient profile (and patient code) or the therapist profile (and documents, verification status, latest review).", answer: ownProfile },
@@ -237,13 +237,14 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "GET /api/notifications": { summary: "Own notifications and the number that is unread.", answer: obj({ unread: num, notifications: list(obj({ id, type: text, title: text, body: text, params: z.unknown(), link: textOrNull, readAt: timeOrNull, createdAt: time })) }) },
     "POST /api/notifications/read-all": { summary: "Mark all as read.", answer: message },
     "POST /api/notifications/:id/read": { summary: "Mark one as read.", answer: message },
-    "POST /api/contact": { summary: "A message to the team.", body: contact.postBody, status: 201, answer: message, errors: RATE },
+    "POST /api/contact": { summary: "A message to the team.", body: contact.postBody, status: 201, answer: message },
   }),
   ...inGroup("Administration", {
     "GET /api/admin/therapists": { summary: "Therapists by `?status=PENDING_REVIEW|APPROVED|REJECTED|INCOMPLETE`.", answer: obj({ therapists: list(obj({ userId: id, name: text, email: text, accountStatus: text, professionalTitle: textOrNull, specialization: textOrNull, verificationStatus: verification, submittedAt: timeOrNull })) }) },
     "GET /api/admin/therapists/:userId": { summary: "The profile, documents and earlier reviews of a therapist.", answer: obj({ therapist: details }) },
     "POST /api/admin/therapists/:userId/review": { summary: "Approve or send back; sending back needs a reason.", body: admin.postTherapistsReviewBody, answer: message, errors: STATUS },
     "GET /api/admin/live-sessions": { summary: "Sessions running now, for the emergency stop and lost headsets. No clinical content.", answer: obj({ sessions: list(obj({ id, status: sessionStatus, startedAt: timeOrNull, therapistName: text, patientCode: textOrNull, vrStatus, hadHeadset: flag, deviceName: textOrNull, therapistConnected: flag })) }) },
+    "POST /api/admin/two-factor/reset": { summary: "For a therapist or administrator who lost the phone and the recovery codes: turns two-step sign-in off and signs them out everywhere. Needs the own password and a reason; the owner is told.", body: admin.postTwoFactorResetBody, answer: done, errors: { WRONG_PASSWORD: "400", NOT_FOUND: "404", OWN_ACCOUNT: "409", NOT_ON: "409" } },
     "GET /api/admin/flags": { summary: "The feature switches.", answer: flags },
     "PUT /api/admin/flags/:key": { summary: "Switch a scene or feature on or off, with a reason. What isn't built can't be switched on.", body: admin.putFlagsBody, answer: flags, errors: { FEATURE_NOT_READY: "409" } },
     "GET /api/admin/contact-messages": { summary: "Messages from the contact form.", answer: obj({ messages: list(details) }) },
@@ -252,7 +253,7 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "POST /api/admin/retention/run": { summary: "Clean up now.", answer: details, errors: { RETENTION_RUNNING: "409" } },
   }),
   ...inGroup("Headset", {
-    "POST /api/vr/connect": { summary: "Pair with the code from the website. Answers the key for this session.", body: vr.postConnectBody, answer: obj({ token: text, tokenType: z.literal("Bearer"), expiresInSeconds: num, heartbeatIntervalSeconds: num, session: vrSession }), errors: { ...RATE, INVALID_PAIRING_CODE: "401" } },
+    "POST /api/vr/connect": { summary: "Pair with the code from the website. Answers the key for this session.", body: vr.postConnectBody, answer: obj({ token: text, tokenType: z.literal("Bearer"), expiresInSeconds: num, heartbeatIntervalSeconds: num, session: vrSession }), errors: { INVALID_PAIRING_CODE: "401" } },
     "GET /api/vr/session": { summary: "The plan of the session.", answer: obj({ session: vrSession }) },
     "POST /api/vr/heartbeat": { summary: "Every 10 seconds. A 401 with `forceSafeState: true` means: go to the calm state now.", body: vr.postHeartbeatBody, answer: obj({ ok: z.literal(true), sessionStatus, pendingCommands: num, therapistConnected: flag }) },
     "POST /api/vr/telemetry": { summary: "Up to 50 events. `eventId` stores an event once; `sentAt` corrects a wrong headset clock. Accepted for 15 minutes after the end, except after withdrawn consent or a revoked key.", body: vr.postTelemetryBody, status: 202, answer: obj({ accepted: num, duplicates: num }) },

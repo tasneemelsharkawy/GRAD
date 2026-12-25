@@ -7,6 +7,7 @@ import {
   login,
   forgotPassword,
   resetPassword,
+  resendVerification,
   logout,
   me,
   changePassword,
@@ -21,6 +22,7 @@ import { authenticate } from "../middleware/auth.middleware.js";
 import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
+import { mailboxLimiter, registerLimiter, resendLimiter } from "../middleware/rateLimits.js";
 import { loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
 import rateLimit from "express-rate-limit";
 import { forgotPasswordSchema } from "../validators/auth.validator.js";
@@ -31,7 +33,7 @@ const router = Router();
 
 router.get("/", getAuthStatus);
 
-router.post("/register", register);
+router.post("/register", registerLimiter, register);
 
 // Lets the first sign-up screen tell people straight away that an email already has an account,
 // instead of only at the last step. Rate-limited so it can't be used to scan for addresses.
@@ -50,6 +52,7 @@ router.post("/email-available", emailCheckRateLimiter, async (req, res) => {
 });
 
 router.get("/verify-email", verifyEmail);
+router.post("/resend-verification", resendLimiter, mailboxLimiter, resendVerification);
 
 router.post("/login", loginRateLimiter, login);
 
@@ -65,6 +68,7 @@ router.post("/change-password", authenticate, loginRateLimiter, changePassword);
 router.post(
   "/forgot-password",
   forgotPasswordRateLimiter,
+  mailboxLimiter,
   forgotPassword
 );
 

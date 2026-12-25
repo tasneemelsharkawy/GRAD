@@ -46,6 +46,7 @@ export const keyOf = (r: { method: string; path: string }) => `${r.method} ${r.p
 /** Codes any route of this kind can answer with, on top of its own. */
 export function commonErrors(r: Route) {
   const errors: Record<string, string> = { INTERNAL_ERROR: "500", HTTPS_REQUIRED: "403" };
+  if (r.path.startsWith("/api/")) errors.RATE_LIMITED = "429";
   if (r.path !== "/health" && r.method !== "GET" && r.method !== "DELETE") Object.assign(errors, { VALIDATION_ERROR: "400", BAD_JSON: "400", TOO_LARGE: "413" });
   if (r.path.includes("/:")) errors.NOT_FOUND = "404";
   if (r.signedIn) Object.assign(errors, { UNAUTHENTICATED: "401", ACCOUNT_SUSPENDED: "403", TWO_FACTOR_SETUP_REQUIRED: "403" });
@@ -126,7 +127,8 @@ storage. The **headset** uses its own Bearer token, which works for one session 
 patient data checks that the record belongs to the caller, and for therapists that the patient still gives them access. When
 it doesn't, the answer is 404, so nobody can find out that a record exists.
 
-**Errors every route can give:** \`INTERNAL_ERROR\` (500), \`HTTPS_REQUIRED\` (403). With a body: \`VALIDATION_ERROR\`,
+**Errors every route can give:** \`INTERNAL_ERROR\` (500), \`HTTPS_REQUIRED\` (403), \`RATE_LIMITED\` (429; the limits are in
+\`THREAT_MODEL.md\`, and stopping a session is never limited). With a body: \`VALIDATION_ERROR\`,
 \`BAD_JSON\` (400), \`TOO_LARGE\` (413). With an id in the path: \`NOT_FOUND\` (404). Signed in: \`UNAUTHENTICATED\` (401),
 \`ACCOUNT_SUSPENDED\`, \`TWO_FACTOR_SETUP_REQUIRED\` (403). With a role: \`FORBIDDEN\` (403); verified therapist:
 \`THERAPIST_NOT_VERIFIED\` (403). Headset: \`UNAUTHENTICATED\`, \`VR_SESSION_ENDED\` (401). The table lists what comes on top.

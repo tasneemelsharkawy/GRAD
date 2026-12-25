@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   "audit:read": ["ADMIN"],
   "retention:manage": ["ADMIN"],
   "flags:manage": ["ADMIN"],
+  "two-factor:reset": ["ADMIN"],
 } as const satisfies Record<string, readonly ("ADMIN" | "THERAPIST" | "PATIENT")[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

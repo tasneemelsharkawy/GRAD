@@ -3,7 +3,7 @@ import { Link, navigate, usePath } from "../lib/router";
 import { API_BASE, api, errorMessage, formatDate, formatDateTime, useApi } from "../lib/api";
 import type { SessionUser } from "../lib/api";
 import { FeatureFlags } from "../components/Review";
-import { LiveSessions, TwoStepForm } from "../components/Safety";
+import { LiveSessions, TwoStepForm, TwoStepReset } from "../components/Safety";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole, Shell, useSignOut } from "../components/AppShell";
 import { tr } from "../lib/i18n";
@@ -135,7 +135,7 @@ const AUDIT_GROUPS: { id: string; label: string }[] = [
 ];
 const AUDIT_ACTION: Record<string, string> = {
   "access.requested": "Asked for access to a patient", "access.granted": "Gave a therapist access", "access.denied": "Refused an access request", "access.ended": "Ended access to a patient", "access.revoked": "Removed a therapist's access",
-  "auth.login": "Signed in", "auth.login_failed": "Failed sign-in", "auth.logout": "Signed out", "auth.password_changed": "Changed the password", "auth.password_reset": "Reset the password", "auth.registered": "Created an account", "auth.second_step_failed": "Wrong second-step code", "auth.two_factor_on": "Turned on two-step sign-in", "auth.two_factor_off": "Turned off two-step sign-in", "auth.recovery_codes_renewed": "Created new recovery codes",
+  "auth.login": "Signed in", "auth.login_failed": "Failed sign-in", "auth.logout": "Signed out", "auth.password_changed": "Changed the password", "auth.password_reset": "Reset the password", "auth.registered": "Created an account", "auth.second_step_failed": "Wrong second-step code", "auth.two_factor_on": "Turned on two-step sign-in", "auth.two_factor_off": "Turned off two-step sign-in", "auth.recovery_codes_renewed": "Created new recovery codes", "auth.two_factor_reset": "Reset somebody's two-step sign-in",
   "command.proposed": "Assistant proposed a scene change", "command.sent": "Sent a scene change to the headset", "command.approved": "Approved the assistant's scene change", "command.modified": "Adjusted and approved the assistant's scene change", "command.rejected": "Rejected the assistant's scene change",
   "document.viewed": "Opened a verification document", "feedback.given": "Gave session feedback", "fear_profile.saved": "Saved a fear profile", "suggestion.accepted": "Used a suggested scene", "suggestion.other_scene": "Chose a scene that wasn't suggested", "suggestion.rejected": "Rejected a suggested scene", "gate.overridden": "Overrode level criteria", "gate.rule_changed": "Changed level criteria",
   "homework.assigned": "Assigned homework", "homework.updated": "Edited homework", "homework.cancelled": "Cancelled homework", "homework.started": "Started homework", "homework.completed": "Completed homework",
@@ -218,6 +218,7 @@ function AdminSettings({ user }: { user: SessionUser }) {
         <Heading kicker={tr("ADMINISTRATION")} title={tr("Settings")} />
         <section className="th-card cl-language"><h2 className="th-section-label">{tr("LANGUAGE")}</h2><LanguageChoice /></section>
         <TwoStepForm user={user} />
+        <TwoStepReset />
         <ChangePasswordForm />
         <button type="button" className="th-button th-button--outline" onClick={signOut.run} disabled={signOut.busy}>{signOut.busy ? tr("Signing out…") : tr("Sign out")}</button>
       </div>

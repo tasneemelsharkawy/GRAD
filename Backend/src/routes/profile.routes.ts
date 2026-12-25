@@ -8,6 +8,7 @@ import { prisma } from "../lib/prisma.js";
 import { HttpError, conflict, defined, forbidden, notFound, param, parse } from "../lib/http.js";
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
 import { authorize } from "../middleware/authorize.middleware.js";
+import { uploadLimiter } from "../middleware/rateLimits.js";
 import { ensurePatientCode } from "../controllers/auth.controller.js";
 import { notify } from "../services/notify.js";
 import { actorOf, audit } from "../services/audit.js";
@@ -132,7 +133,7 @@ export const uploadSchema = z.object({
 
 const editableStatuses = ["INCOMPLETE", "REJECTED"];
 
-router.post("/therapist/documents", authorize("THERAPIST"), async (req: AuthRequest, res) => {
+router.post("/therapist/documents", authorize("THERAPIST"), uploadLimiter, async (req: AuthRequest, res) => {
   const input = parse(uploadSchema, req.body);
   const extension = ALLOWED_MIME[input.mimeType];
   if (!extension) throw new HttpError(400, "Upload a PDF, PNG or JPG file", "UNSUPPORTED_FILE");
