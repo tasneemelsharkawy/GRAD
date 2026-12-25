@@ -1,3 +1,4 @@
+import { listFlags } from "./flags.js";
 import { prisma } from "../lib/prisma.js";
 import { SCENE_CATALOG } from "../scenes/catalog.js";
 import type { ParameterDefinition } from "../scenes/catalog.js";
@@ -5,10 +6,11 @@ import { conflict, notFound } from "../lib/http.js";
 
 /** Upserts the catalog into the Scene table. Scenes removed from the catalog are deactivated, never deleted. */
 export async function syncSceneCatalog() {
+  const flags = await listFlags();
   for (const scene of SCENE_CATALOG) {
     const data = {
       name: scene.name, category: scene.category, summary: scene.summary, description: scene.description,
-      therapeuticPurpose: scene.therapeuticPurpose, parameters: scene.parameters, sortOrder: scene.sortOrder, isActive: true, headsetAvailable: scene.headsetAvailable ?? true,
+      therapeuticPurpose: scene.therapeuticPurpose, parameters: scene.parameters, sortOrder: scene.sortOrder, isActive: true, headsetAvailable: flags.find((f) => f.key === `scene.${scene.slug}`)!.enabled,
     };
     await prisma.scene.upsert({ where: { slug: scene.slug }, create: { slug: scene.slug, ...data }, update: data });
   }
@@ -23,9 +25,9 @@ export async function getActiveScene(id: string) {
   return scene;
 }
 
-/** A scene the headset application contains; others can be read about but not used. */
+/** A scene that is in the headset application and switched on (services/flags.ts); others can be read about but not used. */
 export function requireHeadsetScene<T extends { headsetAvailable: boolean }>(scene: T): T {
-  if (!scene.headsetAvailable) throw conflict("This scene isn't in the headset application yet. Choose another scene.", "SCENE_NOT_IN_HEADSET");
+  if (!scene.headsetAvailable) throw conflict("This scene isn't available for sessions yet. Choose another scene.", "SCENE_NOT_IN_HEADSET");
   return scene;
 }
 

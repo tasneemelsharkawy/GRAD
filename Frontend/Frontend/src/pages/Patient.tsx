@@ -7,6 +7,8 @@ import { useAuth } from "../lib/auth";
 import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole, SessionStatusBadge, Shell, refreshUnread, useSignOut } from "../components/AppShell";
 import { BellIcon, CheckIcon, CloseIcon, GlobeIcon, HelpIcon, PatientsIcon, PersonIcon, SignOutIcon } from "../components/TherapistIcons";
 import { LanguageChoice } from "../components/LanguageToggle";
+import { WithdrawConsent } from "../components/Safety";
+import { CrisisHelp } from "../components/Review";
 import { SettingsRow } from "./Therapist";
 import { BreathingPage, GroundingPage, HomeworkList, HomeworkPage, PracticePage, isOpen } from "./PatientPractice";
 import { FEEDBACK_PACE, REASSURANCE } from "../lib/clinical";
@@ -50,6 +52,7 @@ function Dashboard({ user }: { user: SessionUser }) {
     <Shell user={user} tab="home">
       <div className="th-wide">
         <Heading kicker={tr("PATIENT DASHBOARD")} title={tr("Welcome, {0}", [user.firstName])}>{tr("Your sessions are planned and guided by your therapist. MindWell doesn't diagnose or treat on its own.")}</Heading>
+        <CrisisHelp />
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         {data && (
@@ -133,6 +136,7 @@ function Sessions({ user, search }: { user: SessionUser; search: URLSearchParams
 
 function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: string }) {
   const { data, error, loading, reload, setData } = useApi<{ session: TherapySession }>(`/sessions/${sessionId}`);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [confirming, setConfirming] = useState(false); const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [actionError, setActionError] = useState("");
   const s = data?.session;
   async function cancel() {
@@ -155,8 +159,17 @@ function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: stri
               <div><dt>{tr("THERAPIST")}</dt><dd>{s.therapist.name}{s.therapist.professionalTitle ? ` · ${s.therapist.professionalTitle}` : ""}</dd></div>
               <div><dt>{tr("EXPERIENCE")}</dt><dd>{s.scene ? `${tr(s.scene.name)} (VR)` : tr("To be decided by your therapist")}</dd></div>
               <div><dt>{tr("PLANNED LENGTH")}</dt><dd>{tr("{0} min", [s.plannedMinutes])}</dd></div>
-              {s.status === "CANCELLED" && <div><dt>{tr("CANCELLED")}</dt><dd>{s.cancelReason ?? tr("Cancelled")}</dd></div>}
+              {s.status === "CANCELLED" && <div><dt>{tr("CANCELLED")}</dt><dd>{s.endReason ? tr(s.endReason === "KILL_SWITCH" ? "Stopped for your safety" : "You withdrew your consent") : s.cancelReason ?? tr("Cancelled")}</dd></div>}
             </dl>
+            <CrisisHelp watch={s.status} />
+            {s.status === "IN_PROGRESS" && (
+              <section className="th-card">
+                <h2 className="th-section-label">{tr("YOUR SESSION IS RUNNING")}</h2>
+                <p>{tr("In the headset, hold the menu button for one second to stop. To end the whole session and take back your consent, use the button below. You never have to give a reason.")}</p>
+                <button type="button" className="th-button th-button--danger" onClick={() => setWithdrawing(true)}>{tr("Withdraw consent and stop")}</button>
+              </section>
+            )}
+            {s.status === "COMPLETED" && s.endReason === "CONSENT_WITHDRAWN" && <Notice kind="info">{tr("You withdrew your consent, so this session ended early.")}</Notice>}
             {s.status === "COMPLETED" && (summary ? (
               <section className="th-card">
                 <h2 className="th-section-label">{tr("HOW IT WENT")}</h2>
@@ -180,6 +193,7 @@ function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: stri
           </>
         )}
       </div>
+      {withdrawing && s && <WithdrawConsent sessionId={s.id} by="PATIENT" onCancel={() => setWithdrawing(false)} onDone={(r) => { setWithdrawing(false); if (r.session) setData({ session: r.session }); else void reload(); }} />}
       {confirming && (
         <ConfirmDialog title={tr("Cancel this session?")} confirmLabel={tr("Yes, cancel")} busy={busy} onCancel={() => setConfirming(false)} onConfirm={cancel}>
           <p>{tr("Your therapist will be notified.")}</p>

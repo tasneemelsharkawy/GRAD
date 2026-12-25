@@ -1,0 +1,53 @@
+# Threat model
+
+What could go wrong on purpose or by accident, what MindWell does about it, and what remains. It covers the code in this
+repository, not the clinic's network, computers or staff.
+
+**What must be protected, in this order:** the safety of the person in the headset, the patient's records, and the trace
+of who did what.
+
+## The headset's key: transport and storage
+The headset gets its key with a pairing code that works once, for 10 minutes. The server keeps only a hash of the code.
+The key opens one session and nothing else, for at most four hours. It travels in a header, never in an address, so it
+doesn't end up in logs. `REQUIRE_HTTPS=true` refuses unencrypted requests. On the headset the key lies in the app's
+private storage, next to ratings that couldn't be sent yet, for at most five hours. **What remains:** somebody with
+developer access to an unlocked headset can read that storage; they get one session, not the patient's name or record.
+Without HTTPS anybody on the same Wi-Fi can read the key, so production must switch `REQUIRE_HTTPS` on.
+
+## A lost or stolen headset
+The therapist or an administrator blocks the headset (`POST /api/sessions/:id/vr/revoke`). Its key fails from the next
+request on, changes that were waiting are thrown away, and the block is in the audit log with its reason. The answer also
+sends the headset to its calm state. **What remains:** a headset that is offline doesn't hear about it, but it can't send or
+fetch anything either. Somebody has to notice the loss; until then the key works, for at most four hours.
+
+## Replay: something old arrives again
+Each change carries a key that is used once, so a double click or a repeated request makes one change. A change that raises
+the exposure is thrown away after 45 seconds and is never repeated by the server. Every event from the headset has its own
+id and is stored once. All time limits use the server's clock, so a wrong clock in the headset can't stretch them. **What
+remains:** changes that make a scene easier have no time limit, on purpose: a late easing is harmless, a lost one is not.
+Somebody who steals a valid key can still send new events in that session until it ends or is blocked.
+
+## Consent withdrawn in the middle of a session
+The patient (on their own page) or the therapist withdraws the consent. In one step the session ends, the headset's key
+stops working and waiting changes expire. Unlike after a normal end, late data from the headset is refused. Removing a
+therapist's access does the same for a running session. **What remains:** what was recorded before stays in the clinical
+record; whether it must be deleted is a legal question that the clinic has to answer. An offline headset still shows the
+scene until it is online or taken off, so the page tells the therapist to act in the room.
+
+## What an administrator can reach
+Administrators check therapists, read who did what, stop a session and block a headset. They never see notes, ratings,
+reasons or patient names; patients appear by their code. This is checked on the server for every route. Therapists and
+administrators sign in with a second step, and in production they can't skip it. Audit entries can't be changed, not even
+by the program: the database refuses it. **What remains:** whoever runs the database can read everything in it and could
+remove that protection. An administrator can also stop a session without need; it is logged, and the therapist is told.
+
+## Data for an AI
+No AI is connected and nothing is sent to one. Two switches stand in the way: there is no provider in the code, and the
+feature `ai.assistant` is off. If one is added, it gets the therapist's instruction, the scene's settings and their
+allowed ranges, and never private notes, names or codes ([AI.md](AI.md)). A suggestion changes nothing until the therapist
+approves it. **What remains:** a therapist could type a name into an instruction. Before the feature is switched on, that
+needs a filter or a clear warning, and a contract with the provider about storage and training.
+
+## Not covered here
+A stolen, unlocked laptop with an open session; attacks on the clinic's network; denial of service beyond the limits on
+sign-in and pairing; faults in Unity, the headset's system or the libraries. They need the clinic's own measures.

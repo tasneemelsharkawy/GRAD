@@ -69,7 +69,7 @@ namespace Aquaphobia
 
         public static AquaphobiaEnvironment Instance { get; private set; }
 
-        /// <summary>from, to, reason (therapist, plan, patient_exit, console)</summary>
+        /// <summary>from, to, reason (therapist, plan, patient_exit, emergency_stop, console)</summary>
         public event Action<int, int, string> StageChanged;
         /// <summary>The patient is now within the stage (moved there, stayed after an invitation, or the stage was lowered).</summary>
         public event Action<AquaphobiaStage> StageArrived;
@@ -757,11 +757,11 @@ namespace Aquaphobia
             SetDerived(safe, stage);
             int from = current.exposureStage;
             current = safe;
-            lastReason = "patient_exit";
+            lastReason = reason;
             PushToConfig(current);
             pendingInvite = null;
             relocateAt = -1f;
-            if (from != 1) StageChanged?.Invoke(from, 1, "patient_exit");
+            if (from != 1) StageChanged?.Invoke(from, 1, reason);
             ScreenFader.Ensure().FadeOutIn(() => MoveTo(stage.spot, false), 0.6f, 0.4f);
             SessionLog.Event("SafeStateEntered", reason);
         }

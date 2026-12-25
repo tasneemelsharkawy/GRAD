@@ -4,6 +4,8 @@ import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
 import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
+import { log } from "../lib/logger.js";
+import { mayUseTwoFactor, twoFactorRequired } from "../services/twoFactor.js";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -94,6 +96,7 @@ export const authenticate = async (
         role: true,
         accountStatus: true,
         tokenVersion: true,
+        totpEnabledAt: true,
       },
     });
 
@@ -115,6 +118,11 @@ export const authenticate = async (
       });
     }
 
+    // Without the second step, a therapist or administrator can only reach the account routes, to set it up.
+    if (!user.totpEnabledAt && mayUseTwoFactor(user.role) && twoFactorRequired() && !req.originalUrl.startsWith("/api/auth/")) {
+      return res.status(403).json({ message: "Set up two-step sign-in to continue.", code: "TWO_FACTOR_SETUP_REQUIRED" });
+    }
+
     req.user = {
       sub: user.id,
       role: user.role,
@@ -122,7 +130,7 @@ export const authenticate = async (
 
     return next();
   } catch (error) {
-    console.error("Authentication middleware error:", error);
+    log("error", "auth.middleware_failed", { error });
 
     return res.status(500).json({
       message: "Something went wrong during authentication",

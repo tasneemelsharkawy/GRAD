@@ -16,17 +16,28 @@ export const PERMISSIONS = {
   "homework:assign": ["THERAPIST"],
   "homework:perform": ["PATIENT"],
   "feedback:give": ["PATIENT"],
+  // Safety. An administrator can stop a session and block a lost headset, and sees no clinical content while doing so.
+  "sessions:kill": ["THERAPIST", "ADMIN"],
+  "headset:revoke": ["THERAPIST", "ADMIN"],
+  "sessions:attend": ["THERAPIST"],
+  // The patient withdraws it, or tells the therapist, who records it.
+  "consent:withdraw": ["PATIENT", "THERAPIST"],
+  "safety:review": ["THERAPIST"],
+  "crisis:see": ["PATIENT"],
+  "two-factor:use": ["THERAPIST", "ADMIN"],
   // Administrators run the platform. They never see clinical content.
   "audit:read": ["ADMIN"],
   "retention:manage": ["ADMIN"],
+  "flags:manage": ["ADMIN"],
 } as const satisfies Record<string, readonly ("ADMIN" | "THERAPIST" | "PATIENT")[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
 
 export const can = (role: string, permission: Permission) => (PERMISSIONS[permission] as readonly string[]).includes(role);
 
-export const requirePermission = (permission: Permission) => (req: AuthRequest, res: Response, next: NextFunction) => {
+// The label on the function lets the API spec read each route's permission from the running app (src/api/openapi.ts).
+export const requirePermission = (permission: Permission) => Object.assign((req: AuthRequest, res: Response, next: NextFunction) => {
   if (!req.user) return res.status(401).json({ message: "Authentication is required", code: "UNAUTHENTICATED" });
   if (!can(req.user.role, permission)) return res.status(403).json({ message: "You do not have permission to access this resource", code: "FORBIDDEN" });
   return next();
-};
+}, { access: { permission, roles: PERMISSIONS[permission] as readonly string[] } });

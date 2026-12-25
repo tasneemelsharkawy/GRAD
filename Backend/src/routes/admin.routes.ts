@@ -1,3 +1,4 @@
+import { listFlags, setFlag } from "../services/flags.js";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
@@ -8,6 +9,8 @@ import { notify } from "../services/notify.js";
 import { requirePermission } from "../lib/permissions.js";
 import { actorOf, audit } from "../services/audit.js";
 import { retentionPolicy, runRetention } from "../services/retention.js";
+import { effectiveVrStatus } from "../services/vrStatus.js";
+import { therapistAway } from "../services/presence.js";
 
 // Administrator: therapist verification review and contact messages.
 const router = Router();
@@ -42,9 +45,10 @@ router.get("/therapists/:userId", async (req, res) => {
   res.json({ therapist: { ...rest, dateOfBirth: rest.dateOfBirth?.toISOString().slice(0, 10) ?? null, user, documents, reviews } });
 });
 
+export const postTherapistsReviewBody = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }).strict()
+  .refine((v) => v.decision === "APPROVED" || (v.reason && v.reason.length >= 5), { message: "Explain what the therapist needs to fix", path: ["reason"] });
 router.post("/therapists/:userId/review", async (req: AuthRequest, res) => {
-  const { decision, reason } = parse(z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }).strict()
-    .refine((v) => v.decision === "APPROVED" || (v.reason && v.reason.length >= 5), { message: "Explain what the therapist needs to fix", path: ["reason"] }), req.body);
+  const { decision, reason } = parse(postTherapistsReviewBody, req.body);
   const profile = await prisma.therapistProfile.findUnique({ where: { userId: param(req, "userId") } });
   if (!profile) throw notFound("Therapist");
   if (profile.verificationStatus !== "PENDING_REVIEW") throw conflict("This profile is not waiting for review.", "INVALID_STATUS");
@@ -62,18 +66,40 @@ router.post("/therapists/:userId/review", async (req: AuthRequest, res) => {
   res.json({ message: decision === "APPROVED" ? "Therapist approved" : "Changes requested" });
 });
 
+/* Sessions running now, so that an administrator can use the emergency stop or block a lost headset. No clinical content. */
+router.get("/live-sessions", requirePermission("sessions:kill"), async (_req, res) => {
+  const rows = await prisma.therapySession.findMany({
+    where: { OR: [{ status: "IN_PROGRESS" }, { status: "SCHEDULED", vrStatus: "CONNECTED" }] }, orderBy: { startedAt: "asc" }, take: 200,
+    select: { id: true, status: true, startedAt: true, vrStatus: true, vrLastSeenAt: true, vrPairingExpiresAt: true, vrConnectedAt: true, vrDeviceName: true, therapistSeenAt: true, therapistDisconnectedAt: true, therapist: { select: { firstName: true, lastName: true } }, patient: { select: { patientProfile: { select: { patientCode: true } } } } },
+  });
+  res.json({ sessions: rows.map((s) => ({
+    id: s.id, status: s.status, startedAt: s.startedAt, therapistName: `${s.therapist.firstName} ${s.therapist.lastName}`, patientCode: s.patient.patientProfile?.patientCode ?? null,
+    vrStatus: effectiveVrStatus(s), hadHeadset: s.vrConnectedAt != null, deviceName: s.vrDeviceName, therapistConnected: !therapistAway(s),
+  })) });
+});
+
+/* Feature switches: scenes and the AI assistant. Each change needs a reason and is logged. */
+router.get("/flags", requirePermission("flags:manage"), async (_req, res) => { res.json({ flags: await listFlags() }); });
+export const putFlagsBody = z.object({ enabled: z.boolean(), reason: z.string().trim().min(10, "Explain the reason in at least 10 characters").max(500) }).strict();
+router.put("/flags/:key", requirePermission("flags:manage"), async (req: AuthRequest, res) => {
+  const { enabled, reason } = parse(putFlagsBody, req.body);
+  await setFlag(actorOf(req), String(req.params.key), enabled, reason);
+  res.json({ flags: await listFlags() });
+});
+
 router.get("/contact-messages", async (_req, res) => {
   res.json({ messages: await prisma.contactMessage.findMany({ orderBy: { createdAt: "desc" }, take: 200 }) });
 });
 
+export const getAuditQuery = z.object({
+  group: z.string().regex(/^[a-z]{2,20}$/).optional(), before: z.string().datetime({ offset: true }).optional(), actor: z.string().trim().max(120).optional(),
+});
 /*
  * The audit trail for administrators: who did what, when and to which record. Reasons and clinical details stay
  * hidden; only the therapist who wrote them sees those (GET /therapist/patients/:id/decisions).
  */
 router.get("/audit", requirePermission("audit:read"), async (req, res) => {
-  const { group, before, actor } = parse(z.object({
-    group: z.string().regex(/^[a-z]{2,20}$/).optional(), before: z.string().datetime({ offset: true }).optional(), actor: z.string().trim().max(120).optional(),
-  }), req.query);
+  const { group, before, actor } = parse(getAuditQuery, req.query);
   const actors = actor ? await prisma.user.findMany({ where: { OR: [{ email: { contains: actor, mode: "insensitive" } }, { firstName: { contains: actor, mode: "insensitive" } }, { lastName: { contains: actor, mode: "insensitive" } }] }, select: { id: true }, take: 200 }) : null;
   const rows = await prisma.auditLog.findMany({
     where: { ...(group ? { action: { startsWith: `${group}.` } } : {}), ...(before ? { createdAt: { lt: new Date(before) } } : {}), ...(actors ? { actorId: { in: actors.map((a) => a.id) } } : {}) },

@@ -1,6 +1,7 @@
 # Unity VR integration
 
-Status: **prepared, not connected.** No Unity application talks to MindWell yet. The website shows a VR status of
+Status: **built, not yet tested on a real headset.** The Unity app has the link (`GradLink.cs`); its test on a headset is still open
+([HEADSET_TEST.md](HEADSET_TEST.md)). The website shows a VR status of
 "Connected" only after a real VR client calls these endpoints, and it never shows simulated video or vitals.
 
 ## Architecture
@@ -39,6 +40,12 @@ To add a scene, add an entry there (the server syncs the `Scene` table at start)
 
 `/api/vr/connect` is rate limited to 10 attempts per minute per IP.
 
+### When the key stops working: go to the calm state
+A `401` with `"forceSafeState": true` means that the session was stopped, the consent was withdrawn or the headset was
+blocked. The app must call `EnterSafeState` at once, show the message, and leave the session (`GradLink.LinkRefused`). It
+sees this with its next request: within 2 seconds while the session runs, within 10 seconds before that. A headset that is
+offline can't be told. The menu button works without any network, and the therapist's page says that the headset isn't answering.
+
 ## Connection states
 
 | State | Meaning |
@@ -73,7 +80,9 @@ The same `session` object, to reload the scene and configuration.
 
 ### `POST /api/vr/heartbeat`
 Send every `heartbeatIntervalSeconds`. Body: `{ "state": "LOADING" | "READY" | "RUNNING" | "PAUSED" | "STOPPED" }` (optional).
-Response: `{ "ok": true, "sessionStatus": "IN_PROGRESS", "pendingCommands": 1 }`. When `pendingCommands > 0`, fetch commands.
+Response: `{ "ok": true, "sessionStatus": "IN_PROGRESS", "pendingCommands": 1, "therapistConnected": true }`. When
+`pendingCommands > 0`, fetch commands. `therapistConnected` turns false when nobody has watched the session for 30 seconds:
+tell the wearer. Harder changes wait on the server meanwhile.
 
 ### `POST /api/vr/telemetry`
 Supported session events only (no physiological data is defined yet):
@@ -83,10 +92,13 @@ Supported session events only (no physiological data is defined yet):
 Types: `scene.loaded`, `scene.started`, `scene.paused`, `scene.resumed`, `scene.stopped`, `patient.stop_requested`,
 `parameter.applied`, `error`, and for exposure monitoring `suds.reported`, `stage.changed`, `stage.summary`,
 `cybersickness.reported`, `patient.interaction`, `briefing.completed`, `consent.confirmed`.
+Also `safe_state.entered` (`reason`, `stage`), when the app went to its calm state.
 `data` values are strings (≤ 500 chars), numbers, booleans or null. Max 50 events per call.
 
 Give each event an `eventId` (8–64 characters, unique per event): a batch re-sent after a lost connection is then
 stored once (without it, events are recognised by type, time and content). The answer is `{ "accepted", "duplicates" }`.
+Send `sentAt`, the headset's own time, with each batch. The server compares it with its clock and corrects `occurredAt`, so
+a headset with a wrong clock doesn't spoil the report. All time limits (12 s, 30 s, 45 s) use the server's clock only.
 After the session ends the token still accepts `POST /telemetry` for 15 minutes, so events queued offline can be
 uploaded. A `patient.stop_requested` event withdraws any permission for higher levels: for the rest of the session the
 level it happened at, and everything above it, needs a recorded reason (unless the patient's criteria allow more stop
@@ -116,7 +128,7 @@ Event data the Unity app sends (all optional except where noted):
 
 No physiological data is sent: the website shows heart rate as unavailable.
 To support new telemetry (for example heart rate from a headset that provides it), add the type to `TELEMETRY_TYPES`
-in `vr.routes.ts`, a label in the website, and document it here.
+in `Backend/src/scenes/telemetry.ts`, run `npm run contract:write`, a label in the website, and document it here.
 
 ### `GET /api/vr/commands`
 Approved scene changes, oldest first (status becomes `DELIVERED`).
@@ -130,7 +142,7 @@ an id comes back, send its result again and change nothing.
 ```
 `ageSeconds` is the time since the therapist approved the command. The Unity app refuses a change that raises the
 exposure when it is older than 45 s or arrives in the first fetch after a lost connection: queued increases are never
-replayed. Lowering is always applied.
+replayed. The server does the same check with its own clock and marks such a change `EXPIRED`. Lowering is always applied.
 
 ### `POST /api/vr/commands/:id/result`
 `{ "status": "APPLIED" }` or `{ "status": "FAILED", "message": "Reason" }`, optionally with `appliedConfig`: the whole
@@ -145,7 +157,8 @@ The VR app is closing. Status becomes `DISCONNECTED`; the token stops working.
 
 A scene with `headsetAvailable: false` in `Backend/src/scenes/catalog.ts` (now: `acrophobia-heights`) is shown in the
 scene library but can't be planned, paired or started (`409 SCENE_NOT_IN_HEADSET`). Remove the line in the release that
-adds the scene to the Unity app.
+adds the scene to the Unity app. In production an administrator must also switch the scene on, after its test on a headset
+([HEADSET_TEST.md](HEADSET_TEST.md)).
 
 ## Sessions that were never closed
 
@@ -163,6 +176,9 @@ Session ends with commands still open ──────────────
 ```
 With `UNCONFIRMED` the therapist sees a warning on every part of the session page and can send the change again.
 
+The website sends an `idempotencyKey` with every change. The same key with the same change answers with the first command
+and sends nothing again; with another change it is refused (`IDEMPOTENCY_KEY_REUSED`).
+
 Commands can be created only while the session is `IN_PROGRESS` **and** a VR app is `CONNECTED`; otherwise the API
 answers 409 `VR_NOT_CONNECTED`. Every value is validated against the scene's parameter definitions.
 
@@ -176,6 +192,7 @@ The therapist's page receives updates over **Server-Sent Events** (`GET /api/ses
 { "type": "session.event", "event": { "id": "…", "source": "VR_CLIENT", "type": "vr.scene.loaded", "payload": {}, "createdAt": "…" } }
 { "type": "command.updated", "command": { "id": "…", "status": "APPLIED" } }
 { "type": "session.updated", "status": "COMPLETED" }
+{ "type": "therapist.status", "connected": false }
 ```
 
 The Unity app uses plain HTTPS polling (heartbeat + commands), which works through any network. To move it to
@@ -187,7 +204,8 @@ WebSockets later, add a gateway (e.g. the `ws` package) at `/api/vr/ws` that:
 The hub uses PostgreSQL `LISTEN/NOTIFY`, so several API instances can serve the same sessions (see
 `DATA_PROTECTION.md` for the connection it needs). A page that reconnects receives `hub.resync` and reloads its data.
 The server also sends a `ping` event every 10 seconds. After 25 seconds of silence the page warns the therapist that it
-may be out of date and opens a new stream.
+may be out of date and opens a new stream. The page answers each `ping` with `POST /api/sessions/:id/presence`; that is how
+the server knows that somebody is watching.
 
 ## Live streaming (future integration point)
 

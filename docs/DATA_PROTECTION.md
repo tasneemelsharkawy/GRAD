@@ -12,7 +12,10 @@ Permissions are defined in one place, `Backend/src/lib/permissions.ts`:
 | `patients:read`, `progress:read`, `telemetry:read` | Therapist | A patient's profile, sessions, progress and headset events |
 | `gate:manage`, `recommendations:decide`, `reports:manage`, `homework:assign` | Therapist | Clinical decisions |
 | `homework:perform`, `feedback:give` | Patient | Their own homework and session feedback |
-| `audit:read`, `retention:manage` | Administrator | The audit trail and the retention job, never clinical content |
+| `audit:read`, `retention:manage`, `flags:manage` | Administrator | The audit trail, the retention job and the feature switches, never clinical content |
+| `sessions:kill`, `headset:revoke` | Therapist, administrator | Emergency stop and blocking a headset |
+| `consent:withdraw` | Patient, therapist | Ends a session at once |
+| `two-factor:use` | Therapist, administrator | Second step when signing in |
 
 A permission is only the first check. Every route that touches patient data also checks that:
 
@@ -23,6 +26,9 @@ A permission is only the first check. Every route that touches patient data also
 What patients never receive: therapist notes, session goals, observations, VR details, recommendations and
 unapproved report drafts. Administrators see who did what and when, but not notes, reasons or patient names (patients
 appear by their patient code).
+
+The **fear profile** and the scene suggestions are visible only to the therapist who wrote them, while they have active
+access. The audit log records that a profile was saved, not what it says.
 
 ## Audit trail
 
@@ -64,6 +70,42 @@ A retention job runs once a day and can be started by an administrator ("Run now
 Clinical records (sessions, results, notes, reports, homework, decisions) are **never deleted automatically**: how long
 they must be kept depends on local law and the clinic's policy.
 
+### Why these periods
+
+**Status: needs a lawyer.** The reasons below are the developers' own. We found no Egyptian rule that names a period for
+this kind of data. A lawyer and the clinic must confirm the periods before real patients use the service.
+
+**Raw headset events: 365 days.**
+- *Clinical reason:* a course of exposure therapy and its follow-up usually fit into a year. In that time the therapist may
+  want to look at a single session again. After it, the results, the report and the homework say what matters.
+- *Legal reason:* health data, including data about mental health, is sensitive under Egypt's Personal Data Protection Law
+  (Law 151 of 2020). As lawyers summarise its executive regulations of late 2025, data must be erased once its purpose is
+  fulfilled, unless a law asks for more ([CMS](https://cms.law/en/are/legal-updates/egypt-s-pdpl-executive-regulations-issued-one-year-compliance-countdown-begins),
+  [DLA Piper](https://www.dlapiperdataprotection.com/guide.pdf?c=EG)). The events are the most detailed data MindWell
+  has, so they go first. The law gives organisations one year from the regulations to comply, a year that has now
+  about run out: check this first.
+
+**Audit entries: 6 years (2190 days).**
+- *Clinical reason:* a complaint can come years after a treatment. Then it must be clear who raised a level, who used the
+  emergency stop and which rules were in force.
+- *Legal reason:* we found no period in Egyptian law. Six years is borrowed from the United States, where HIPAA asks for
+  security documentation to be kept that long ([45 CFR 164.316(b)(2)(i)](https://www.law.cornell.edu/cfr/text/45/164.316)).
+  HIPAA doesn't apply in Egypt, and it doesn't clearly say that audit logs belong to that documentation. It is a benchmark,
+  not an obligation.
+
+**To be answered by the clinic's lawyer:** how long clinical records themselves must be kept in Egypt, what must be deleted
+when a patient withdraws consent, and whether an audit entry about a deleted patient may stay.
+
+### Who owns the retention job
+
+| Role | Responsible for | Name |
+|---|---|---|
+| Data protection officer of the clinic | The periods, and proof that they are right | *to be named* |
+| Administrator of the service | That the job runs: **Administration → Audit** shows the last run. Look once a month. | *to be named* |
+| Developers | That the job deletes the right things (`services/retention.ts`, tested in `tests/clinical.test.ts`) | the team |
+
+The job runs once a day by itself. A failed run writes an error to the log and is tried again the next day.
+
 ## Running more than one API instance
 
 Live updates to therapists' pages travel through PostgreSQL `LISTEN/NOTIFY` (`services/sessionHub.ts`), so every API
@@ -71,7 +113,24 @@ instance receives every update and the API can run on several machines behind a 
 not go through a transaction-mode pooler such as PgBouncer: set `MESSAGING_DATABASE_URL` to a direct connection.
 Still per instance: the sign-in rate limiter and the uploads folder (use shared storage when scaling out).
 
+## Logs of the server
+
+Each request writes one line of JSON: request id, route, status, duration, and the user as a hash (`LOG_HASH_KEY`), never a
+name, an email, an address with ids in it, or any content. The hash lets you follow one user's problem without knowing who
+it is. Lines with `"alert":true` need a person: a session whose therapist has been gone for more than 30 seconds, or a
+change the headset hasn't answered for as long. Point the alerts of your log service at that field.
+
+## Signing in with a second step
+
+Therapists and administrators use an authenticator app on top of the password. In production it is required
+(`REQUIRE_TWO_FACTOR`), because their accounts open patient records. The secret is stored encrypted (`TWO_FACTOR_KEY`), the
+ten recovery codes only as hashes.
+
 ## Transport
+
+The API and the website send headers that tell the browser to refuse foreign scripts, frames and unencrypted connections.
+The website's own headers come from the program that serves its files. `node scripts/security-headers.mjs nginx` in
+`Frontend/Frontend` prints them ready to use.
 
 Set `NODE_ENV=production` for Secure cookies, `REQUIRE_HTTPS=true` to refuse plain HTTP, and `TRUST_PROXY` (for
 example `1`) when the API runs behind a reverse proxy, so client IPs in the audit trail are correct.

@@ -8,6 +8,8 @@ import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js"
 import { requireActiveLink } from "../services/access.js";
 import { actorOf, audit, auditView } from "../services/audit.js";
 import { createRecommendation, draftReport, gateFor, gateRuleFor, json } from "../services/clinical.js";
+import { fearProfileFor, recordSuggestionDecision, sceneSuggestionsFor } from "../services/fearProfile.js";
+import { FEARS, MOTION_SICKNESS, TRIGGERS } from "../scenes/pathways.js";
 import { patientProgress } from "../services/progress.js";
 import { decideRecommendation, planFromRecommendation, recommendationInclude, serializeRecommendation } from "../services/recommendations.js";
 import { REPORT_SECTIONS } from "../services/report.js";
@@ -30,15 +32,16 @@ router.get("/therapist/patients/:patientId/progress", requirePermission("progres
   res.json(await patientProgress(req.user!.sub, patientId));
 });
 
+export const getPatientsGateQuery = z.object({ sceneId: z.string().uuid(), level: z.coerce.number().int().min(1).max(20) });
 /* Is a level open? For the plan and the live controls, before anything is saved or sent. */
 router.get("/therapist/patients/:patientId/gate", requirePermission("progress:read"), async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   await requireActiveLink(req.user!.sub, patientId);
-  const { sceneId, level } = parse(z.object({ sceneId: z.string().uuid(), level: z.coerce.number().int().min(1).max(20) }), req.query);
+  const { sceneId, level } = parse(getPatientsGateQuery, req.query);
   res.json({ gate: await gateFor(req.user!.sub, patientId, sceneId, level) });
 });
 
-const ruleSchema = z.object({
+export const ruleSchema = z.object({
   maxEndSuds: z.number().int().min(0).max(100), maxPeakSuds: z.number().int().min(0).max(100), minStageSeconds: z.number().int().min(0).max(3600),
   minSuccessfulVisits: z.number().int().min(1).max(10), maxStopRequests: z.number().int().min(0).max(10), maxLevelJump: z.number().int().min(1).max(3),
   levelCeiling: z.number().int().min(1).max(11).nullable(), reason: z.string().trim().max(1000).optional(),
@@ -61,10 +64,56 @@ router.get("/therapist/patients/:patientId/decisions", requirePermission("progre
   const patientId = param(req, "patientId");
   await requireActiveLink(req.user!.sub, patientId);
   const entries = await prisma.auditLog.findMany({
-    where: { patientId, actorId: req.user!.sub, OR: ["gate.", "recommendation.", "command.", "report.approved"].map((prefix) => ({ action: { startsWith: prefix } })) },
+    where: { patientId, actorId: req.user!.sub, OR: ["gate.", "recommendation.", "suggestion.", "fear_profile.", "command.", "report.approved"].map((prefix) => ({ action: { startsWith: prefix } })) },
     orderBy: { createdAt: "desc" }, take: 100, select: { id: true, action: true, reason: true, metadata: true, createdAt: true },
   });
   res.json({ decisions: entries });
+});
+
+/* ----------------------- fear profile and scene suggestions ----------------------- */
+
+const strength = z.number().int().min(0).max(100);
+export const fearProfileSchema = z.object({
+  fears: z.object({ pools: strength, openSea: strength, deepWater: strength, sharks: strength, heights: strength }).strict(),
+  triggers: z.array(z.enum(TRIGGERS)).max(TRIGGERS.length).transform((v) => [...new Set(v)]),
+  motionSickness: z.enum(MOTION_SICKNESS), goal: z.enum(FEARS).nullable(), goalNote: z.string().trim().max(500).nullable().optional(),
+}).strict();
+router.get("/therapist/patients/:patientId/fear-profile", requirePermission("progress:read"), async (req: AuthRequest, res) => {
+  const patientId = param(req, "patientId");
+  await requireActiveLink(req.user!.sub, patientId);
+  res.json({ profile: await fearProfileFor(req.user!.sub, patientId) });
+});
+router.put("/therapist/patients/:patientId/fear-profile", requirePermission("recommendations:decide"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
+  const patientId = param(req, "patientId");
+  const therapistId = req.user!.sub;
+  await requireActiveLink(therapistId, patientId);
+  const { goalNote, ...input } = parse(fearProfileSchema, req.body);
+  const data = { ...input, goalNote: goalNote || null };
+  await prisma.$transaction(async (tx) => {
+    const saved = await tx.fearProfile.upsert({ where: { therapistId_patientId: { therapistId, patientId } }, create: { therapistId, patientId, ...data }, update: data });
+    // The log says that it changed; what the patient fears stays in the clinical record.
+    await audit(tx, actorOf(req), { action: "fear_profile.saved", entityType: "FearProfile", entityId: saved.id, patientId });
+  });
+  res.json({ profile: await fearProfileFor(therapistId, patientId) });
+});
+
+/* Scenes that fit the patient, with reasons. A suggestion changes nothing: the therapist picks the scene. */
+router.get("/therapist/patients/:patientId/scene-suggestions", requirePermission("progress:read"), async (req: AuthRequest, res) => {
+  const patientId = param(req, "patientId");
+  await requireActiveLink(req.user!.sub, patientId);
+  res.json(await sceneSuggestionsFor(req.user!.sub, patientId));
+});
+export const postPatientsSceneSuggestionsRejectBody = z.object({ sceneId: z.string().uuid(), reason: z.string().trim().max(500).optional() }).strict();
+/* "Not suitable": hides a suggested scene until the next completed session or a change of the fear profile. */
+router.post("/therapist/patients/:patientId/scene-suggestions/reject", requirePermission("recommendations:decide"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
+  const patientId = param(req, "patientId");
+  const therapistId = req.user!.sub;
+  await requireActiveLink(therapistId, patientId);
+  const { sceneId, reason } = parse(postPatientsSceneSuggestionsRejectBody, req.body);
+  const offered = await sceneSuggestionsFor(therapistId, patientId);
+  if (!offered.suggestions.some((s) => s.scene.id === sceneId)) throw conflict("This scene is no longer suggested.", "NOT_SUGGESTED");
+  await prisma.$transaction((tx) => recordSuggestionDecision(tx, actorOf(req), { therapistId, patientId, sceneId, offered, decision: "REJECTED", reason: reason || undefined }));
+  res.json(await sceneSuggestionsFor(therapistId, patientId));
 });
 
 /* -------------------------------- approvals -------------------------------- */
@@ -88,28 +137,31 @@ router.get("/therapist/approvals", requirePermission("recommendations:decide"), 
   });
 });
 
+export const postPatientsRecommendationsBody = z.object({ sceneId: z.string().uuid() }).strict();
 /* Asks for a new recommendation from the latest results. It stays a proposal until it is decided below. */
 router.post("/therapist/patients/:patientId/recommendations", requirePermission("recommendations:decide"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   await requireActiveLink(req.user!.sub, patientId);
-  const { sceneId } = parse(z.object({ sceneId: z.string().uuid() }).strict(), req.body);
+  const { sceneId } = parse(postPatientsRecommendationsBody, req.body);
   const created = await createRecommendation(req.user!.sub, patientId, sceneId, actorOf(req));
   const row = await prisma.exposureRecommendation.findUniqueOrThrow({ where: { id: created.id }, include: recommendationInclude });
   res.status(201).json({ recommendation: serializeRecommendation(row) });
 });
 
+export const postRecommendationsDecisionBody = z.object({
+  decision: z.enum(["approve", "modify", "reject"]), changes: z.record(z.string(), z.unknown()).optional(),
+  note: z.string().trim().max(1000).optional(), overrideReason: z.string().trim().min(10, "Explain the reason in at least 10 characters").max(1000).optional(),
+}).strict().refine((v) => v.decision !== "modify" || v.changes, { message: "Send the settings you want instead", path: ["changes"] });
 router.post("/therapist/recommendations/:id/decision", requirePermission("recommendations:decide"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
-  const input = parse(z.object({
-    decision: z.enum(["approve", "modify", "reject"]), changes: z.record(z.string(), z.unknown()).optional(),
-    note: z.string().trim().max(1000).optional(), overrideReason: z.string().trim().min(10, "Explain the reason in at least 10 characters").max(1000).optional(),
-  }).strict().refine((v) => v.decision !== "modify" || v.changes, { message: "Send the settings you want instead", path: ["changes"] }), req.body);
+  const input = parse(postRecommendationsDecisionBody, req.body);
   res.json({ recommendation: serializeRecommendation(await decideRecommendation(actorOf(req), param(req, "id"), input)) });
 });
 
+export const postRecommendationsApplyBody = z.object({ sessionId: z.string().uuid() }).strict();
 /* Uses an approved recommendation in a session that is already scheduled. */
 router.post("/therapist/recommendations/:id/apply", requirePermission("recommendations:decide"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const therapistId = req.user!.sub;
-  const { sessionId } = parse(z.object({ sessionId: z.string().uuid() }).strict(), req.body);
+  const { sessionId } = parse(postRecommendationsApplyBody, req.body);
   const session = await prisma.therapySession.findFirst({ where: { id: sessionId, therapistId } });
   if (!session) throw notFound("Session");
   await requireActiveLink(therapistId, session.patientId);
@@ -143,18 +195,20 @@ router.get("/sessions/:id/report", requirePermission("reports:manage"), async (r
   res.json({ report: session.report });
 });
 
+export const postSessionsReportBody = z.object({ language: z.enum(["en", "ar"]).default("en") }).strict();
 /* Writes the draft again from the telemetry. Edits to the previous draft are lost, so the page asks first. */
 router.post("/sessions/:id/report", requirePermission("reports:manage"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const session = await loadReportSession(req);
   if (session.status !== "COMPLETED") throw conflict("A report can be written once the session is completed.", "INVALID_STATUS");
-  const { language } = parse(z.object({ language: z.enum(["en", "ar"]).default("en") }).strict(), req.body ?? {});
+  const { language } = parse(postSessionsReportBody, req.body ?? {});
   res.status(201).json({ report: await draftReport(session.id, language, actorOf(req)) });
 });
 
 const sections = z.object(Object.fromEntries(REPORT_SECTIONS.map((key) => [key, z.string().trim().max(5000)])) as Record<(typeof REPORT_SECTIONS)[number], z.ZodString>).strict();
+export const patchSessionsReportBody = z.object({ sections }).strict();
 router.patch("/sessions/:id/report", requirePermission("reports:manage"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const session = await loadReportSession(req);
-  const input = parse(z.object({ sections }).strict(), req.body);
+  const input = parse(patchSessionsReportBody, req.body);
   if (!session.report) throw notFound("Report");
   const reportId = session.report.id;
   const report = await prisma.$transaction(async (tx) => {
@@ -166,10 +220,11 @@ router.patch("/sessions/:id/report", requirePermission("reports:manage"), requir
   res.json({ report });
 });
 
+export const postSessionsReportApproveBody = z.object({ sections }).strict();
 router.post("/sessions/:id/report/approve", requirePermission("reports:manage"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const session = await loadReportSession(req);
   // The page sends the text the therapist sees, so an approval always covers exactly that text.
-  const input = parse(z.object({ sections }).strict(), req.body);
+  const input = parse(postSessionsReportApproveBody, req.body);
   if (!session.report) throw notFound("Report");
   if (REPORT_SECTIONS.every((key) => !input.sections[key])) throw new HttpError(400, "The report is empty", "VALIDATION_ERROR");
   const reportId = session.report.id;

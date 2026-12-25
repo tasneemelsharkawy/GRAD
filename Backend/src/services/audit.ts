@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import { prisma } from "../lib/prisma.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { RULES_VERSION } from "./gate.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 export type AuditEntry = {
@@ -28,7 +29,7 @@ export async function audit(db: Db, actor: Actor, entry: AuditEntry) {
     data: {
       actorId: actor.id, actorRole: actor.role, action: entry.action, ip: actor.ip ?? null,
       entityType: entry.entityType ?? null, entityId: entry.entityId ?? null, patientId: entry.patientId ?? null,
-      reason: entry.reason ?? null, ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+      rulesVersion: RULES_VERSION, reason: entry.reason ?? null, ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
     },
   });
 }

@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import pg from "pg";
+import { log } from "../lib/logger.js";
 
 /*
  * Real-time fan-out of session updates to the therapist's browser, shared by every API instance.
@@ -20,6 +21,8 @@ export type HubMessage =
   | { type: "session.event"; event: { id: string; source: string; type: string; payload: unknown; createdAt: string } }
   | { type: "command.updated"; command: { id: string; status: string } }
   | { type: "session.updated"; status: string }
+  // The therapist's page stopped answering, or answers again.
+  | { type: "therapist.status"; connected: boolean }
   // The patient ended the therapist's access: streams for this session are closed.
   | { type: "access.revoked" }
   | { type: "hub.resync" };
@@ -35,6 +38,8 @@ let retryMs = 500;
 let retryTimer: NodeJS.Timeout | null = null;
 let connecting: Promise<void> | null = null;
 let sending: Promise<unknown> = Promise.resolve();
+/** For /ready: without this connection, other instances' updates don't arrive. */
+export const hubReady = () => ready;
 
 function deliver(sessionId: string, message: HubMessage) {
   const set = subscribers.get(sessionId);
@@ -54,7 +59,7 @@ function lost(failed: pg.Client, error?: Error) {
   failed.on("error", () => { /* already handled */ });
   void failed.end().catch(() => {});
   if (stopped) return;
-  console.error(`Session messaging disconnected, retrying in ${retryMs} ms:`, error?.message ?? "connection closed");
+  log("error", "messaging.disconnected", { retryMs, error: error ?? "connection closed" });
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = setTimeout(() => { retryTimer = null; void startSessionHub(); }, retryMs);
   retryTimer.unref();
@@ -80,7 +85,7 @@ async function connect() {
     try {
       const { sessionId, message } = JSON.parse(payload) as { sessionId: string; message: HubMessage };
       deliver(sessionId, message);
-    } catch (error) { console.error("Unreadable session message:", error); }
+    } catch (error) { log("error", "messaging.unreadable", { error }); }
   });
   try {
     await next.connect();
@@ -123,7 +128,7 @@ export function publish(sessionId: string, message: HubMessage) {
   }
   // One at a time, so that messages keep their order.
   sending = sending.then(() => current.query("SELECT pg_notify($1, $2)", [CHANNEL, payload])).catch((error: Error) => {
-    console.error("Could not share a session message:", error.message);
+    log("error", "messaging.not_shared", { error });
     deliver(sessionId, message);
   });
 }

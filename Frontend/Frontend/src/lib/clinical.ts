@@ -33,3 +33,14 @@ export const HOMEWORK_STATUS: Record<Homework["status"], string> = { ASSIGNED: "
 export const OBSERVATIONS: { value: Observation; label: string }[] = [{ value: "CALM", label: "Calm" }, { value: "COPING", label: "Coping" }, { value: "AVOIDANT", label: "Avoiding" }, { value: "OVERWHELMED", label: "Overwhelmed" }];
 export const FEEDBACK_PACE: { value: FeedbackPace; label: string }[] = [{ value: "SLOWER", label: "I'd like to go slower" }, { value: "SAME", label: "The pace was right" }, { value: "FASTER", label: "I feel ready for more" }];
 export const REASSURANCE: { key: string; label: string }[] = [{ key: "safetyRail", label: "A safety rail" }, { key: "breathingGuide", label: "A breathing guide" }, { key: "safetyReminders", label: "Safety reminders" }, { key: "gazeTargets", label: "Points to focus on" }];
+
+/* ---------- fear profile and scene suggestions ---------- */
+export type Fear = "pools" | "openSea" | "deepWater" | "sharks" | "heights";
+export type FearProfile = { fears: Record<Fear, number>; triggers: string[]; motionSickness: "NONE" | "MILD" | "STRONG"; goal: Fear | null; goalNote: string | null; updatedAt: string };
+type SceneRef = { id: string; slug: string; name: string };
+export type SceneSuggestion = { scene: SceneRef; startLevel: number; isNew: boolean; reasons: (ApiText & { effect: "for" | "caution" })[] };
+export type SceneSuggestions = { engine: string; profile: FearProfile | null; basis: "PROFILE" | "HISTORY" | "BOTH" | "NONE"; suggestions: SceneSuggestion[]; heldBack: { scene: SceneRef; reason: ApiText }[] };
+export const FEARS: { key: Fear; label: string }[] = [{ key: "pools", label: "Swimming pools" }, { key: "openSea", label: "The beach and open sea" }, { key: "deepWater", label: "Deep water" }, { key: "sharks", label: "Sharks" }, { key: "heights", label: "High places" }];
+export const FEAR_GOAL: Record<Fear, string> = { pools: "Be comfortable at a pool", openSea: "Be comfortable at the beach", deepWater: "Be comfortable in deep water", sharks: "Cope with the fear of sharks", heights: "Be comfortable in high places" };
+export const TRIGGERS: { key: string; label: string }[] = [{ key: "WAVES", label: "Waves" }, { key: "CANT_SEE_BOTTOM", label: "Not seeing the bottom" }, { key: "FAR_FROM_SHORE", label: "Being far from the shore" }, { key: "CROWDS", label: "Crowds" }];
+export const MOTION_SICKNESS: { key: FearProfile["motionSickness"]; label: string }[] = [{ key: "NONE", label: "No motion sickness" }, { key: "MILD", label: "Sometimes" }, { key: "STRONG", label: "Strong and easily triggered" }];

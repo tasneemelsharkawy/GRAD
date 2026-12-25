@@ -6,7 +6,7 @@ import type { SceneConfig } from "../scenes/catalog.js";
 import { sceneParameters } from "./scenes.js";
 import { exposureLevel, summarizeExposure } from "./exposure.js";
 import type { ExposureSummary } from "./exposure.js";
-import { DEFAULT_RULE, closeAfterStop, evaluateGate } from "./gate.js";
+import { DEFAULT_RULE, RULES_VERSION, closeAfterStop, evaluateGate } from "./gate.js";
 import type { Gate, GateRule } from "./gate.js";
 import { ENGINE, recommend } from "./adaptive.js";
 import type { Preferences } from "./adaptive.js";
@@ -146,7 +146,7 @@ export async function draftReport(sessionId: string, language: Language, actor: 
   if (!summary) throw new HttpError(409, "The headset sent no results for this session, so there is nothing to report.", "NO_RESULTS");
   const { facts, sections } = buildReport({ scene: session.scene, startedAt: session.startedAt, endedAt: session.endedAt, plannedMinutes: session.plannedMinutes, summary }, language);
   return prisma.$transaction(async (tx) => {
-    const data = { language, engine: REPORT_ENGINE, facts: json(facts), sections: json(sections), editedAt: null };
+    const data = { language, engine: REPORT_ENGINE, rulesVersion: RULES_VERSION, facts: json(facts), sections: json(sections), editedAt: null };
     const updated = await tx.sessionReport.updateMany({ where: { sessionId, status: "DRAFT" }, data });
     if (!updated.count) {
       if (await tx.sessionReport.findUnique({ where: { sessionId }, select: { id: true } })) throw new HttpError(409, "This report was approved and can no longer be changed.", "REPORT_APPROVED");

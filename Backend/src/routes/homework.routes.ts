@@ -8,6 +8,7 @@ import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js"
 import { requireActiveLink } from "../services/access.js";
 import { actorOf, audit } from "../services/audit.js";
 import { serializeHomework } from "../services/homework.js";
+import { noteRating } from "../services/crisis.js";
 import { notify } from "../services/notify.js";
 
 /* Practice between sessions: the therapist assigns it, the patient rates distress before and after. */
@@ -26,11 +27,12 @@ const nameOf = async (id: string) => { const u = await prisma.user.findUniqueOrT
 
 /* ---------------------------------- therapist ---------------------------------- */
 
+export const postPatientsHomeworkBody = z.object({ ...fields, dueAt: dueAt.optional(), sessionId: z.string().uuid().optional() }).strict();
 router.post("/therapist/patients/:patientId/homework", requirePermission("homework:assign"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   const therapistId = req.user!.sub;
   await requireActiveLink(therapistId, patientId);
-  const input = parse(z.object({ ...fields, dueAt: dueAt.optional(), sessionId: z.string().uuid().optional() }).strict(), req.body);
+  const input = parse(postPatientsHomeworkBody, req.body);
   inFuture(input.dueAt);
   if (input.sessionId && !(await prisma.therapySession.findFirst({ where: { id: input.sessionId, therapistId, patientId }, select: { id: true } }))) throw notFound("Session");
   const task = await prisma.$transaction(async (tx) => {
@@ -49,9 +51,10 @@ async function loadAssigned(req: AuthRequest) {
   await requireActiveLink(req.user!.sub, task.patientId);
   return task;
 }
+export const patchHomeworkBody = z.object({ category: fields.category.optional(), title: fields.title.optional(), instructions: fields.instructions.optional(), dueAt: dueAt.optional() }).strict();
 router.patch("/therapist/homework/:id", requirePermission("homework:assign"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
   const task = await loadAssigned(req);
-  const input = parse(z.object({ category: fields.category.optional(), title: fields.title.optional(), instructions: fields.instructions.optional(), dueAt: dueAt.optional() }).strict(), req.body);
+  const input = parse(patchHomeworkBody, req.body);
   if (input.dueAt?.getTime() !== task.dueAt?.getTime()) inFuture(input.dueAt);
   const updated = await prisma.$transaction(async (tx) => {
     // Once the patient started, the task they are answering must not change under them.
@@ -91,29 +94,33 @@ router.get("/patient/homework/:id", requirePermission("homework:perform"), async
   res.json({ task: serializeHomework(await loadOwnTask(req)) });
 });
 
+export const postHomeworkStartBody = z.object({ preSuds: suds, expectation: z.string().trim().max(1000).optional() }).strict();
 /* Before the practice: how hard it feels now, and what the patient expects to happen. */
 router.post("/patient/homework/:id/start", requirePermission("homework:perform"), async (req: AuthRequest, res) => {
   const task = await loadOwnTask(req);
-  const input = parse(z.object({ preSuds: suds, expectation: z.string().trim().max(1000).optional() }).strict(), req.body);
+  const input = parse(postHomeworkStartBody, req.body);
   const updated = await prisma.$transaction(async (tx) => {
     const changed = await tx.homeworkTask.updateMany({ where: { id: task.id, status: "ASSIGNED" }, data: { status: "IN_PROGRESS", preSuds: input.preSuds, expectation: input.expectation || null, startedAt: new Date() } });
     if (!changed.count) throw conflict("This task was already started or is closed.", "INVALID_STATUS");
     await audit(tx, actorOf(req), { action: "homework.started", entityType: "HomeworkTask", entityId: task.id, patientId: task.patientId });
     return tx.homeworkTask.findUniqueOrThrow({ where: { id: task.id }, include: withTherapist });
   });
+  await noteRating({ patientId: task.patientId, therapistId: task.therapistId, source: "HOMEWORK", sourceId: task.id, value: input.preSuds });
   res.json({ task: serializeHomework(updated) });
 });
 
+export const postHomeworkCompleteBody = z.object({ postSuds: suds, actualOutcome: z.string().trim().max(2000).optional() }).strict();
 /* After it: how hard it feels, and what really happened. */
 router.post("/patient/homework/:id/complete", requirePermission("homework:perform"), async (req: AuthRequest, res) => {
   const task = await loadOwnTask(req);
-  const input = parse(z.object({ postSuds: suds, actualOutcome: z.string().trim().max(2000).optional() }).strict(), req.body);
+  const input = parse(postHomeworkCompleteBody, req.body);
   const updated = await prisma.$transaction(async (tx) => {
     const changed = await tx.homeworkTask.updateMany({ where: { id: task.id, status: "IN_PROGRESS" }, data: { status: "COMPLETED", postSuds: input.postSuds, actualOutcome: input.actualOutcome || null, completedAt: new Date() } });
     if (!changed.count) throw conflict("Start this task before you finish it.", "INVALID_STATUS");
     await audit(tx, actorOf(req), { action: "homework.completed", entityType: "HomeworkTask", entityId: task.id, patientId: task.patientId });
     return tx.homeworkTask.findUniqueOrThrow({ where: { id: task.id }, include: withTherapist });
   });
+  await noteRating({ patientId: task.patientId, therapistId: task.therapistId, source: "HOMEWORK", sourceId: task.id, value: input.postSuds });
   const me = await nameOf(req.user!.sub);
   await notify(task.therapistId, "homework.completed", "Practice task completed", `${me} completed: ${task.title}.`, `/therapist/patients/${task.patientId}/progress`, { name: me, title: task.title });
   res.json({ task: serializeHomework(updated) });

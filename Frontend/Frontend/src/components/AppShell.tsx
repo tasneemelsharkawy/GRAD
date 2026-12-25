@@ -12,10 +12,11 @@ import "../styles/auth.css";
 import "../styles/therapist.css";
 import { tr } from "../lib/i18n";
 import { notificationText } from "../lib/notifications";
+import { TwoStepForm } from "./Safety";
 
 /* ------------------------------------------------------------------ navigation */
 
-export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "approvals" | "practice" | "audit" | "none";
+export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "approvals" | "practice" | "audit" | "live" | "features" | "none";
 type NavItem = { id: Tab; label: string; href: string; icon: ReactNode };
 const NAV: Record<Role, NavItem[]> = {
   THERAPIST: [
@@ -35,6 +36,8 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   ADMIN: [
     { id: "review", label: "Verification", href: "/admin", icon: <ShieldIcon /> },
+    { id: "live", label: "Live", href: "/admin/live", icon: <VrIcon /> },
+    { id: "features", label: "Features", href: "/admin/features", icon: <CheckCircleIcon /> },
     { id: "messages", label: "Messages", href: "/admin/messages", icon: <BellIcon /> },
     { id: "audit", label: "Audit", href: "/admin/audit", icon: <CheckCircleIcon /> },
     { id: "settings", label: "Settings", href: "/admin/settings", icon: <SettingsIcon /> },
@@ -121,6 +124,17 @@ export function RequireRole({ role, children }: { role: Role; children: (user: S
   if (!user) return <FullPageMessage title={tr("Sign in to continue")} cta={{ href: "/sign-in", label: tr("Sign in") }}>{tr("Sign in with your MindWell account to open this page.")}</FullPageMessage>;
   if (user.role !== role) {
     return <FullPageMessage title={tr("This area isn't available for your account")} cta={{ href: homeFor(user.role), label: tr("Go to your dashboard") }}>{tr("You're signed in with this account type: {0}. This page is for: {1}.", [tr(ROLE_LABEL[user.role]), tr(ROLE_LABEL[role])])}</FullPageMessage>;
+  }
+  // The server refuses everything else until the second step is set up, so the page asks for it first.
+  if (user.twoFactor?.required && !user.twoFactor.enabled) {
+    return (
+      <div className="th-page th-page--no-nav"><AuthStars /><div className="th-floating-toggle"><LanguageToggle /><ThemeToggle compact /></div>
+        <div className="th-main"><div className="th-narrow th-narrow--wide">
+          <Heading kicker={tr("ONE MORE STEP")} title={tr("Protect your account")}>{tr("Set up two-step sign-in to continue.")}</Heading>
+          <TwoStepForm user={user} /><SignOutLink />
+        </div></div>
+      </div>
+    );
   }
   return <ScreenErrorBoundary>{children(user)}</ScreenErrorBoundary>;
 }
@@ -278,6 +292,11 @@ export function ChangePasswordForm() {
       <button className="th-button th-button--primary" disabled={busy || !current || !next}>{busy ? tr("Saving…") : tr("Change password")}</button>
     </form>
   );
+}
+
+function SignOutLink() {
+  const { busy, run } = useSignOut();
+  return <button type="button" className="th-text-button" disabled={busy} onClick={run}>{busy ? tr("Signing out…") : tr("Sign out")}</button>;
 }
 
 export function useSignOut() {

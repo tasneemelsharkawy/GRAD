@@ -6,26 +6,34 @@ import { startSessionHub } from "./services/sessionHub.js";
 import { scheduleRetention } from "./services/retention.js";
 import { flagUnconfirmedCommands } from "./services/commands.js";
 import { flagUnfinishedSessions } from "./services/unfinished.js";
+import { raiseAlerts, sweepAbsentTherapists } from "./services/presence.js";
+import { reviewFinishedSessions } from "./services/safetyReview.js";
+import { crisisThreshold } from "./services/crisis.js";
+import { log, logError } from "./lib/logger.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 
 async function main() {
+  crisisThreshold(); // a wrong setting should stop the start, not a patient's rating
   // Keep the Scene table in step with src/scenes/catalog.ts.
   await syncSceneCatalog();
   // Session updates are shared between all API instances.
   await startSessionHub();
   scheduleRetention();
-  setInterval(() => { sweepStaleVrConnections().catch((error) => console.error("VR sweep failed:", error)); }, 10_000).unref();
-  setInterval(() => { flagUnconfirmedCommands().catch((error) => console.error("Command check failed:", error)); }, 3_000).unref();
-  const checkUnfinished = () => { flagUnfinishedSessions().catch((error) => console.error("Unfinished-session check failed:", error)); };
-  checkUnfinished();
-  setInterval(checkUnfinished, 5 * 60_000).unref();
+  const every = (seconds: number, job: () => Promise<unknown>, failed: string) => { setInterval(() => { job().catch(logError(failed)); }, seconds * 1000).unref(); };
+  every(10, sweepStaleVrConnections, "vr.sweep_failed");
+  every(3, flagUnconfirmedCommands, "commands.check_failed");
+  every(5, sweepAbsentTherapists, "presence.sweep_failed");
+  every(5, raiseAlerts, "alerts.failed");
+  every(30, reviewFinishedSessions, "safety_review.failed");
+  flagUnfinishedSessions().catch(logError("unfinished.check_failed"));
+  every(5 * 60, flagUnfinishedSessions, "unfinished.check_failed");
   app.listen(PORT, () => {
-    console.log(`MindWell API is running on port ${PORT}`);
+    log("info", "server.started", { port: PORT });
   });
 }
 
 main().catch((error) => {
-  console.error("Server failed to start:", error);
+  log("error", "server.start_failed", { error });
   process.exit(1);
 });

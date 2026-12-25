@@ -66,6 +66,13 @@ model User {
   emailVerifiedAt  DateTime?
   therapistProfile TherapistProfile?
 
+  // Two-step sign-in (therapists and administrators). The secret is encrypted (services/twoFactor.ts).
+  totpSecret    String?
+  totpEnabledAt DateTime?
+  // The last 30-second step that was accepted, so a code that was seen by someone can't be used again.
+  totpLastStep  Int?
+  recoveryCodes RecoveryCode[]
+
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
 
@@ -82,12 +89,32 @@ model User {
   notifications       Notification[]
   contactMessages     ContactMessage[]
 
-  recommendationsAsTherapist ExposureRecommendation[] @relation("RecommendationTherapist")
-  recommendationsAsPatient   ExposureRecommendation[] @relation("RecommendationPatient")
-  gateRulesAsTherapist       StageGateRule[]          @relation("GateRuleTherapist")
-  gateRulesAsPatient         StageGateRule[]          @relation("GateRulePatient")
-  homeworkAsTherapist        HomeworkTask[]           @relation("HomeworkTherapist")
-  homeworkAsPatient          HomeworkTask[]           @relation("HomeworkPatient")
+  recommendationsAsTherapist ExposureRecommendation[]  @relation("RecommendationTherapist")
+  recommendationsAsPatient   ExposureRecommendation[]  @relation("RecommendationPatient")
+  fearProfilesAsTherapist    FearProfile[]             @relation("FearProfileTherapist")
+  fearProfilesAsPatient      FearProfile[]             @relation("FearProfilePatient")
+  suggestionsAsTherapist     SceneSuggestionDecision[] @relation("SuggestionTherapist")
+  suggestionsAsPatient       SceneSuggestionDecision[] @relation("SuggestionPatient")
+  gateRulesAsTherapist       StageGateRule[]           @relation("GateRuleTherapist")
+  gateRulesAsPatient         StageGateRule[]           @relation("GateRulePatient")
+  homeworkAsTherapist        HomeworkTask[]            @relation("HomeworkTherapist")
+  homeworkAsPatient          HomeworkTask[]            @relation("HomeworkPatient")
+  safetyFlagsAsTherapist     SafetyFlag[]              @relation("SafetyFlagTherapist")
+  safetyFlagsAsPatient       SafetyFlag[]              @relation("SafetyFlagPatient")
+  crisisNotices              CrisisNotice[]
+}
+
+// One-time codes for signing in without the phone. Only their hashes are stored.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
 }
 
 model TherapistProfile {
@@ -267,8 +294,9 @@ model Scene {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  sessions        TherapySession[]
-  recommendations ExposureRecommendation[]
+  sessions            TherapySession[]
+  recommendations     ExposureRecommendation[]
+  suggestionDecisions SceneSuggestionDecision[]
 }
 
 enum SessionStatus {
@@ -276,6 +304,12 @@ enum SessionStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+}
+
+// Why a session ended before its therapist completed it. Empty for a normal end.
+enum SessionEndReason {
+  KILL_SWITCH
+  CONSENT_WITHDRAWN
 }
 
 enum VrConnectionStatus {
@@ -323,6 +357,7 @@ model TherapySession {
   needsReviewAt     DateTime?
   startedAt         DateTime?
   endedAt           DateTime?
+  endReason         SessionEndReason?
   cancelledAt       DateTime?
   cancelReason      String?
   cancelledById     String?               @db.Uuid
@@ -338,18 +373,31 @@ model TherapySession {
   // Incremented to revoke issued VR tokens.
   vrTokenVersion     Int                @default(0)
 
+  // Headset keys with this version or an older one were revoked (lost or stolen device): the device must go to its calm state.
+  vrRevokedVersion Int?
+
+  // Is a therapist watching? therapistSeenAt is the server's time of the last sign of the therapist's open session page.
+  // therapistDisconnectedAt is set while a running session has nobody watching it (THERAPIST_DISCONNECTED).
+  therapistSeenAt         DateTime?
+  therapistDisconnectedAt DateTime?
+  therapistAlertedAt      DateTime?
+  // When the safety review job looked at this ended session.
+  safetyReviewedAt        DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  therapist               User                     @relation("SessionTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
-  patient                 User                     @relation("SessionPatient", fields: [patientId], references: [id], onDelete: Restrict)
-  scene                   Scene?                   @relation(fields: [sceneId], references: [id], onDelete: Restrict)
+  therapist               User                      @relation("SessionTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient                 User                      @relation("SessionPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  scene                   Scene?                    @relation(fields: [sceneId], references: [id], onDelete: Restrict)
   events                  SessionEvent[]
   commands                SceneCommand[]
   report                  SessionReport?
   homework                HomeworkTask[]
-  sourceOfRecommendations ExposureRecommendation[] @relation("RecommendationSource")
-  appliedRecommendations  ExposureRecommendation[] @relation("RecommendationApplied")
+  sourceOfRecommendations ExposureRecommendation[]  @relation("RecommendationSource")
+  appliedRecommendations  ExposureRecommendation[]  @relation("RecommendationApplied")
+  suggestionDecisions     SceneSuggestionDecision[]
+  safetyFlag              SafetyFlag?
 
   @@index([therapistId, scheduledAt])
   @@index([patientId, scheduledAt])
@@ -398,26 +446,31 @@ enum CommandStatus {
 // A requested change to scene parameters during a session. AI proposals need therapist approval;
 // approved commands are delivered to the connected VR client, which reports APPLIED or FAILED.
 model SceneCommand {
-  id            String        @id @default(uuid()) @db.Uuid
-  sessionId     String        @db.Uuid
-  createdById   String?       @db.Uuid
-  origin        CommandOrigin
-  instruction   String?
-  changes       Json
-  status        CommandStatus
+  id             String        @id @default(uuid()) @db.Uuid
+  sessionId      String        @db.Uuid
+  createdById    String?       @db.Uuid
+  origin         CommandOrigin
+  instruction    String?
+  changes        Json
+  status         CommandStatus
   // The therapist who approved the change. The database refuses an AI command that is sent without it.
-  approvedById  String?       @db.Uuid
-  approvedAt    DateTime?
-  deliveredAt   DateTime?
-  deliveries    Int           @default(0)
-  completedAt   DateTime?
-  failureReason String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  approvedById   String?       @db.Uuid
+  approvedAt     DateTime?
+  deliveredAt    DateTime?
+  deliveries     Int           @default(0)
+  completedAt    DateTime?
+  failureReason  String?
+  // One key per intended change: the same request sent twice creates one command.
+  idempotencyKey String        @default(uuid())
+  unconfirmedAt  DateTime?
+  alertedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   session   TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   createdBy User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
+  @@unique([sessionId, idempotencyKey])
   @@index([sessionId, status])
   @@index([status, deliveredAt])
 }
@@ -515,6 +568,54 @@ model ExposureRecommendation {
   @@index([patientId, createdAt])
 }
 
+// What the patient fears, recorded by the therapist. Private to that therapist, like the sessions; used to suggest scenes.
+model FearProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  therapistId    String   @db.Uuid
+  patientId      String   @db.Uuid
+  // { pools, openSea, deepWater, sharks, heights }: strength 0-100
+  fears          Json
+  // Values of TRIGGERS in scenes/pathways.ts.
+  triggers       String[]
+  // NONE, MILD or STRONG.
+  motionSickness String   @default("NONE")
+  // The fear the treatment goal is about (a key of fears).
+  goal           String?
+  // The goal in words. Never read by the suggestion rules.
+  goalNote       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  therapist User @relation("FearProfileTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient   User @relation("FearProfilePatient", fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([therapistId, patientId])
+}
+
+// What the therapist did with the suggested scenes, so the rules can later be compared with clinical judgement.
+model SceneSuggestionDecision {
+  id          String   @id @default(uuid()) @db.Uuid
+  therapistId String   @db.Uuid
+  patientId   String   @db.Uuid
+  // The scene that was chosen, or rejected.
+  sceneId     String   @db.Uuid
+  sessionId   String?  @db.Uuid
+  // ACCEPTED, OTHER_SCENE or REJECTED.
+  decision    String
+  engine      String
+  // What was suggested at that moment: [{ slug, startLevel }]
+  suggested   Json
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  therapist User            @relation("SuggestionTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient   User            @relation("SuggestionPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  scene     Scene           @relation(fields: [sceneId], references: [id], onDelete: Restrict)
+  session   TherapySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([therapistId, patientId, createdAt])
+}
+
 // Personal criteria a patient must meet at a level before a higher one opens without an override.
 model StageGateRule {
   id                  String   @id @default(uuid()) @db.Uuid
@@ -549,6 +650,8 @@ model SessionReport {
   status       ReportStatus @default(DRAFT)
   language     String       @default("en")
   engine       String
+  // The version of the clinical rules in force when the draft was written.
+  rulesVersion String?
   // The telemetry facts shown as tables (stages, SUDS, stop requests).
   facts        Json
   // { overview, stages, distress, responses, stopRequests }: editable text.
@@ -606,17 +709,19 @@ model HomeworkTask {
 
 // Append-only trail (a database trigger refuses changes). Ids are plain values so that entries outlive their subjects.
 model AuditLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  actorId    String?  @db.Uuid
-  actorRole  String
-  action     String
-  entityType String?
-  entityId   String?
-  patientId  String?  @db.Uuid
-  reason     String?
-  metadata   Json?
-  ip         String?
-  createdAt  DateTime @default(now())
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @db.Uuid
+  actorRole    String
+  action       String
+  entityType   String?
+  entityId     String?
+  patientId    String?  @db.Uuid
+  reason       String?
+  metadata     Json?
+  ip           String?
+  // The version of the clinical rules in force at that moment (services/gate.ts).
+  rulesVersion String?
+  createdAt    DateTime @default(now())
 
   @@index([createdAt])
   @@index([patientId, createdAt])
@@ -629,4 +734,56 @@ model RetentionRun {
   policy    Json
   deleted   Json
   createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Safety review, crisis support, feature flags (20261225120000_safety_and_readiness)
+// ---------------------------------------------------------------------------
+
+// An ended session the therapist should look at before the next one.
+model SafetyFlag {
+  id               String    @id @default(uuid()) @db.Uuid
+  sessionId        String    @unique @db.Uuid
+  therapistId      String    @db.Uuid
+  patientId        String    @db.Uuid
+  // [{ code, text, params }]
+  reasons          Json
+  acknowledgedAt   DateTime?
+  acknowledgedNote String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  session   TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  therapist User           @relation("SafetyFlagTherapist", fields: [therapistId], references: [id], onDelete: Restrict)
+  patient   User           @relation("SafetyFlagPatient", fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([therapistId, patientId, acknowledgedAt])
+}
+
+// A rating at or above the crisis threshold: the patient sees where to get help, the therapist is notified. Not a diagnosis.
+model CrisisNotice {
+  id          String    @id @default(uuid()) @db.Uuid
+  patientId   String    @db.Uuid
+  // HOMEWORK or SESSION, and the record the rating belongs to.
+  source      String
+  sourceId    String    @db.Uuid
+  value       Int
+  threshold   Int
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  patient User @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([source, sourceId])
+  @@index([patientId, dismissedAt])
+}
+
+// Switches for features that must not be on by accident. A flag without a row has the default in services/flags.ts.
+model FeatureFlag {
+  key         String   @id
+  enabled     Boolean
+  // Why it was switched, e.g. the signed row in docs/HEADSET_TEST.md.
+  reason      String
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
 }

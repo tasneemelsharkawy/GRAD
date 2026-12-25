@@ -17,7 +17,7 @@ namespace MindWell
         string DisplayName { get; }
         IReadOnlyList<StageInfo> Stages { get; }
         int CurrentStageId { get; }
-        /// <summary>Why the configuration last changed (therapist, plan, patient_exit, patient, ...).</summary>
+        /// <summary>Why the configuration last changed (therapist, plan, patient_exit, emergency_stop, patient, ...).</summary>
         string LastChangeReason { get; }
 
         /// <summary>
@@ -41,6 +41,8 @@ namespace MindWell
 
         /// <summary>
         /// Emergency: move to the calmest configuration of this scene immediately (no authorization, no network).
+        /// Calling it twice must be harmless. reason: patient_exit (menu button) or emergency_stop (from the server);
+        /// it becomes LastChangeReason.
         /// </summary>
         void EnterSafeState(string reason);
     }

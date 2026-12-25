@@ -34,7 +34,7 @@ const commonFields = {
   lastName: z.string().trim().min(2).max(50).optional(),
   phone: z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, "Enter a valid phone number").nullable().optional(),
 };
-const patientUpdate = z.object({
+export const patientUpdate = z.object({
   ...commonFields,
   gender: z.enum(["Male", "Female"]).nullable().optional(),
   dateOfBirth: dateOnly.nullable().optional(),
@@ -43,7 +43,7 @@ const patientUpdate = z.object({
   // How the patient prefers to practise; the recommendations for the therapist take it into account.
   exposurePreferences: z.object({ pace: z.enum(["GENTLE", "STANDARD"]), calmWater: z.boolean(), reassurance: z.array(z.enum(REASSURANCE_KEYS)).max(REASSURANCE_KEYS.length) }).strict().optional(),
 }).strict();
-const therapistUpdate = z.object({
+export const therapistUpdate = z.object({
   ...commonFields,
   gender: z.enum(["Male", "Female"]).nullable().optional(),
   dateOfBirth: dateOnly.nullable().optional(),
@@ -89,6 +89,7 @@ router.get("/profile", async (req: AuthRequest, res) => {
   res.json(await loadProfile(req.user!.sub, req.user!.role));
 });
 
+export const patchProfileBody = z.object(commonFields).strict();
 router.patch("/profile", async (req: AuthRequest, res) => {
   const { sub: userId, role } = req.user!;
   if (role === "PATIENT") {
@@ -113,7 +114,7 @@ router.patch("/profile", async (req: AuthRequest, res) => {
       prisma.therapistProfile.update({ where: { userId }, data: defined({ ...rest, licenseNumber, dateOfBirth: toDate(dateOfBirth) }) }),
     ]);
   } else {
-    const { firstName, lastName, phone } = parse(z.object(commonFields).strict(), req.body);
+    const { firstName, lastName, phone } = parse(patchProfileBody, req.body);
     await prisma.user.update({ where: { id: userId }, data: { ...(firstName ? { firstName } : {}), ...(lastName ? { lastName } : {}), ...(phone !== undefined ? { phone } : {}) } });
   }
   await audit(prisma, actorOf(req), { action: "profile.updated", entityType: "User", entityId: userId, metadata: { fields: Object.keys(req.body) } });
@@ -122,7 +123,7 @@ router.patch("/profile", async (req: AuthRequest, res) => {
 
 /* ---------------- therapist verification documents ---------------- */
 
-const uploadSchema = z.object({
+export const uploadSchema = z.object({
   documentType: z.enum(["LICENSE", "DEGREE_CERTIFICATE", "PROFESSIONAL_CERTIFICATE", "OTHER"]),
   fileName: z.string().trim().min(1).max(200),
   mimeType: z.string(),
