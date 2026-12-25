@@ -14,6 +14,8 @@ import jwt from "jsonwebtoken";
 import { randomInt } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { audit } from "../services/audit.js";
+import { log } from "../lib/logger.js";
+import { issueTicket, mayUseTwoFactor, twoFactorRequired } from "../services/twoFactor.js";
 import {
   registerSchema,
   verifyEmailSchema,
@@ -138,7 +140,7 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
-    console.error("Registration error:", error);
+    log("error", "auth.register_failed", { error });
 
     return res.status(500).json({
       message: "Something went wrong during registration",
@@ -231,7 +233,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
       });
     }
 
-    console.error("Email verification error:", error);
+    log("error", "auth.verify_email_failed", { error });
 
     return res.status(500).json({
       message: "Something went wrong during email verification",
@@ -267,6 +269,7 @@ export const login = async (req: Request, res: Response) => {
         accountStatus: true,
         emailVerifiedAt: true,
         tokenVersion: true,
+        totpEnabledAt: true,
         therapistProfile: {
           select: {
             verificationStatus: true,
@@ -323,6 +326,11 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
+    // Two-step sign-in: the password alone opens nothing. The page asks for the code and sends it with this ticket.
+    if (user.totpEnabledAt) {
+      return res.status(200).json({ twoFactorRequired: true, ticket: issueTicket(user.id, user.tokenVersion) });
+    }
+
     // Generate an access token
     const accessToken = generateAccessToken(
       user.id,
@@ -353,7 +361,7 @@ export const login = async (req: Request, res: Response) => {
       },
     });
   } catch (error) {
-    console.error("Login error:", error);
+    log("error", "auth.login_error", { error });
 
     return res.status(500).json({
       message: "Something went wrong during login",
@@ -424,7 +432,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
 
     return res.status(200).json(successResponse);
   } catch (error) {
-    console.error("Forgot password error:", error);
+    log("error", "auth.forgot_password_failed", { error });
 
     return res.status(500).json({
       message: "Something went wrong while processing your request",
@@ -527,7 +535,7 @@ export const resetPassword = async (req: Request, res: Response) => {
       message: "Password has been reset successfully",
     });
   } catch (error) {
-    console.error("Reset password error:", error);
+    log("error", "auth.reset_password_failed", { error });
 
     return res.status(500).json({
       message: "Something went wrong while resetting your password",
@@ -560,7 +568,7 @@ export const me = async (req: AuthRequest, res: Response) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.sub },
     select: {
-      id: true, email: true, firstName: true, lastName: true, phone: true, role: true, accountStatus: true, createdAt: true,
+      id: true, email: true, firstName: true, lastName: true, phone: true, role: true, accountStatus: true, createdAt: true, totpEnabledAt: true,
       therapistProfile: { select: { verificationStatus: true, professionalTitle: true } },
       patientProfile: { select: { patientCode: true } },
     },
@@ -569,10 +577,11 @@ export const me = async (req: AuthRequest, res: Response) => {
     clearSessionCookie(res);
     return res.status(401).json({ message: "User account not found", code: "UNAUTHENTICATED" });
   }
-  const { therapistProfile, patientProfile, ...rest } = user;
+  const { therapistProfile, patientProfile, totpEnabledAt, ...rest } = user;
   return res.status(200).json({
     user: {
       ...rest,
+      ...(mayUseTwoFactor(user.role) ? { twoFactor: { enabled: totpEnabledAt != null, required: twoFactorRequired() } } : {}),
       ...(user.role === "THERAPIST" ? { therapistVerificationStatus: therapistProfile?.verificationStatus ?? "INCOMPLETE", professionalTitle: therapistProfile?.professionalTitle ?? null } : {}),
       ...(user.role === "PATIENT" ? { patientCode: patientProfile?.patientCode ?? (await ensurePatientCode(user.id)) } : {}),
     },

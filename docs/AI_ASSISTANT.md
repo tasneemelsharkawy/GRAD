@@ -1,5 +1,7 @@
 # AI Scene Assistant
 
+The rules an AI must follow, its evaluation set and its kill switch are in [AI.md](AI.md). Read that page first.
+
 Status: **interface and backend contracts ready; no AI provider connected.** The website shows "Coming soon",
 the API answers `503 AI_NOT_CONFIGURED`, and no AI responses are generated or shown.
 
@@ -51,4 +53,5 @@ the result. A provider connected later must follow the same path and may never a
    the scene's parameter keys, ranges and the current values.
 2. Register it in `assistant/index.ts` (`providers["anthropic"] = () => new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)`).
 3. Set `AI_PROVIDER=anthropic` and the provider's key in the **backend** environment. Keys never go to the browser.
-4. Add tests for the provider's mapping and for rejection of out-of-range proposals.
+4. Set `ready` of the switch `ai.assistant` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
+5. Add tests for the provider's mapping and for rejection of out-of-range proposals.

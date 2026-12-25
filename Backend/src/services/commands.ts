@@ -5,6 +5,7 @@ import type { ParameterDefinition, SceneConfig } from "../scenes/catalog.js";
 import { requestedLevel } from "./exposure.js";
 import { sceneParameters } from "./scenes.js";
 import { publish } from "./sessionHub.js";
+import { therapistAway } from "./presence.js";
 
 /*
  * Delivery of scene changes to the headset.
@@ -13,7 +14,15 @@ import { publish } from "./sessionHub.js";
  * arrived. One without a result is handed over again, but only when it cannot raise the exposure: an increase must
  * never happen at a moment the therapist did not choose. Whatever stays without a result becomes UNCONFIRMED, which
  * the therapist sees and can send again.
+ *
+ * All times are the server's own: when it approved, handed over or last heard something. A headset's clock can be
+ * hours wrong, so nothing the headset says about the time counts here.
+ *
+ * An increase is meant for this moment. One that waited too long, or was meant for a headset that was paired before
+ * this one, is thrown away (EXPIRED) and never replayed; while the therapist is away it is held back. Easing changes
+ * have no such limit: a pause that arrives late is still a pause.
  */
+const INCREASE_WINDOW_MS = 45_000;
 const RESEND_AFTER_MS = 5_000; // the headset asks every 2 seconds and reports a result right away
 const CONFIRM_TIMEOUT_MS = 12_000;
 const MAX_DELIVERIES = 3;
@@ -29,7 +38,7 @@ export const isIncrease = (parameters: ParameterDefinition[], changes: Record<st
 export async function takeCommands(sessionId: string) {
   const session = await prisma.therapySession.findUniqueOrThrow({
     where: { id: sessionId },
-    select: { sceneConfig: true, scene: { select: { parameters: true } }, commands: { where: { status: { in: ["APPROVED", "DELIVERED", "UNCONFIRMED", "APPLIED"] } }, orderBy: { approvedAt: "asc" } } },
+    select: { status: true, therapistSeenAt: true, therapistDisconnectedAt: true, vrConnectedAt: true, sceneConfig: true, scene: { select: { parameters: true } }, commands: { where: { status: { in: ["APPROVED", "DELIVERED", "UNCONFIRMED", "APPLIED"] } }, orderBy: { approvedAt: "asc" } } },
   });
   const parameters = session.scene ? sceneParameters(session.scene) : [];
   const current = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
@@ -41,9 +50,22 @@ export async function takeCommands(sessionId: string) {
     const replaced = session.commands.slice(index + 1).some((newer) => (newer.changes as Changes).some((x) => x.parameter in changes));
     return !replaced && !isIncrease(parameters, changes, current);
   };
+  const away = therapistAway(session);
   const taken = [];
   for (const [index, command] of session.commands.entries()) {
     if (command.status !== "APPROVED" && !again(command, index)) continue;
+    if (command.status === "APPROVED" && isIncrease(parameters, asRecord(command.changes), current)) {
+      const approvedAt = (command.approvedAt ?? command.createdAt).getTime();
+      if (now - approvedAt > INCREASE_WINDOW_MS || (session.vrConnectedAt && approvedAt < session.vrConnectedAt.getTime())) {
+        const { count } = await prisma.sceneCommand.updateMany({ where: { id: command.id, status: "APPROVED" }, data: { status: "EXPIRED", completedAt: new Date() } });
+        if (count) {
+          await recordEvent(sessionId, "SYSTEM", "command.expired", { commandId: command.id });
+          publish(sessionId, { type: "command.updated", command: { id: command.id, status: "EXPIRED" } });
+        }
+        continue;
+      }
+      if (away) continue;
+    }
     // Only if nothing happened to it meanwhile, such as a stop request that cancelled it.
     const { count } = await prisma.sceneCommand.updateMany({
       where: { id: command.id, status: command.status, deliveries: command.deliveries },
@@ -75,7 +97,7 @@ export async function flagUnconfirmedCommands() {
   const silent = await prisma.sceneCommand.findMany({ where: { status: "DELIVERED", deliveredAt: { lt: cutoff } }, select: { id: true, sessionId: true }, take: 200 });
   for (const { id, sessionId } of silent) {
     // Repeated so that of several API instances only one reports it, and a command that was just sent again stays.
-    const { count } = await prisma.sceneCommand.updateMany({ where: { id, status: "DELIVERED", deliveredAt: { lt: cutoff } }, data: { status: "UNCONFIRMED" } });
+    const { count } = await prisma.sceneCommand.updateMany({ where: { id, status: "DELIVERED", deliveredAt: { lt: cutoff } }, data: { status: "UNCONFIRMED", unconfirmedAt: new Date() } });
     if (!count) continue;
     await recordEvent(sessionId, "SYSTEM", "command.unconfirmed", { commandId: id });
     publish(sessionId, { type: "command.updated", command: { id, status: "UNCONFIRMED" } });

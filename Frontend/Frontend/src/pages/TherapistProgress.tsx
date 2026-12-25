@@ -250,6 +250,7 @@ const DECISION_LABEL: Record<string, string> = {
   "gate.overridden": "Level criteria overridden", "gate.rule_changed": "Level criteria changed", "recommendation.created": "New recommendation requested", "recommendation.approved": "Recommendation approved", "recommendation.modified": "Recommendation changed and approved",
   "recommendation.rejected": "Recommendation rejected", "recommendation.applied": "Approved plan used in a session", "command.sent": "Scene change sent to the headset", "command.proposed": "Scene change proposed by the assistant", "command.approved": "Assistant's scene change approved",
   "command.modified": "Assistant's scene change adjusted and approved", "command.rejected": "Assistant's scene change rejected", "report.approved": "Session report approved",
+  "suggestion.accepted": "Suggested scene used", "suggestion.other_scene": "Another scene chosen instead of the suggested ones", "suggestion.rejected": "Suggested scene marked as not suitable", "fear_profile.saved": "Fear profile saved",
 };
 function RulesTab({ data, patientId, reload }: { data: Progress; patientId: string; reload: () => void }) {
   const log = useApi<{ decisions: DecisionEntry[] }>(`/therapist/patients/${patientId}/decisions`);

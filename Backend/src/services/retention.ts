@@ -2,6 +2,7 @@ import { prisma } from "../lib/prisma.js";
 import { json, summaryOf, historySelect } from "./clinical.js";
 import { SYSTEM_ACTOR, audit } from "./audit.js";
 import type { Actor } from "./audit.js";
+import { logError } from "../lib/logger.js";
 
 /*
  * Automatic deletion of data that is past its retention period (see docs/DATA_PROTECTION.md).
@@ -55,7 +56,7 @@ export async function runRetention(actor: Actor = SYSTEM_ACTOR) {
 /** Runs shortly after start and then daily, in batches until nothing is left. */
 export function scheduleRetention() {
   retentionPolicy(); // a wrong setting stops the server from starting instead of deleting the wrong data
-  const run = async () => { try { while ((await runRetention())?.more) { /* next batch */ } } catch (error) { console.error("Retention run failed:", error); } };
+  const run = async () => { try { while ((await runRetention())?.more) { /* next batch */ } } catch (error) { logError("retention.failed")(error); } };
   setTimeout(run, 60_000).unref();
   setInterval(run, 24 * 3600_000).unref();
 }

@@ -3,6 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
+import { createServer } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 
 if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to an empty test database to run the API tests.");
@@ -47,15 +48,16 @@ async function until(check: () => Promise<boolean> | boolean, what: string, ms =
 }
 
 before(async () => {
-  await prisma.$executeRawUnsafe(`TRUNCATE "AuditLog","RetentionRun","Notification","ContactMessage","SceneCommand","SessionEvent","TherapySession","Scene","TherapistPatientLink","PatientProfile","TherapistProfileReview","TherapistDocument","TherapistQualification","TherapistProfile","EmailVerificationToken","PasswordResetToken","User" CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE "FeatureFlag","AuditLog","RetentionRun","Notification","ContactMessage","SceneCommand","SessionEvent","TherapySession","Scene","TherapistPatientLink","PatientProfile","TherapistProfileReview","TherapistDocument","TherapistQualification","TherapistProfile","EmailVerificationToken","PasswordResetToken","User" CASCADE`);
   await syncSceneCatalog();
   await startSessionHub();
-  await new Promise<void>((resolve) => { server = app.listen(0, resolve); });
+  await new Promise<void>((resolve) => { server = app.listen(0, () => resolve()); });
   const port = (server.address() as AddressInfo).port;
   base = `http://127.0.0.1:${port}`;
   // A second, separate API process on the same database.
-  otherBase = `http://127.0.0.1:${port + 1}`;
-  second = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], { env: { ...process.env, PORT: String(port + 1) }, stdio: "ignore" });
+  const free = await new Promise<number>((resolve) => { const probe = createServer().listen(0, () => { const { port: p } = probe.address() as AddressInfo; probe.close(() => resolve(p)); }); });
+  otherBase = `http://127.0.0.1:${free}`;
+  second = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], { env: { ...process.env, PORT: String(free) }, stdio: "ignore" });
   const passwordHash = await hashPassword("Passw0rd!");
   for (const [key, role] of [["doc", "THERAPIST"], ["otherDoc", "THERAPIST"], ["pat", "PATIENT"], ["otherPat", "PATIENT"], ["admin", "ADMIN"]] as const) {
     const user = await prisma.user.create({ data: {
@@ -401,4 +403,44 @@ test("retention: raw telemetry goes, results stay, and the audit log ages out", 
   assert.equal(await prisma.auditLog.count({ where: { action: "test.old" } }), 0);
   assert.ok((await prisma.sessionEvent.count()) > 0, "recent events stay");
   assert.equal(ok(await call("GET", "/api/admin/retention", { as: u.admin })).runs.length, 1);
+});
+
+test("scene suggestions: private profile, recorded choices, rejection until something changes", async () => {
+  // An earlier test ended this access.
+  await prisma.therapistPatientLink.updateMany({ where: { therapistId: u.doc.id, patientId: u.pat.id }, data: { status: "ACTIVE", endedAt: null } });
+  const path = `/api/therapist/patients/${u.pat.id}`;
+  const body = { fears: { pools: 60, openSea: 0, deepWater: 0, sharks: 70, heights: 90 }, triggers: ["CROWDS", "CROWDS"], motionSickness: "NONE", goal: "sharks", goalNote: "PRIVATE-GOAL" };
+  for (const as of [u.otherDoc, u.pat, u.admin]) {
+    for (const sub of ["fear-profile", "scene-suggestions"]) assert.ok([403, 404].includes((await call("GET", `${path}/${sub}`, { as })).status));
+    assert.ok([403, 404].includes((await call("PUT", `${path}/fear-profile`, { as, body })).status));
+  }
+  assert.equal(ok(await call("GET", `${path}/fear-profile`, { as: u.doc })).profile, null);
+  assert.equal((await call("PUT", `${path}/fear-profile`, { as: u.doc, body: { ...body, fears: { ...body.fears, pools: 101 } } })).status, 400);
+  // Earlier tests in this file left sessions behind; a calm one last makes the starting point known.
+  await prisma.therapySession.updateMany({ where: { patientId: u.pat.id }, data: { observation: null, feedbackPace: null } });
+  await prisma.therapySession.create({ data: { therapistId: u.doc.id, patientId: u.pat.id, sceneId: s.pool, status: "COMPLETED", scheduledAt: new Date(), endedAt: new Date(), sceneConfig: { exposureStage: 1 }, telemetryPurgedAt: new Date() } });
+  assert.deepEqual(ok(await call("PUT", `${path}/fear-profile`, { as: u.doc, body })).profile.triggers, ["CROWDS"]);
+
+  const first = ok(await call("GET", `${path}/scene-suggestions`, { as: u.doc }));
+  const slugs = first.suggestions.map((x: any) => x.scene.slug);
+  assert.equal(slugs[0], "squalophobia-sharks");
+  assert.ok(slugs.includes("aquaphobia-poolside"));
+  assert.ok(first.heldBack.some((x: any) => x.scene.slug === "acrophobia-heights"));
+  assert.ok(!JSON.stringify([first.suggestions, first.heldBack]).includes("PRIVATE-GOAL"));
+  const sharks = first.suggestions[0].scene.id, sea = (await prisma.scene.findUniqueOrThrow({ where: { slug: "aquaphobia-sea" } })).id;
+
+  const create = async (sceneId: string, shown: boolean) => ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId, scheduledAt: new Date(Date.now() + 3600_000).toISOString(), ...(shown ? { suggestionsShown: true } : {}) } }), 201).session.id as string;
+  const decision = (sessionId: string) => prisma.sceneSuggestionDecision.findFirst({ where: { sessionId } });
+  assert.equal((await decision(await create(sharks, true)))?.decision, "ACCEPTED");
+  assert.equal((await decision(await create(sea, true)))?.decision, "OTHER_SCENE");
+  assert.equal(await decision(await create(sharks, false)), null);
+
+  const reject = () => call("POST", `${path}/scene-suggestions/reject`, { as: u.doc, body: { sceneId: sharks, reason: "Not now" } });
+  assert.ok(!ok(await reject()).suggestions.some((x: any) => x.scene.id === sharks));
+  assert.equal((await reject()).body.code, "NOT_SUGGESTED");
+  ok(await call("PUT", `${path}/fear-profile`, { as: u.doc, body }));
+  assert.equal(ok(await call("GET", `${path}/scene-suggestions`, { as: u.doc })).suggestions[0].scene.id, sharks, "a changed profile brings it back");
+  const log = ok(await call("GET", `${path}/decisions`, { as: u.doc })).decisions.map((d: any) => d.action);
+  for (const action of ["suggestion.accepted", "suggestion.other_scene", "suggestion.rejected", "fear_profile.saved"]) assert.ok(log.includes(action), action);
+  assert.equal(await prisma.auditLog.count({ where: { OR: [{ reason: { contains: "PRIVATE-GOAL" } }, { action: "fear_profile.saved", metadata: { not: Prisma.DbNull } }] } }), 0);
 });

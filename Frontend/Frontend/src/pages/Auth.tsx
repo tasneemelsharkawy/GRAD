@@ -61,19 +61,30 @@ function SignIn() {
   const { refresh, user: current } = useAuth();
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [ticket, setTicket] = useState(""); const [code, setCode] = useState(""); // the second step, for accounts that use it
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      await request("/login", { email: email.trim(), password });
+      if (ticket) await request("/2fa/verify", { ticket, code: code.trim() });
+      else {
+        const answer = await request("/login", { email: email.trim(), password }) as { ticket?: string };
+        if (answer.ticket) { setTicket(answer.ticket); setPassword(""); return; }
+      }
       const me = await refresh();
       navigate(homeFor(me?.role));
     } catch (err) {
       const message = err instanceof Error ? err.message : tr("Unable to sign in.");
       if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") { navigate("/account-suspended"); return; }
+      if (err instanceof ApiError && err.code === "TICKET_EXPIRED") { setTicket(""); setCode(""); }
       setError(message);
     } finally { setBusy(false); }
   }
   if (current) return <AuthShell><div className="mw-auth-content"><div className="mw-auth-intro"><span className="mw-auth-kicker">{tr("YOUR ACCOUNT")}</span><h1>{tr("Welcome back")}</h1><p>{tr("You're already signed in as {0}.", [current.firstName])}</p></div><div className="mw-auth-form"><Link className="mw-primary-button" href={homeFor(current.role)}>{tr("Go to your dashboard")}</Link></div></div></AuthShell>;
+  if (ticket) return <AuthShell><div className="mw-auth-content"><div className="mw-auth-intro"><span className="mw-auth-kicker">{tr("YOUR ACCOUNT")}</span><h1>{tr("Second step")}</h1><p>{tr("Enter the code from your authenticator app. If you lost it, use one of your recovery codes.")}</p></div><form className="mw-auth-form" onSubmit={submit}>
+    <label className="mw-field"><span>{tr("Code")}</span><div className="mw-input"><input name="code" value={code} dir="ltr" maxLength={20} autoComplete="one-time-code" autoFocus onChange={e => setCode(e.target.value)} required /></div></label>
+    <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? tr("Checking…") : tr("Sign In")}</button>
+    <button type="button" className="mw-secondary-button" onClick={() => { setTicket(""); setCode(""); setError(""); }}>{tr("Go back")}</button>
+  </form></div></AuthShell>;
   return <AuthShell><div className="mw-auth-content"><AuthIntro /><form className="mw-auth-form" onSubmit={submit}>
     <label className="mw-field"><span>{tr("Email")}</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={tr("you@example.com")} autoComplete="email" required /></div></label>
     <label className="mw-field"><span>{tr("Password")}</span><PasswordInput value={password} onChange={setPassword} placeholder={tr("Enter your password")} autoComplete="current-password" /></label>

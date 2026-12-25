@@ -5,6 +5,13 @@ import type { ExposureSummary, LevelResult } from "./exposure.js";
  * criteria the therapist set for this patient. It never raises anything itself; it only says "open" or "needs a reason".
  */
 
+/**
+ * The version of the clinical rules: this file, exposure.ts and adaptive.ts. Change it with every change to a rule or a
+ * starting value, and add the new version to docs/CLINICAL_RULES_APPROVAL.md. It is written into every audit entry and
+ * every report, so that a decision can always be traced to the rules that were in force.
+ */
+export const RULES_VERSION = "2026-12-25.1";
+
 export type GateRule = { maxEndSuds: number; maxPeakSuds: number; minStageSeconds: number; minSuccessfulVisits: number; maxStopRequests: number; maxLevelJump: number; levelCeiling: number | null };
 /** Starting values. They are rules of thumb, not validated for VR exposure, so therapists adjust them per patient. */
 export const DEFAULT_RULE: GateRule = { maxEndSuds: 30, maxPeakSuds: 80, minStageSeconds: 180, minSuccessfulVisits: 1, maxStopRequests: 0, maxLevelJump: 1, levelCeiling: null };

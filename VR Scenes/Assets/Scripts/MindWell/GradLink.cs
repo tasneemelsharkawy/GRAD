@@ -204,6 +204,7 @@ namespace MindWell
                 lastSentConfigJson = null;
                 lastClientState = null;
                 firstPollAfterReconnect = false;
+                therapistPresent = true;
                 SetStatus(LinkState.Connected, "Connected to your therapist.");
                 SessionLog.Event("TherapistLinkPaired");
                 ApplySession(MiniJson.Obj(d, "session"));
@@ -390,11 +391,12 @@ namespace MindWell
                         End(LinkState.Ended, "Your therapist has ended the session online. You can keep going here or finish when you are ready.", true);
                         yield break;
                     }
+                    if (d != null && d.TryGetValue("therapistConnected", out object there) && there is bool present) SetTherapistPresent(present);
                     if (MiniJson.Num(d, "pendingCommands") > 0) nextPoll = Time.unscaledTime;
                 }
                 else if (req.responseCode == 401)
                 {
-                    End(LinkState.Ended, "The connection to your therapist has ended. The scene stays as it is. You can pause or finish at any time.", true);
+                    LinkRefused(req);
                 }
                 else
                 {
@@ -408,6 +410,41 @@ namespace MindWell
             }
         }
 
+        /// <summary>
+        /// The server no longer accepts this pairing. After an emergency stop, withdrawn consent or a revoked key it
+        /// also asks for the calm state; after an ordinary end the scene stays as it is.
+        /// </summary>
+        void LinkRefused(UnityWebRequest req)
+        {
+            Dictionary<string, object> d = null;
+            try { d = MiniJson.ParseObject(req.downloadHandler.text); } catch { /* an answer without details is an ordinary end */ }
+            var router = SessionCommandRouter.Instance;
+            if (!(d != null && d.TryGetValue("forceSafeState", out object force) && force is bool on && on))
+            {
+                End(LinkState.Ended, "The connection to your therapist has ended. The scene stays as it is. You can pause or finish at any time.", true);
+                return;
+            }
+            string reason = MiniJson.Str(d, "reason") ?? "UNKNOWN";
+            const string message = "The session has been stopped. You are safe. The scene is calm now.\nYou can take the headset off whenever you like.";
+            // reported before the link ends: afterwards nothing is queued any more
+            QueueTelemetry("safe_state.entered", new Dictionary<string, object>
+            {
+                { "reason", reason }, { "stage", router != null && router.Environment != null ? router.Environment.CurrentStageId : 0 }
+            });
+            router?.ForceSafeState(message);
+            End(LinkState.Ended, message, false);
+        }
+
+        bool therapistPresent = true;
+
+        /// <summary>Tells the patient once when the therapist's page has gone, and once when it is back.</summary>
+        void SetTherapistPresent(bool present)
+        {
+            if (present == therapistPresent) return;
+            therapistPresent = present;
+            SessionCommandRouter.Instance?.OnTherapistPresence(present);
+        }
+
         IEnumerator PollCommands()
         {
             pollBusy = true;
@@ -416,6 +453,9 @@ namespace MindWell
                 yield return req.SendWebRequest();
                 nextPoll = Time.unscaledTime + commandPollSeconds;
                 pollBusy = false;
+                if (string.IsNullOrEmpty(token)) yield break;   // disconnected meanwhile
+                // the poll runs every 2 s, so an emergency stop is usually heard here, before the next heartbeat
+                if (req.responseCode == 401) { LinkRefused(req); yield break; }
                 if (req.result != UnityWebRequest.Result.Success) yield break;   // the heartbeat handles lost connections
 
                 List<object> commands = null;
@@ -528,7 +568,9 @@ namespace MindWell
         {
             flushBusy = true;
             var batch = outbox.Peek(box, MaxEventsPerRequest);
-            string json = "{\"events\":[" + string.Join(",", batch) + "]}";
+            // sentAt lets the server work out how wrong this headset's clock is and put the event times right
+            string json = "{\"sentAt\":\"" + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture)
+                          + "\",\"events\":[" + string.Join(",", batch) + "]}";
             using (var req = MakeRequest("POST", "/api/vr/telemetry", json, bearer: box.Token, server: box.Url))
             {
                 yield return req.SendWebRequest();

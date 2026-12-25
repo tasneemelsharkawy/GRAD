@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import type { ZodType } from "zod";
 import { Prisma } from "../generated/prisma/client.js";
+import { log, routeOf } from "./logger.js";
 
 /** An error with an HTTP status and a stable machine-readable code for the frontend. */
 export class HttpError extends Error {
@@ -43,7 +44,7 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
     return res.status(404).json({ message: "Resource not found", code: "NOT_FOUND" });
   }
-  console.error(`Unhandled error on ${req.method} ${req.originalUrl}:`, error);
+  log("error", "http.unhandled_error", { method: req.method, route: routeOf(req), error });
   return res.status(500).json({ message: "Something went wrong. Please try again.", code: "INTERNAL_ERROR" });
 }
 

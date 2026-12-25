@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, navigate, usePath } from "../lib/router";
 import { API_BASE, api, errorMessage, formatDate, formatDateTime, useApi } from "../lib/api";
 import type { SessionUser } from "../lib/api";
+import { FeatureFlags } from "../components/Review";
+import { LiveSessions, TwoStepForm } from "../components/Safety";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole, Shell, useSignOut } from "../components/AppShell";
 import { tr } from "../lib/i18n";
@@ -128,18 +130,19 @@ function Messages({ user }: { user: SessionUser }) {
 
 type AuditEntry = { id: string; actorRole: string | null; actorName: string | null; action: string; entityType: string; patientCode: string | null; ip: string | null; createdAt: string; hasReason: boolean };
 const AUDIT_GROUPS: { id: string; label: string }[] = [
-  { id: "", label: "Everything" }, { id: "auth", label: "Sign-in" }, { id: "patient", label: "Records opened" }, { id: "session", label: "Sessions" }, { id: "telemetry", label: "Headset data" }, { id: "gate", label: "Level criteria" },
-  { id: "recommendation", label: "Recommendations" }, { id: "command", label: "Scene changes" }, { id: "report", label: "Reports" }, { id: "homework", label: "Homework" }, { id: "access", label: "Access" }, { id: "verification", label: "Verification" },
+  { id: "", label: "Everything" }, { id: "auth", label: "Sign-in" }, { id: "patient", label: "Records opened" }, { id: "session", label: "Sessions" }, { id: "consent", label: "Consent" }, { id: "safety", label: "Safety review" }, { id: "crisis", label: "Help shown" }, { id: "flag", label: "Features" }, { id: "telemetry", label: "Headset data" }, { id: "gate", label: "Level criteria" },
+  { id: "recommendation", label: "Recommendations" }, { id: "suggestion", label: "Scene suggestions" }, { id: "command", label: "Scene changes" }, { id: "report", label: "Reports" }, { id: "homework", label: "Homework" }, { id: "access", label: "Access" }, { id: "verification", label: "Verification" },
 ];
 const AUDIT_ACTION: Record<string, string> = {
   "access.requested": "Asked for access to a patient", "access.granted": "Gave a therapist access", "access.denied": "Refused an access request", "access.ended": "Ended access to a patient", "access.revoked": "Removed a therapist's access",
-  "auth.login": "Signed in", "auth.login_failed": "Failed sign-in", "auth.logout": "Signed out", "auth.password_changed": "Changed the password", "auth.password_reset": "Reset the password", "auth.registered": "Created an account",
+  "auth.login": "Signed in", "auth.login_failed": "Failed sign-in", "auth.logout": "Signed out", "auth.password_changed": "Changed the password", "auth.password_reset": "Reset the password", "auth.registered": "Created an account", "auth.second_step_failed": "Wrong second-step code", "auth.two_factor_on": "Turned on two-step sign-in", "auth.two_factor_off": "Turned off two-step sign-in", "auth.recovery_codes_renewed": "Created new recovery codes",
   "command.proposed": "Assistant proposed a scene change", "command.sent": "Sent a scene change to the headset", "command.approved": "Approved the assistant's scene change", "command.modified": "Adjusted and approved the assistant's scene change", "command.rejected": "Rejected the assistant's scene change",
-  "document.viewed": "Opened a verification document", "feedback.given": "Gave session feedback", "gate.overridden": "Overrode level criteria", "gate.rule_changed": "Changed level criteria",
+  "document.viewed": "Opened a verification document", "feedback.given": "Gave session feedback", "fear_profile.saved": "Saved a fear profile", "suggestion.accepted": "Used a suggested scene", "suggestion.other_scene": "Chose a scene that wasn't suggested", "suggestion.rejected": "Rejected a suggested scene", "gate.overridden": "Overrode level criteria", "gate.rule_changed": "Changed level criteria",
   "homework.assigned": "Assigned homework", "homework.updated": "Edited homework", "homework.cancelled": "Cancelled homework", "homework.started": "Started homework", "homework.completed": "Completed homework",
   "patient.viewed": "Opened a patient record", "progress.viewed": "Opened a patient's progress", "profile.updated": "Updated their profile", "recommendation.created": "Requested a recommendation", "recommendation.approved": "Approved a recommendation", "recommendation.modified": "Changed and approved a recommendation", "recommendation.rejected": "Rejected a recommendation", "recommendation.applied": "Used an approved plan in a session",
   "report.drafted": "Drafted a report", "report.edited": "Edited a report", "report.viewed": "Opened a report", "report.approved": "Approved a report", "retention.run": "Ran the retention policy",
-  "session.created": "Created a session", "session.updated": "Updated a session", "session.started": "Started a session", "session.completed": "Completed a session", "session.cancelled": "Cancelled a session",
+  "session.created": "Created a session", "session.updated": "Updated a session", "session.started": "Started a session", "session.completed": "Completed a session", "session.cancelled": "Cancelled a session", "session.killed": "Used the emergency stop", "consent.withdrawn": "Withdrew consent", "vr.key_revoked": "Blocked a headset", "session.replayed": "Opened a session replay",
+  "safety.flagged": "Flagged a session for review", "safety.reviewed": "Looked at a flagged session", "crisis.help_shown": "Showed where to get help", "crisis.help_closed": "Closed the help card", "flag.changed": "Switched a feature on or off",
   "telemetry.viewed": "Opened headset data", "verification.submitted": "Submitted a profile for verification", "verification.approved": "Approved a therapist", "verification.rejected": "Asked a therapist for changes", "vr.pairing_code_issued": "Created a pairing code", "vr.connected": "Headset connected", "vr.disconnected": "Headset disconnected",
 };
 const ROLE: Record<string, string> = { THERAPIST: "Therapist", PATIENT: "Patient", ADMIN: "Admin", VR_CLIENT: "VR application", SYSTEM: "System" };
@@ -214,6 +217,7 @@ function AdminSettings({ user }: { user: SessionUser }) {
       <div className="th-narrow th-narrow--wide">
         <Heading kicker={tr("ADMINISTRATION")} title={tr("Settings")} />
         <section className="th-card cl-language"><h2 className="th-section-label">{tr("LANGUAGE")}</h2><LanguageChoice /></section>
+        <TwoStepForm user={user} />
         <ChangePasswordForm />
         <button type="button" className="th-button th-button--outline" onClick={signOut.run} disabled={signOut.busy}>{signOut.busy ? tr("Signing out…") : tr("Sign out")}</button>
       </div>
@@ -230,6 +234,8 @@ export default function Admin() {
     <RequireRole role="ADMIN">
       {(user) => {
         if (route === "/admin") return <Queue user={user} search={new URLSearchParams(query)} />;
+        if (route === "/admin/features") return <FeatureFlags user={user} />;
+        if (route === "/admin/live") return <LiveSessions user={user} />;
         if (route === "/admin/messages") return <Messages user={user} />;
         if (route === "/admin/audit") return <Audit user={user} search={new URLSearchParams(query)} />;
         if (route === "/admin/settings") return <AdminSettings user={user} />;

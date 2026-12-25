@@ -46,7 +46,7 @@ const catalog = path.join(backend, "src", "scenes", "catalog.ts"), adaptive = pa
 for (const file of files(path.join(backend, "src")).filter((f) => fs.existsSync(f) && f.endsWith(".ts"))) {
   const source = fs.readFileSync(file, "utf8");
   if (file === catalog) for (const m of source.matchAll(/\b(?:label|description|name|category|summary|therapeuticPurpose|unit):\s*"((?:[^"\\\n]|\\.)*)"/g)) add(m[1], file);
-  if (file === adaptive) for (const m of source.matchAll(STRING)) if (/^[A-Z].* .* /.test(m[1])) add(m[1], file);
+  if (file === adaptive || path.basename(file) === "sceneSuggestions.ts") for (const m of source.matchAll(STRING)) if (/^[A-Z].* .* /.test(m[1])) add(m[1], file);
   for (const m of source.matchAll(/\btext: "((?:[^"\\\n]|\\.)*)"/g)) add(m[1], file);
   for (const m of source.matchAll(/(?:HttpError\(\d+|\b(?:forbidden|conflict)\(|message:)(?:, )?\s*"((?:[^"\\\n]|\\.)*)"/g)) add(m[1], file);
   for (const m of source.matchAll(/notFound\("([^"]+)"\)/g)) add(m[1], file);

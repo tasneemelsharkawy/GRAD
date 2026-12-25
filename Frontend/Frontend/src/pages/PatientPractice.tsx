@@ -6,6 +6,7 @@ import type { SessionUser } from "../lib/api";
 import { HOMEWORK_CATEGORY, HOMEWORK_STATUS } from "../lib/clinical";
 import type { Homework } from "../lib/clinical";
 import { fromTo, tr } from "../lib/i18n";
+import { CrisisHelp } from "../components/Review";
 import { Empty, ErrorState, Heading, Loading, Notice, Shell } from "../components/AppShell";
 import "../styles/clinical.css";
 
@@ -81,6 +82,7 @@ export function HomeworkPage({ user, id }: { user: SessionUser; id: string }) {
             <Heading kicker={tr(HOMEWORK_CATEGORY[h.category])} title={h.title} actions={<span className={`th-status th-status--${h.status.toLowerCase()}`}>{h.overdue ? tr("Overdue") : tr(HOMEWORK_STATUS[h.status])}</span>}>
               {tr("From {0}", [h.therapistName])}{h.status === "COMPLETED" && h.completedAt ? ` · ${tr("Completed {0}", [formatDate(h.completedAt)])}` : h.dueAt ? ` · ${tr("Due {0}", [formatDateTime(h.dueAt)])}` : ""}
             </Heading>
+            <CrisisHelp watch={h.status} />
             <section className="th-card"><h2 className="th-section-label">{tr("WHAT TO DO")}</h2><p className="th-message-text cl-instructions" dir="auto">{h.instructions}</p>
               {h.category === "BREATHING" && <Link className="th-button th-button--light" href="/patient/exercises/breathing">{tr("Open the breathing exercise")}</Link>}
               {h.category === "GROUNDING" && <Link className="th-button th-button--light" href="/patient/exercises/grounding">{tr("Open the grounding exercise")}</Link>}

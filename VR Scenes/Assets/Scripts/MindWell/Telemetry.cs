@@ -8,7 +8,7 @@ namespace MindWell
     /// queued for the backend (POST /api/vr/telemetry) when the headset is paired. Offline events are kept and sent
     /// after the connection returns, so the dashboard history stays complete.
     ///
-    /// Types must be in the backend's TELEMETRY_TYPES list (Backend/src/routes/vr.routes.ts). Data values must be
+    /// Types must be in the backend's TELEMETRY_TYPES list (Backend/src/scenes/telemetry.ts). Data values must be
     /// strings, numbers, booleans or null.
     /// </summary>
     public static class Telemetry

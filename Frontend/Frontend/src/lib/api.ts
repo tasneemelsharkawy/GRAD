@@ -76,6 +76,8 @@ export type Role = "ADMIN" | "THERAPIST" | "PATIENT";
 export type SessionUser = {
   id: string; email: string; firstName: string; lastName: string; phone: string | null; role: Role; accountStatus: string;
   therapistVerificationStatus?: "INCOMPLETE" | "PENDING_REVIEW" | "APPROVED" | "REJECTED"; professionalTitle?: string | null; patientCode?: string;
+  /** Therapists and administrators only. */
+  twoFactor?: { enabled: boolean; required: boolean };
 };
 export type ParameterDefinition =
   | { key: string; label: string; description: string; type: "number"; min: number; max: number; step: number; unit?: string; default: number }
@@ -89,7 +91,7 @@ export type VrStatus = "NOT_CONNECTED" | "WAITING" | "CONNECTED" | "DISCONNECTED
 export type SessionStatus = "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type TherapySession = {
   id: string; status: SessionStatus; scheduledAt: string; plannedMinutes: number; startedAt: string | null; endedAt: string | null;
-  cancelledAt: string | null; cancelReason: string | null;
+  cancelledAt: string | null; cancelReason: string | null; endReason?: "KILL_SWITCH" | "CONSENT_WITHDRAWN" | null;
   scene: { id: string; slug: string; name: string; category: string } | null;
   therapist: { id: string; name: string; professionalTitle: string | null };
   feedback?: { pace: FeedbackPace; note: string | null; at: string } | null;
@@ -100,7 +102,7 @@ export type TherapySession = {
   checklist?: { consent: boolean; healthScreening: boolean; stopSignal: boolean };
   anxietyBefore?: number | null; anxietyPeak?: number | null; anxietyAfter?: number | null; notes?: string | null;
   nextStep?: "REPEAT" | "RAISE" | "LOWER" | "OTHER" | null; summaryShared?: boolean; realWaterTest?: string | null; durationMinutes?: number | null;
-  vr?: { status: VrStatus; pairingExpiresAt: string | null; connectedAt: string | null; lastSeenAt: string | null; deviceName: string | null; clientState: string | null; streamAvailable: boolean };
+  vr?: { status: VrStatus; pairingExpiresAt: string | null; connectedAt: string | null; lastSeenAt: string | null; deviceName: string | null; clientState: string | null; therapistConnected?: boolean; streamAvailable: boolean };
   // Patient view only
   summary?: { durationMinutes: number | null; anxietyBefore: number | null; anxietyAfter: number | null; anxietyPeak: number | null } | null;
 };

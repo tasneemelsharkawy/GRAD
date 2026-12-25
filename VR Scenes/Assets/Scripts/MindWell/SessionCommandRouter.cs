@@ -296,12 +296,41 @@ namespace MindWell
             {
                 { "method", method }, { "stage", Environment != null ? Environment.CurrentStageId : 0 }, { "emergencyExit", true }
             });
-            try { Environment?.EnterSafeState("Patient emergency exit"); }
+            try { Environment?.EnterSafeState("patient_exit"); }
             catch (Exception e) { Debug.LogException(e); }
             Host.PauseForEmergency("You have left the exercise. You are safe. Take your time.\n" +
                                    "When you are ready, you can continue from a calm place, or finish the session.");
             MarkDirty();
             return true;
+        }
+
+        /// <summary>
+        /// The session was stopped from outside (emergency stop, withdrawn consent, revoked key): the same calm state
+        /// as the patient's own exit. Calling it again changes nothing more.
+        /// </summary>
+        public void ForceSafeState(string message)
+        {
+            SessionLog.Event("SafeStateForced", message);
+            PatientHold = true;
+            // after the patient's own exit the scene is calm already, and a second fade would only startle
+            if (!EmergencyExitActive)
+            {
+                try { Environment?.EnterSafeState("emergency_stop"); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            Host?.PauseForEmergency(message);
+            Host?.ShowPatientMessage(message, 8f);
+            MarkDirty();
+        }
+
+        /// <summary>The therapist's page stopped answering, or came back. The headset's own connection is fine.</summary>
+        public void OnTherapistPresence(bool present)
+        {
+            SessionLog.Event(present ? "TherapistPresent" : "TherapistAbsent");
+            Host?.ShowPatientMessage(present
+                ? "Your therapist is connected again."
+                : "Your therapist's screen is not connected right now. Nothing will get harder. You can pause or exit at any time.", 8f);
+            MarkDirty();
         }
 
         /// <summary>Called when the PATIENT chooses to continue (resume button in their own menu).</summary>
