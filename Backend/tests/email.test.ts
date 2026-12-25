@@ -56,7 +56,12 @@ test("a new account is confirmed with the link from the email, and the link can 
   const first = await mailTo("new@example.com");
   assert.match(first.text, /Please confirm your email/); assert.match(first.text, /يرجى تأكيد بريدك/);
   assert.ok(!/Click-here|Advert|therap|phobia|patient/i.test(first.text), "nothing a person typed, nothing about therapy");
-  assert.equal((await call("POST", "/api/auth/login", { body: { email: "new@example.com", password: PASSWORD } })).body.code, "EMAIL_NOT_VERIFIED");
+  // Before confirming, the account can sign in, but only the session itself is open: everything else waits for the link.
+  const early = await call("POST", "/api/auth/login", { body: { email: "new@example.com", password: PASSWORD } });
+  const pending = { id: "", cookie: early.cookie! };
+  assert.equal(ok(await call("GET", "/api/auth/me", { as: pending })).user.accountStatus, "PENDING_EMAIL_VERIFICATION");
+  const locked = await call("GET", "/api/notifications", { as: pending });
+  assert.equal(locked.status, 403); assert.equal(locked.body.code, "EMAIL_NOT_VERIFIED");
 
   const known = await call("POST", "/api/auth/resend-verification", { body: { email: "new@example.com" } });
   const second = await mailTo("new@example.com", 2);
@@ -126,4 +131,21 @@ test("lost phone and recovery codes: only another administrator can reset it, wi
   ok(await call("POST", "/api/auth/2fa/enable", { as: u.otherDoc, body: { code: totp(own.secret, currentStep()) } }));
   await resetTwoFactor(SYSTEM_ACTOR, "otherdoc@example.com", "Command on the server");
   assert.equal((await prisma.auditLog.findFirstOrThrow({ where: { action: "auth.two_factor_reset", entityId: u.otherDoc.id } })).actorRole, "SYSTEM");
+});
+
+test("a new therapist sends the certificate and the national ID while signing up, and the profile goes to review", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const created = ok(await call("POST", "/api/auth/register", { body: { email: "newdoc@example.com", password: PASSWORD, firstName: "Nour", lastName: "Hassan", role: "THERAPIST", profile: { acceptedTerms: true, acceptedPrivacy: true, licenseNumber: "EG-778899" } } }), 201);
+  assert.ok(created.documentsTicket, "the answer carries the pass for the documents");
+  const send = (documentType: string, ticket = created.documentsTicket) => call("POST", "/api/auth/signup-documents", { body: { ticket, documentType, fileName: `${documentType}.png`, mimeType: "image/png", data: png } });
+
+  assert.equal(ok(await send("LICENSE"), 201).submitted, false, "one document isn't enough");
+  assert.equal(ok(await send("NATIONAL_ID"), 201).submitted, true);
+  const profile = await prisma.therapistProfile.findFirstOrThrow({ where: { user: { email: "newdoc@example.com" } }, include: { documents: true } });
+  assert.equal(profile.verificationStatus, "PENDING_REVIEW");
+  assert.deepEqual(profile.documents.map((d) => d.documentType).sort(), ["LICENSE", "NATIONAL_ID"]);
+
+  // The pass works only while signing up: not once the profile is in review, and a made-up one never.
+  assert.equal((await send("LICENSE")).body.code, "SIGNUP_DOCUMENTS_CLOSED");
+  assert.equal((await send("LICENSE", "not-a-ticket")).body.code, "SIGNUP_DOCUMENTS_CLOSED");
 });

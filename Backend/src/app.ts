@@ -40,7 +40,7 @@ app.use("/api", addressLimiter, headsetLimiter); // before the body is read
 // Small JSON bodies everywhere except the document upload, which carries a base64 file (max 5 MB).
 const smallJson = express.json({ limit: "100kb" });
 const uploadJson = express.json({ limit: "8mb" });
-app.use((req, res, next) => (req.method === "POST" && req.path === "/api/therapist/documents" ? uploadJson : smallJson)(req, res, next));
+app.use((req, res, next) => (req.method === "POST" && (req.path === "/api/therapist/documents" || req.path === "/api/auth/signup-documents") ? uploadJson : smallJson)(req, res, next));
 
 app.get("/", (req, res) => {
   res.status(200).json({

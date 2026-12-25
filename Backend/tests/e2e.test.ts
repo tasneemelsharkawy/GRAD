@@ -159,7 +159,10 @@ test("e2e: an administrator lets somebody back in who lost the phone, and an unc
   await signIn(page, "doc@example.com"); await page.sees("Your practice at a glance"); // no second step any more
   await signIn(doc, "doc@example.com"); await doc.sees("Your practice at a glance"); // the reset signed this one out
   const other = await browser.person(origin);
-  await signIn(other, "otherpat@example.com"); await other.click("Send me the link again"); await other.sees("Look in your spam folder");
-  await other.type("Email Address", "otherpat@example.com"); await other.click("Send the link again"); await other.sees("a new link has been sent");
+  // An unconfirmed address signs in, and is asked to confirm before anything else.
+  await signIn(other, "otherpat@example.com"); await other.sees("Confirm your email");
+  // No mail server in the tests, so the page shows the link itself (development only).
+  await other.click("Send the link again"); await other.sees("here is your confirmation link");
   await prisma.user.update({ where: { id: u.otherPat.id }, data: { accountStatus: "ACTIVE", emailVerifiedAt: new Date() } });
+  await other.click("I've confirmed it"); await other.sees("YOUR DASHBOARD");
 });

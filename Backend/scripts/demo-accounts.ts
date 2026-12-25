@@ -1,0 +1,56 @@
+/**
+ * Development only: creates (or resets) two ready-to-use accounts, to try the dashboards without signing up,
+ * confirming an email or waiting for a review.
+ *
+ *   npm run demo:accounts
+ *
+ *   therapist@mindwell.test  (email confirmed, profile approved)
+ *   patient@mindwell.test    (email confirmed, linked to the therapist)
+ *   password for both: Demo1234!
+ *
+ * Refuses to run in production.
+ */
+import "dotenv/config";
+import { hashPassword } from "../src/utils/password.js";
+import { prisma } from "../src/lib/prisma.js";
+import { ensurePatientCode } from "../src/controllers/auth.controller.js";
+
+if (process.env.NODE_ENV === "production") throw new Error("Demo accounts are for development only.");
+
+const PASSWORD = "Demo1234!";
+const now = new Date();
+const passwordHash = await hashPassword(PASSWORD);
+// Resetting the password and status of an existing demo account signs it out everywhere (tokenVersion).
+const ready = { passwordHash, accountStatus: "ACTIVE" as const, emailVerifiedAt: now, tokenVersion: { increment: 1 } };
+
+const therapist = await prisma.user.upsert({
+  where: { email: "therapist@mindwell.test" },
+  create: { email: "therapist@mindwell.test", firstName: "Demo", lastName: "Therapist", role: "THERAPIST", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
+  update: ready,
+});
+await prisma.therapistProfile.upsert({
+  where: { userId: therapist.id },
+  create: { userId: therapist.id, professionalTitle: "Clinical Psychologist", specialization: "Anxiety and phobias", licenseNumber: "DEMO-0001", clinicAddress: "Nasr City, Cairo, Egypt", hasVrHeadset: true, verificationStatus: "APPROVED", submittedAt: now },
+  update: { verificationStatus: "APPROVED" },
+});
+
+const patient = await prisma.user.upsert({
+  where: { email: "patient@mindwell.test" },
+  create: { email: "patient@mindwell.test", firstName: "Demo", lastName: "Patient", role: "PATIENT", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
+  update: ready,
+});
+const code = await ensurePatientCode(patient.id);
+await prisma.patientProfile.update({ where: { userId: patient.id }, data: { termsAcceptedAt: now, privacyAcceptedAt: now, shareDataWithTherapist: true } });
+
+await prisma.therapistPatientLink.upsert({
+  where: { therapistId_patientId: { therapistId: therapist.id, patientId: patient.id } },
+  create: { therapistId: therapist.id, patientId: patient.id, status: "ACTIVE", respondedAt: now },
+  update: { status: "ACTIVE", respondedAt: now, endedAt: null },
+});
+
+console.log(`
+Demo accounts are ready (password for both: ${PASSWORD})
+  Therapist: therapist@mindwell.test   -> /therapist
+  Patient:   patient@mindwell.test     -> /patient   (code ${code}, linked to the therapist)
+`);
+await prisma.$disconnect();

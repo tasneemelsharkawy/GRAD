@@ -57,7 +57,7 @@ function Workspace({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="home">
       <div className="th-wide">
-        <Heading kicker={tr("THERAPIST WORKSPACE")} title={tr("{0}, Dr. {1}", [greeting(), user.firstName])}>{dateLabel} · {tr("Your practice at a glance")}</Heading>
+        <Heading kicker={tr("YOUR WORKSPACE")} title={tr("{0}, Dr. {1}", [greeting(), user.firstName])}>{dateLabel} · {tr("Your practice at a glance")}</Heading>
         {data && <VerificationBanner status={data.verificationStatus} />}
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
@@ -141,7 +141,8 @@ const DOC_TYPES = [
   { value: "LICENSE", label: "Professional license" },
   { value: "DEGREE_CERTIFICATE", label: "Degree certificate" },
   { value: "PROFESSIONAL_CERTIFICATE", label: "Professional certificate" },
-  { value: "OTHER", label: "National ID or other" },
+  { value: "NATIONAL_ID", label: "National ID" },
+  { value: "OTHER", label: "Other" },
 ];
 
 function VerificationPage({ user }: { user: SessionUser }) {
@@ -184,7 +185,7 @@ function VerificationPage({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="settings" back="/therapist/settings">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker={tr("ACCOUNT REVIEW")} title={tr("Verification")}>{tr("Patients can only find and work with verified therapists.")}</Heading>
+        <Heading kicker={tr("ACCOUNT REVIEW")} title={tr("Verification")}>{tr("Patients can find and work with you once your account is verified.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         {t && (
@@ -241,7 +242,7 @@ function Schedule({ user, search }: { user: SessionUser; search: URLSearchParams
   return (
     <Shell user={user} tab="sessions">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker={tr("THERAPIST SCHEDULE")} title={tr("Sessions")} actions={<Link className="th-button th-button--primary th-button--small" href="/therapist/sessions/new">{tr("New session")}</Link>}>{tr("Sessions you planned with your patients.")}</Heading>
+        <Heading kicker={tr("YOUR SCHEDULE")} title={tr("Sessions")} actions={<Link className="th-button th-button--primary th-button--small" href="/therapist/sessions/new">{tr("New session")}</Link>}>{tr("Sessions you planned with your patients.")}</Heading>
         <div className="th-chip-row" role="group" aria-label={tr("Show sessions")}>
           <Chip active={view === "upcoming"} onClick={() => navigate("/therapist/schedule")}>{tr("Upcoming")}</Chip>
           <Chip active={view === "past"} onClick={() => navigate("/therapist/schedule?view=past")}>{tr("Completed")}</Chip>
@@ -468,7 +469,7 @@ function RequestStatus({ user, linkId }: { user: SessionUser; linkId: string }) 
       {link && link.status !== "PENDING" && (
         <div className="th-result">
           <span className={`th-result-badge${link.status === "ACTIVE" ? "" : " is-denied"}`}>{link.status === "ACTIVE" ? <CheckIcon /> : <CloseIcon />}</span>
-          <span className="th-kicker">{tr("THERAPIST ACCESS")}</span>
+          <span className="th-kicker">{tr("PATIENT ACCESS")}</span>
           <h1>{link.status === "ACTIVE" ? tr("Access granted!") : link.status === "DECLINED" ? tr("Access denied") : tr("Request closed")}</h1>
           <p>{link.status === "ACTIVE" ? tr("{0} accepted your request.", [link.name]) : link.status === "DECLINED" ? tr("Patient #{0} denied your request.", [link.patientCode]) : tr("This request is no longer active.")}</p>
           {link.status === "ACTIVE" && link.patientId

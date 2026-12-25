@@ -69,8 +69,12 @@ test("registration stores profiles; login requires email verification", async ()
   assert.equal(r.status, 400);
   r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Again", role: "PATIENT" } });
   assert.equal(r.status, 409);
+  // Before confirming, signing in works, but the account reaches only its own session until the link is opened.
   r = await call("POST", "/api/auth/login", { body: { email: "pat@example.com", password: "Passw0rd!" } });
-  assert.equal(r.status, 403);
+  assert.equal(r.status, 200);
+  assert.equal((await call("GET", "/api/auth/me", { cookie: r.cookie! })).body.user.accountStatus, "PENDING_EMAIL_VERIFICATION");
+  const locked = await call("GET", "/api/dashboard", { cookie: r.cookie! });
+  assert.equal(locked.status, 403); assert.equal(locked.body.code, "EMAIL_NOT_VERIFIED");
   assert.equal(links.length, 2);
   for (const link of links.splice(0)) {
     const token = new URL(link).searchParams.get("token");

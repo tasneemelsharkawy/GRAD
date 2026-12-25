@@ -311,7 +311,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -438,7 +438,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -559,7 +559,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -692,7 +692,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -788,7 +788,7 @@
   },
   "/api/auth/register": {
    "post": {
-    "summary": "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers.",
+    "summary": "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -936,6 +936,149 @@
      },
      "409": {
       "description": "EMAIL_EXISTS, LICENSE_EXISTS",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/auth/signup-documents": {
+   "post": {
+    "summary": "During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.",
+    "x-access": "public",
+    "security": [],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ticket": {
+          "type": "string",
+          "minLength": 1
+         },
+         "documentType": {
+          "type": "string",
+          "enum": [
+           "LICENSE",
+           "DEGREE_CERTIFICATE",
+           "NATIONAL_ID"
+          ]
+         },
+         "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "mimeType": {
+          "type": "string"
+         },
+         "data": {
+          "type": "string",
+          "minLength": 1
+         }
+        },
+        "required": [
+         "ticket",
+         "documentType",
+         "fileName",
+         "mimeType",
+         "data"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "document": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "documentType": {
+             "type": "string"
+            },
+            "fileName": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "documentType",
+            "fileName"
+           ],
+           "additionalProperties": {}
+          },
+          "submitted": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "document",
+          "submitted"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, EMPTY_FILE, UNSUPPORTED_FILE, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "HTTPS_REQUIRED, SIGNUP_DOCUMENTS_CLOSED",
       "content": {
        "application/json": {
         "schema": {
@@ -1147,7 +1290,7 @@
   },
   "/api/auth/resend-verification": {
    "post": {
-    "summary": "Sends the verification link again. The answer is the same whether or not the address has an account.",
+    "summary": "Sends the verification link again. The answer is the same whether or not the address has an account. In development without SMTP_URL it also carries `devVerificationUrl` for a waiting account.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -1180,6 +1323,9 @@
          "type": "object",
          "properties": {
           "message": {
+           "type": "string"
+          },
+          "devVerificationUrl": {
            "type": "string"
           }
          },
@@ -1576,7 +1722,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -1840,7 +1986,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -2118,7 +2264,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -3588,7 +3734,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -3673,7 +3819,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -3802,7 +3948,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -3977,7 +4123,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4106,7 +4252,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4278,7 +4424,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4426,7 +4572,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4534,7 +4680,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4719,7 +4865,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4804,7 +4950,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -4881,7 +5027,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -5030,7 +5176,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -5113,7 +5259,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -5216,7 +5362,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -5539,7 +5685,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6102,7 +6248,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6176,6 +6322,7 @@
            "LICENSE",
            "DEGREE_CERTIFICATE",
            "PROFESSIONAL_CERTIFICATE",
+           "NATIONAL_ID",
            "OTHER"
           ]
          },
@@ -6261,7 +6408,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6355,7 +6502,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6448,7 +6595,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6781,7 +6928,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -8770,7 +8917,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -9512,7 +9659,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -10098,7 +10245,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, PATIENT_NOT_LINKED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, PATIENT_NOT_LINKED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -10877,7 +11024,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -11584,7 +11731,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -11965,7 +12112,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -12541,7 +12688,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -13193,7 +13340,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -13998,7 +14145,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -14840,7 +14987,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -15667,7 +15814,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -15802,7 +15949,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -15928,7 +16075,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -16504,7 +16651,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17053,7 +17200,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17204,7 +17351,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17369,7 +17516,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17464,7 +17611,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17670,7 +17817,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -17912,7 +18059,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -18194,7 +18341,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -18304,7 +18451,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -18532,7 +18679,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -18741,7 +18888,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -18873,7 +19020,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -19046,7 +19193,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -19137,7 +19284,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -19740,7 +19887,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -19831,7 +19978,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -19998,7 +20145,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20120,7 +20267,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20223,7 +20370,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20310,7 +20457,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20426,7 +20573,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20637,7 +20784,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20772,7 +20919,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20875,7 +21022,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -21091,7 +21238,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -21228,7 +21375,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -21389,7 +21536,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -22050,7 +22197,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -22366,7 +22513,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -22731,7 +22878,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -22880,7 +23027,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -23102,7 +23249,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -23325,7 +23472,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -23596,7 +23743,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -23869,7 +24016,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -24161,7 +24308,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -24433,7 +24580,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -24558,7 +24705,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -24781,7 +24928,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -24981,7 +25128,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -25225,7 +25372,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -25489,7 +25636,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -25742,7 +25889,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -25863,7 +26010,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -25979,7 +26126,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -26085,7 +26232,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {

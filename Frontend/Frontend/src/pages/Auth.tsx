@@ -24,16 +24,48 @@ const request = (path: string, body?: unknown, method = "POST") =>
 // the profile steps are finished and the account is created with name and role in one request.
 let pendingCredentials: { email: string; password: string } | null = null;
 
-function Header() {
+// The certificate and national ID chosen on the credentials step. Files can't go into sessionStorage, so they are
+// kept in memory (like the password) until the account exists, then sent with the pass from the register answer.
+type SignupFiles = { certificate?: File; nationalId?: File };
+let pendingFiles: SignupFiles = {};
+const DOCUMENT_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+const readBase64 = (file: File) => new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1] ?? ""); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+
+function FilePick({ label, hint, file, onPick, onError }: { label: string; hint: string; file?: File; onPick: (file: File) => void; onError: (message: string) => void }) {
+  const id = useId();
+  return <div className="mw-field"><span id={`${id}-label`}>{label}</span>
+    <label className={`mw-upload mw-upload-card ${file ? "has-file" : ""}`} htmlFor={id}>
+      <input id={id} type="file" accept="image/png,image/jpeg,application/pdf" aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} onChange={e => {
+        const picked = e.target.files?.[0]; e.target.value = "";
+        if (!picked) return;
+        if (!DOCUMENT_TYPES.includes(picked.type)) { onError(tr("Upload a PDF, PNG or JPG file.")); return; }
+        if (picked.size > 5 * 1024 * 1024) { onError(tr("Files must be 5 MB or smaller.")); return; }
+        onPick(picked);
+      }} />
+      <svg viewBox="0 0 24 24" aria-hidden="true">{file ? <path d="m5 12.5 4.2 4.2L19 7"/> : <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/>}</svg>
+      <span><strong>{file ? file.name : tr("Choose a photo or PDF")}</strong><small id={`${id}-hint`}>{file ? tr("Tap to choose another file") : hint}</small></span>
+    </label>
+  </div>;
+}
+
+// Development without a mail server: the backend hands back the confirmation link, shown on the page to click.
+let devLinkFromSignUp = "";
+export function DevConfirmLink({ url }: { url?: string }) {
+  if (!url) return null;
+  return <div className="mw-message is-success" role="status">{tr("No mail server is set up, so here is your confirmation link:")}{" "}<a href={url}>{tr("Confirm my email")}</a></div>;
+}
+
+function Header({ authLinks = true }: { authLinks?: boolean }) {
   return <header className="mw-header">
     <Link className="mw-brand" href="/"><img src={logo} alt="" /><span>{tr("MindWell")}</span></Link>
     <nav className="mw-public-links" aria-label={tr("Main navigation")}><a href="/learn-more#about">{tr("About")}</a><a href="/learn-more#how-it-works">{tr("How it works")}</a><a href="/learn-more#experiences">{tr("Experiences")}</a><a href="/support">{tr("Support")}</a></nav>
-    <div className="mw-header-actions"><LanguageToggle /><ThemeToggle /><Link className="mw-header-cta" href="/sign-in">{tr("Sign In")}</Link><Link className="mw-header-cta mw-header-cta--ghost" href="/sign-up">{tr("Sign Up")}</Link></div>
+    <div className="mw-header-actions"><LanguageToggle /><ThemeToggle />{authLinks && <><Link className="mw-header-cta" href="/sign-in">{tr("Sign In")}</Link><Link className="mw-header-cta mw-header-cta--ghost" href="/sign-up">{tr("Sign Up")}</Link></>}</div>
   </header>;
 }
 
-function AuthShell({ children, variant = "signin" }: { children: ReactNode; variant?: "signin" | "signup" | "recovery" }) {
-  return <section className={`mw-auth-page mw-auth-page--${variant}`}><FlowerPetals /><AuthStars /><Header />{children}</section>;
+// authLinks=false on the sign-in and sign-up forms: their own tabs already switch between the two.
+function AuthShell({ children, variant = "signin", authLinks = true }: { children: ReactNode; variant?: "signin" | "signup" | "recovery"; authLinks?: boolean }) {
+  return <section className={`mw-auth-page mw-auth-page--${variant}`}><FlowerPetals /><AuthStars /><Header authLinks={authLinks} />{children}</section>;
 }
 
 function Message({ error, success }: { error?: string; success?: string }) {
@@ -53,7 +85,7 @@ function AuthIntro({ signup = false }: { signup?: boolean }) {
     <span className="mw-auth-kicker">{tr("YOUR ACCOUNT")}</span>
     <h1>{signup ? tr("Create your account") : tr("Welcome back")}</h1>
     <p>{signup ? tr("Sign up to get started with MindWell.") : tr("Sign in to continue your calm practice.")}</p>
-    <div className="mw-auth-tabs"><Link className={!signup ? "active" : ""} href="/sign-in">{tr("Log in")}</Link><Link className={signup ? "active" : ""} href="/sign-up">{tr("Sign up")}</Link></div>
+    <div className="mw-auth-tabs"><Link className={!signup ? "active" : ""} href="/sign-in">{tr("Sign in")}</Link><Link className={signup ? "active" : ""} href="/sign-up">{tr("Sign up")}</Link></div>
   </div>;
 }
 
@@ -87,12 +119,11 @@ function SignIn() {
     <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? tr("Checking…") : tr("Sign In")}</button>
     <button type="button" className="mw-secondary-button" onClick={() => { setTicket(""); setCode(""); setError(""); }}>{tr("Go back")}</button>
   </form></div></AuthShell>;
-  return <AuthShell><div className="mw-auth-content"><AuthIntro /><form className="mw-auth-form" onSubmit={submit}>
+  return <AuthShell authLinks={false}><div className="mw-auth-content"><AuthIntro /><form className="mw-auth-form" onSubmit={submit}>
     <label className="mw-field"><span>{tr("Email")}</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={tr("you@example.com")} autoComplete="email" required /></div></label>
     <label className="mw-field"><span>{tr("Password")}</span><PasswordInput value={password} onChange={setPassword} placeholder={tr("Enter your password")} autoComplete="current-password" /></label>
     <div className="mw-forgot-row"><Link href="/forgot-password">{tr("Forgot password?")}</Link></div>
     <Message error={error} />{unverified && <p className="mw-form-foot"><Link href="/email-verification">{tr("Send me the link again")}</Link></p>}<button className="mw-primary-button" disabled={busy}>{busy ? tr("Signing in…") : tr("Sign In")}</button>
-    <p className="mw-form-foot">{tr("Don't have an account?")}{" "}<Link href="/sign-up">{tr("Sign up")}</Link></p>
   </form></div></AuthShell>;
 }
 
@@ -119,11 +150,11 @@ function SignUp() {
     pendingCredentials = { email: normalized, password };
     navigate("/choose-role");
   }
-  return <AuthShell variant="signup"><div className="mw-auth-content"><AuthIntro signup /><form className="mw-auth-form mw-signup-form" onSubmit={submit}>
+  return <AuthShell variant="signup" authLinks={false}><div className="mw-auth-content"><AuthIntro signup /><form className="mw-auth-form mw-signup-form" onSubmit={submit}>
     <label className="mw-field"><span>{tr("Email Address")}</span><div className="mw-input"><input type="email" value={email} onChange={e => { setEmail(e.target.value); setEmailTaken(false); }} placeholder={tr("name@example.com")} autoComplete="email" required aria-invalid={emailTaken || undefined} /></div></label>
     <label className="mw-field"><span>{tr("Password")}</span><PasswordInput value={password} onChange={setPassword} placeholder="••••••••" autoComplete="new-password" /><small>{tr("Use 8+ characters, 1 number and 1 symbol")}</small></label>
     <label className="mw-field"><span>{tr("Confirm Password")}</span><PasswordInput value={confirm} onChange={setConfirm} placeholder="••••••••" autoComplete="new-password" /><small>{tr("Re-enter your password to confirm it matches.")}</small></label>
-    {emailTaken && <div className="mw-message is-error" role="alert">{tr("An account with this email already exists.")}{" "}<Link href="/sign-in">{tr("Sign in instead")}</Link>{" "}{tr("or use a different email.")}</div>}
+    {emailTaken && <div className="mw-message is-error" role="alert">{tr("An account with this email already exists.")}{" "}<Link href="/sign-in">{tr("Sign in instead")}</Link>{" "}{tr("or use a different email.")}{" "}{tr("Signed up but never confirmed it?")}{" "}<Link href={`/email-verification?email=${encodeURIComponent(email.trim().toLowerCase())}`}>{tr("Send the confirmation link again")}</Link></div>}
     <Message error={error} /><button className="mw-primary-button" disabled={busy}>{busy ? tr("Checking…") : tr("Create Account")}</button>
     <p className="mw-or">{tr("or")}</p><button className="mw-secondary-button" type="button" onClick={() => setError(tr("Additional sign-in options are not connected yet."))}>{tr("Other sign-in options")}</button>
   </form></div></AuthShell>;
@@ -157,12 +188,12 @@ function ChooseRole() {
     saveDraft(draft);
     navigate(nextRole === "PATIENT" ? "/patient-sign-up?step=1" : "/therapist-sign-up?step=1");
   }
-  return <AuthShell variant="signup"><div className="mw-auth-content mw-role-content">
-    <div className="mw-flow-top mw-role-top"><button type="button" className="mw-flow-back" aria-label={tr("Back to email and password")} onClick={() => navigate("/sign-up")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button></div>
-    <div className="mw-auth-intro mw-role-intro"><span className="mw-auth-kicker">{tr("GET STARTED")}</span><h1>{tr("Choose Your Role")}</h1><p>{tr("Select how you’ll use MindWell.")}</p>{pendingCredentials && <p className="mw-role-account">{tr("Signing up as")}{" "}<strong>{pendingCredentials.email}</strong> · <Link href="/sign-up">{tr("Change email or password")}</Link></p>}</div>
+  return <AuthShell variant="signup" authLinks={false}><div className="mw-auth-content mw-role-content">
+    <div className="mw-auth-intro mw-role-intro"><span className="mw-auth-kicker">{tr("GET STARTED")}</span>
+      <div className="mw-role-title-row"><button type="button" className="mw-flow-back" aria-label={tr("Back to email and password")} onClick={() => navigate("/sign-up")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button><h1>{tr("Choose Your Role")}</h1><span aria-hidden="true" /></div><p>{tr("Select how you’ll use MindWell.")}</p>{pendingCredentials && <p className="mw-role-account"><span>{tr("Signing up as")}{" "}<strong dir="ltr">{pendingCredentials.email}</strong></span><Link href="/sign-up">{tr("Change email or password")}</Link></p>}</div>
     <div className="mw-role-grid">
-      <button type="button" className="mw-role-card" onClick={() => choose("THERAPIST")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4.5h8v3H8zM5.5 7.5h13v12h-13z"/><path d="M12 10v7m-3.5-3.5h7"/></svg></span><span><strong>{tr("Therapist")}</strong><small>{tr("Support your patients")}</small></span></button>
-      <button type="button" className="mw-role-card" onClick={() => choose("PATIENT")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 20v-1.6c0-3 2.6-5.2 6.5-5.2s6.5 2.2 6.5 5.2V20"/></svg></span><span><strong>{tr("Patient")}</strong><small>{tr("start your sessions")}</small></span></button>
+      <button type="button" className="mw-role-card" onClick={() => choose("THERAPIST")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4.5h8v3H8zM5.5 7.5h13v12h-13z"/><path d="M12 10v7m-3.5-3.5h7"/></svg></span><span><strong>{tr("Therapist")}</strong><small>{tr("Support your patients")}</small></span><i className="mw-role-arrow" aria-hidden="true">›</i></button>
+      <button type="button" className="mw-role-card" onClick={() => choose("PATIENT")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 20v-1.6c0-3 2.6-5.2 6.5-5.2s6.5 2.2 6.5 5.2V20"/></svg></span><span><strong>{tr("Patient")}</strong><small>{tr("Start your sessions")}</small></span><i className="mw-role-arrow" aria-hidden="true">›</i></button>
     </div>
   </div></AuthShell>;
 }
@@ -184,11 +215,13 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
   const [calendarMonth,setCalendarMonth] = useState(() => { const saved = readDraft().dob; const date = saved ? new Date(`${saved}T12:00:00`) : new Date(new Date().getFullYear() - 30, 0, 1); return new Date(date.getFullYear(), date.getMonth(), 1); });
   const update = (patch: Partial<SignupDraft>) => setDraft(old => { const next = { ...old, ...patch }; saveDraft(next); return next; });
   const go = (n: number) => { setError(""); navigate(`/${patient ? "patient" : "therapist"}-sign-up?step=${n}`); };
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useState<"" | "account" | "documents">("");
+  const [files, setFilesState] = useState<SignupFiles>(pendingFiles);
+  const setFiles = (patch: SignupFiles) => setFilesState(old => { const next = { ...old, ...patch }; pendingFiles = next; return next; });
   const finish = async () => {
     if (!draft.terms || !draft.privacy) { setError(tr("Please agree to the Terms of Use and Privacy Policy to continue.")); return; }
     if (!pendingCredentials) { setError(tr("Your sign-up session has expired. Please enter your email and password again.")); return; }
-    setSubmitting(true); setError("");
+    setSubmitting("account"); setError("");
     try {
       const profile = {
         acceptedTerms: true, acceptedPrivacy: true,
@@ -198,14 +231,28 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
           ? { supportPreferences: draft.interests ?? [], shareDataWithTherapist: Boolean(draft.shareData) }
           : { hasVrHeadset: draft.hasVr === "Yes", ...(draft.clinic?.trim() ? { clinicAddress: draft.clinic.trim() } : {}), ...(draft.licenseNumber?.trim() ? { licenseNumber: draft.licenseNumber.trim() } : {}) }),
       };
-      await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role, profile });
+      const created = await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role, profile }) as { devVerificationUrl?: string; documentsTicket?: string };
+      devLinkFromSignUp = created.devVerificationUrl ?? "";
+      // Therapists: send the certificate and the national ID now. If that fails, the account still exists and the
+      // documents can be uploaded under Verification after signing in.
+      let documents = "";
+      if (!patient && created.documentsTicket && pendingFiles.certificate && pendingFiles.nationalId) {
+        setSubmitting("documents");
+        try {
+          for (const [documentType, file] of [["LICENSE", pendingFiles.certificate], ["NATIONAL_ID", pendingFiles.nationalId]] as const) {
+            await request("/signup-documents", { ticket: created.documentsTicket, documentType, fileName: file.name, mimeType: file.type, data: await readBase64(file) });
+          }
+          documents = "sent";
+        } catch { documents = "failed"; }
+      }
+      pendingFiles = {};
       sessionStorage.removeItem(DRAFT_KEY);
       const email = pendingCredentials.email;
       pendingCredentials = null;
-      navigate(`/email-verification?email=${encodeURIComponent(email)}&role=${role.toLowerCase()}`);
+      navigate(`/email-verification?email=${encodeURIComponent(email)}&role=${role.toLowerCase()}${documents ? `&documents=${documents}` : ""}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : tr("Unable to create your account."));
-    } finally { setSubmitting(false); }
+    } finally { setSubmitting(""); }
   };
   const header = <div className="mw-flow-top"><button type="button" className="mw-flow-back" aria-label={step > 1 ? tr("Go to previous step") : tr("Back to role selection")} onClick={() => step > 1 ? go(step - 1) : navigate("/choose-role")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button><div className="mw-flow-progress-label"><span>{tr("SIGN UP")}</span><span>{tr("Step {0} of {1}", [step, total])}</span></div><div className="mw-flow-progress" role="progressbar" aria-label={tr("Sign-up progress")} aria-valuemin={1} aria-valuemax={total} aria-valuenow={step} aria-valuetext={tr("Step {0} of {1}", [step, total])}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < step ? "filled" : ""} />)}</div></div>;
   let title = "", subtitle = "", form: ReactNode = null;
@@ -242,7 +289,12 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === 3) { title = tr("Date of birth?"); subtitle = tr("Enter your date of birth."); form = dobField; }
     if (step === 4) { title = tr("Do you have VR?"); subtitle = tr("Meta Quest or a similar headset."); form = <><div className="mw-interest-list mw-vr-options">{["Yes", "No"].map(v => <label key={v} className={draft.hasVr === v ? "selected" : ""}><input type="radio" name="vr" checked={draft.hasVr === v} onChange={() => update({ hasVr: v })}/><span>{tr(v)}</span></label>)}</div><div className="mw-vr-illustration"><img src={vrHeadset} alt={tr("Purple virtual reality headset illustration")} /></div></>; }
     if (step === 5) { title = tr("Clinic location?"); subtitle = tr("Find your clinic on the map, or type its address."); form = <div className="mw-clinic-location"><ClinicLocationPicker value={draft.clinic || ""} onChange={clinic => update({ clinic })} /></div>; }
-    if (step === 6) { title = tr("Your credentials?"); subtitle = tr("Enter your license number. You'll upload your certificate and ID after you sign in."); form = <div className="mw-flow-fields"><label className="mw-field"><span>{tr("Professional license number")}</span><div className="mw-input"><input value={draft.licenseNumber || ""} onChange={e => update({ licenseNumber: e.target.value })} placeholder={tr("As shown on your license")} autoComplete="off" /></div></label><p className="mw-form-copy">{tr("After you verify your email and sign in, upload your license or degree certificate under Verification. Our team reviews it before you can work with patients.")}</p></div>; }
+    if (step === 6) { title = tr("Your credentials?"); subtitle = tr("Enter your license number and add a photo of your certificate and of your national ID."); form = <div className="mw-flow-fields">
+      <label className="mw-field"><span>{tr("Professional license number")}</span><div className="mw-input"><input value={draft.licenseNumber || ""} onChange={e => update({ licenseNumber: e.target.value })} placeholder={tr("As shown on your license")} autoComplete="off" /></div></label>
+      <FilePick label={tr("Certificate")} hint={tr("Your professional license or degree certificate · PDF, PNG or JPG, up to 5 MB")} file={files.certificate} onPick={certificate => { setError(""); setFiles({ certificate }); }} onError={setError} />
+      <FilePick label={tr("National ID")} hint={tr("A clear photo of the front of your national ID · PDF, PNG or JPG, up to 5 MB")} file={files.nationalId} onPick={nationalId => { setError(""); setFiles({ nationalId }); }} onError={setError} />
+      <p className="mw-form-copy">{tr("Our team reviews your certificate and ID before you can work with patients. We'll let you know when it's done.")}</p>
+    </div>; }
     if (step === 7) { title = tr("Your data, your choice"); subtitle = tr("MindWell stores mental-health information. Please review and agree before you start."); form = consent; }
   }
   function next() {
@@ -255,10 +307,12 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (!patient && step === 4 && !draft.hasVr) { setError(tr("Please select Yes or No.")); return; }
     if (!patient && step === 5 && !draft.clinic?.trim()) { setError(tr("Please enter your clinic address.")); return; }
     if (!patient && step === 6 && (draft.licenseNumber || "").trim().length < 3) { setError(tr("Enter your license number.")); return; }
+    if (!patient && step === 6 && !files.certificate) { setError(tr("Add a photo or PDF of your certificate.")); return; }
+    if (!patient && step === 6 && !files.nationalId) { setError(tr("Add a photo or PDF of your national ID.")); return; }
     if (step === total) { finish(); return; }
     go(step + 1);
   }
-  return <AuthShell variant="signup"><div className="mw-flow-wrap">{header}<div className="mw-flow-card"><span className="mw-auth-kicker">{patient ? tr("PATIENT SIGN UP") : tr("THERAPIST SIGN UP")}</span><h1>{title}</h1><p>{subtitle}</p><div className="mw-flow-form">{form}</div><Message error={error}/><div className="mw-flow-actions"><button type="button" className="mw-primary-button" onClick={next} disabled={submitting}>{step === total ? (submitting ? tr("Creating your account…") : tr("Agree and finish sign-up")) : <>{tr("Continue")}{" "}<span className="arrow" aria-hidden="true">→</span></>}</button>{patient && step === 4 && <button className="mw-flow-skip" onClick={() => go(5)}>{tr("Not now")}</button>}</div></div></div></AuthShell>;
+  return <AuthShell variant="signup" authLinks={false}><div className="mw-flow-wrap">{header}<div className="mw-flow-card"><span className="mw-auth-kicker">{patient ? tr("PATIENT SIGN UP") : tr("THERAPIST SIGN UP")}</span><h1>{title}</h1><p>{subtitle}</p><div className="mw-flow-form">{form}</div><Message error={error}/><div className="mw-flow-actions"><button type="button" className="mw-primary-button" onClick={next} disabled={Boolean(submitting)}>{step === total ? (submitting === "documents" ? tr("Uploading your documents…") : submitting ? tr("Creating your account…") : tr("Agree and finish sign-up")) : <>{tr("Continue")}{" "}<span className="arrow" aria-hidden="true">→</span></>}</button>{patient && step === 4 && <button className="mw-flow-skip" onClick={() => go(5)}>{tr("Not now")}</button>}</div></div></div></AuthShell>;
 }
 
 function ForgotPassword() {
@@ -278,14 +332,16 @@ function ResetPassword() {
 /** The link expires after a day, and an email can get lost. The answer never says whether the address has an account. */
 function ResendLink({ known }: { known: string }) {
   const [email, setEmail] = useState(known); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false);
+  const [devLink, setDevLink] = useState(known ? devLinkFromSignUp : "");
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setSent(false);
-    try { await request("/resend-verification", { email: email.trim() }); setSent(true); }
+    try { const answer = await request("/resend-verification", { email: email.trim() }) as { devVerificationUrl?: string }; setDevLink(answer.devVerificationUrl ?? ""); setSent(true); }
     catch (err) { setError(err instanceof Error ? err.message : tr("Unable to process your request.")); } finally { setBusy(false); }
   }
   return <form className="mw-auth-form" onSubmit={submit}>
     {!known && <label className="mw-field"><span>{tr("Email Address")}</span><div className="mw-input"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={tr("name@example.com")} required /></div></label>}
-    <Message error={error} success={sent ? tr("If this address is waiting for confirmation, a new link has been sent.") : ""} />
+    <DevConfirmLink url={devLink} />
+    <Message error={error} success={sent && !devLink ? tr("If this address is waiting for confirmation, a new link has been sent.") : ""} />
     <button className="mw-secondary-button" disabled={busy}>{busy ? tr("Sending…") : tr("Send the link again")}</button>
   </form>;
 }
@@ -294,16 +350,17 @@ function EmailVerificationScreen() {
   const params = new URLSearchParams(window.location.search);
   const email = params.get("email") ?? "";
   const therapist = params.get("role") === "therapist";
+  const documents = params.get("documents");
   return <AuthShell variant="recovery"><div className="mw-recovery-wrap mw-verification-wrap"><span className="mw-auth-kicker">{tr("VERIFY EMAIL")}</span><div className="mw-verify-icon">✉</div>
     <h1>{tr("Check your email")}</h1>
-    {!email ? <p>{tr("Enter your email and we will send the verification link again. Look in your spam folder too.")}</p> : <p>{tr("Your account was created. We sent a verification link to")}{" "}<strong>{email}</strong>{tr(". Open it to activate your account, then sign in.{0}", [therapist ? " " + tr("After you sign in, upload your documents under Verification so our team can review your profile.") : ""])}</p>}
+    {!email ? <p>{tr("Enter your email and we will send the verification link again. Look in your spam folder too.")}</p> : <p>{tr("Your account was created. We sent a verification link to")}{" "}<strong>{email}</strong>{tr(". Open it to activate your account, then sign in.{0}", [!therapist ? "" : documents === "sent" ? " " + tr("Your certificate and national ID were sent for review. We'll let you know when it's done.") : " " + tr("After you sign in, upload your certificate and national ID under Verification so our team can review your profile.")])}</p>}
     <ResendLink known={email} />
-    {import.meta.env.DEV && <p className="mw-verify-resend">{tr("In development without a mail server, the link is printed in the backend terminal.")}</p>}
     <Link className="mw-primary-button" href="/sign-in">{tr("Go to sign in →")}</Link>
   </div></AuthShell>;
 }
 
 function VerifyEmail() {
+  const { refresh } = useAuth();
   const [message, setMessage] = useState(tr("Verifying your email address…")); const [ok, setOk] = useState(false); const [failed, setFailed] = useState(false);
   // Tokens are single-use; React StrictMode runs effects twice in development, so only send the request once.
   const started = useRef(false);
@@ -312,7 +369,12 @@ function VerifyEmail() {
     const token = new URLSearchParams(window.location.search).get("token");
     if (!token) { setFailed(true); setMessage(tr("This verification link is missing its token.")); return; }
     request(`/verify-email?token=${encodeURIComponent(token)}`, undefined, "GET")
-      .then(() => { setOk(true); setMessage(tr("Your email is verified. Your account is now active, so you can sign in.")); })
+      .then(async () => {
+        setOk(true); setMessage(tr("Your email is verified. Your account is now active, so you can sign in."));
+        // Signed in already in this browser (sign-in is allowed before confirming): open the dashboard straight away.
+        const me = await refresh();
+        if (me) navigate(homeFor(me.role));
+      })
       .catch(err => { setFailed(true); setMessage(err instanceof Error ? err.message : tr("This link may have expired.")); });
   }, []);
   return <AuthShell variant="recovery"><div className="mw-recovery-wrap"><span className="mw-auth-kicker">{tr("EMAIL VERIFICATION")}</span><h1>{ok ? tr("You're all set") : failed ? tr("We couldn't verify your email") : tr("Confirming your email")}</h1><p>{message}</p>{ok && <Link className="mw-primary-button" href="/sign-in">{tr("Sign in →")}</Link>}{failed && <ResendLink known="" />}</div></AuthShell>;

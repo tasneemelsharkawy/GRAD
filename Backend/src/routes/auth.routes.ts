@@ -27,6 +27,7 @@ import { loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
 import rateLimit from "express-rate-limit";
 import { forgotPasswordSchema } from "../validators/auth.validator.js";
 import { prisma } from "../lib/prisma.js";
+import { saveSignupDocument } from "../services/therapistDocuments.js";
 
 
 const router = Router();
@@ -34,6 +35,10 @@ const router = Router();
 router.get("/", getAuthStatus);
 
 router.post("/register", registerLimiter, register);
+
+// The certificate and the national ID, sent right after the account is created on the last sign-up step.
+const signupDocumentsLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many uploads. Please wait a while and try again.", code: "RATE_LIMITED" } });
+router.post("/signup-documents", signupDocumentsLimiter, async (req, res) => { res.status(201).json(await saveSignupDocument(req)); });
 
 // Lets the first sign-up screen tell people straight away that an email already has an account,
 // instead of only at the last step. Rate-limited so it can't be used to scan for addresses.

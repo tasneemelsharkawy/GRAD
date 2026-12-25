@@ -1,7 +1,6 @@
 import { Router } from "express";
 import type { Response } from "express";
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
@@ -14,13 +13,11 @@ import { notify } from "../services/notify.js";
 import { actorOf, audit } from "../services/audit.js";
 import { REASSURANCE_KEYS } from "../services/adaptive.js";
 import { json } from "../services/clinical.js";
+import { UPLOAD_DIR, saveTherapistDocument } from "../services/therapistDocuments.js";
 
 const router = Router();
 router.use(authenticate);
 
-const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || "uploads");
-const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME: Record<string, string> = { "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" };
 
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD").refine((v) => {
   const d = new Date(`${v}T00:00:00Z`);
@@ -125,7 +122,7 @@ router.patch("/profile", async (req: AuthRequest, res) => {
 /* ---------------- therapist verification documents ---------------- */
 
 export const uploadSchema = z.object({
-  documentType: z.enum(["LICENSE", "DEGREE_CERTIFICATE", "PROFESSIONAL_CERTIFICATE", "OTHER"]),
+  documentType: z.enum(["LICENSE", "DEGREE_CERTIFICATE", "PROFESSIONAL_CERTIFICATE", "NATIONAL_ID", "OTHER"]),
   fileName: z.string().trim().min(1).max(200),
   mimeType: z.string(),
   data: z.string().min(1), // base64 file contents
@@ -135,32 +132,11 @@ const editableStatuses = ["INCOMPLETE", "REJECTED"];
 
 router.post("/therapist/documents", authorize("THERAPIST"), uploadLimiter, async (req: AuthRequest, res) => {
   const input = parse(uploadSchema, req.body);
-  const extension = ALLOWED_MIME[input.mimeType];
-  if (!extension) throw new HttpError(400, "Upload a PDF, PNG or JPG file", "UNSUPPORTED_FILE");
-  const bytes = Buffer.from(input.data, "base64");
-  if (bytes.length === 0) throw new HttpError(400, "The file is empty", "EMPTY_FILE");
-  if (bytes.length > MAX_DOCUMENT_BYTES) throw new HttpError(413, "Files must be 5 MB or smaller", "TOO_LARGE");
-  if (!matchesMagic(bytes, input.mimeType)) throw new HttpError(400, "The file content doesn't match its type", "UNSUPPORTED_FILE");
-
   const profile = await prisma.therapistProfile.upsert({ where: { userId: req.user!.sub }, create: { userId: req.user!.sub }, update: {} });
   if (!editableStatuses.includes(profile.verificationStatus)) {
     throw forbidden("Documents can't be changed while your profile is under review or approved.", "DOCUMENTS_LOCKED");
   }
-  const storageKey = `therapist-docs/${randomUUID()}${extension}`;
-  await mkdir(path.join(UPLOAD_DIR, "therapist-docs"), { recursive: true });
-  await writeFile(path.join(UPLOAD_DIR, storageKey), bytes);
-
-  const document = await prisma.$transaction(async (tx) => {
-    const latest = await tx.therapistDocument.findFirst({ where: { therapistProfileId: profile.id, documentType: input.documentType }, orderBy: { versionNumber: "desc" } });
-    await tx.therapistDocument.updateMany({ where: { therapistProfileId: profile.id, documentType: input.documentType, isCurrent: true }, data: { isCurrent: false } });
-    return tx.therapistDocument.create({
-      data: {
-        therapistProfileId: profile.id, documentType: input.documentType, fileName: input.fileName.replace(/[\\/]/g, "_"),
-        storageKey, mimeType: input.mimeType, sizeBytes: bytes.length, versionNumber: (latest?.versionNumber ?? 0) + 1,
-      },
-      select: { id: true, documentType: true, fileName: true, mimeType: true, sizeBytes: true, reviewStatus: true, uploadedAt: true },
-    });
-  });
+  const document = await saveTherapistDocument(profile.id, input);
   res.status(201).json({ document });
 });
 
@@ -198,13 +174,6 @@ router.post("/therapist/verification/submit", authorize("THERAPIST"), async (req
 });
 
 /* ---------------- helpers ---------------- */
-
-function matchesMagic(bytes: Buffer, mime: string) {
-  if (mime === "application/pdf") return bytes.subarray(0, 4).toString("latin1") === "%PDF";
-  if (mime === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if (mime === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  return false;
-}
 
 export async function sendDocument(res: Response, document: { storageKey: string; fileName: string; mimeType: string | null }) {
   const filePath = path.join(UPLOAD_DIR, document.storageKey);
