@@ -8,6 +8,7 @@ import * as profile from "../routes/profile.routes.js";
 import * as safety from "../routes/safety.routes.js";
 import * as sessions from "../routes/sessions.routes.js";
 import * as twoFactor from "../routes/twoFactor.routes.js";
+import { signupDocumentSchema } from "../services/therapistDocuments.js";
 import * as vr from "../routes/vr.routes.js";
 import { changePasswordSchema, forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema, verifyEmailSchema } from "../validators/auth.validator.js";
 
@@ -128,10 +129,11 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   }),
   ...inGroup("Signing in", {
     "GET /api/auth": { summary: "Says that the module is there.", answer: details },
-    "POST /api/auth/register": { summary: "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers.", body: registerSchema, status: 201, answer: z.looseObject({ message: text }), errors: { EMAIL_EXISTS: "409", LICENSE_EXISTS: "409" } },
+    "POST /api/auth/register": { summary: "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.", body: registerSchema, status: 201, answer: z.looseObject({ message: text }), errors: { EMAIL_EXISTS: "409", LICENSE_EXISTS: "409" } },
     "POST /api/auth/email-available": { summary: "Tells the first sign-up screen whether an account exists.", body: forgotPasswordSchema, answer: obj({ available: flag }) },
     "GET /api/auth/verify-email": { summary: "Activate the account with the link from the email.", query: verifyEmailSchema, answer: z.looseObject({ message: text }) },
-    "POST /api/auth/resend-verification": { summary: "Sends the verification link again. The answer is the same whether or not the address has an account.", body: forgotPasswordSchema, answer: message },
+    "POST /api/auth/signup-documents": { summary: "During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.", body: signupDocumentSchema, status: 201, answer: obj({ document, submitted: z.boolean() }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", SIGNUP_DOCUMENTS_CLOSED: "403" } },
+    "POST /api/auth/resend-verification": { summary: "Sends the verification link again. The answer is the same whether or not the address has an account. In development without SMTP_URL it also carries `devVerificationUrl` for a waiting account.", body: forgotPasswordSchema, answer: obj({ message: text, devVerificationUrl: text.optional() }) },
     "POST /api/auth/login": { summary: "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes.", body: loginSchema, answer: z.union([obj({ twoFactorRequired: z.literal(true), ticket: text }), z.looseObject({ message: text, user: details })]), errors: { ACCOUNT_SUSPENDED: "403", EMAIL_NOT_VERIFIED: "403" } },
     "POST /api/auth/logout": { summary: "Clears the cookie and ends every session of this user.", answer: message },
     "GET /api/auth/me": { summary: "The current user.", answer: obj({ user }) },

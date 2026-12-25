@@ -30,6 +30,8 @@ const isValidRole = (role: unknown): role is UserRole => {
   );
 };
 
+const PENDING_ALLOWED = new Set(["/api/auth/me", "/api/auth/session", "/api/auth/logout"]);
+
 export interface AuthRequest extends Request {
   user?: {
     sub: string;
@@ -37,11 +39,17 @@ export interface AuthRequest extends Request {
   };
 }
 
+// Several routers are mounted on /api and each one starts with authenticate, so one request can pass it several times
+// on its way to the router that answers. Only the first pass checks and counts toward the per-account limits:
+// before, one click counted up to six times and people were told "too many requests" after a handful of clicks.
+const AUTHENTICATED = Symbol("authenticated");
+
 export const authenticate = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ) => {
+  if ((req as AuthRequest & { [AUTHENTICATED]?: true })[AUTHENTICATED] && req.user) return next();
   // Browsers send the httpOnly session cookie; other API clients may send "Authorization: Bearer <token>".
   const authHeader = req.headers.authorization;
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : readCookie(req, SESSION_COOKIE);
@@ -107,7 +115,13 @@ export const authenticate = async (
       });
     }
 
-    if (user.accountStatus !== "ACTIVE") {
+    // Signed in but the email isn't confirmed yet: only the session itself (who am I, sign out) is open.
+    if (user.accountStatus === "PENDING_EMAIL_VERIFICATION") {
+      const path = req.originalUrl.split("?")[0] ?? "";
+      if (!PENDING_ALLOWED.has(path)) {
+        return res.status(403).json({ message: "Please confirm your email address to continue.", code: "EMAIL_NOT_VERIFIED" });
+      }
+    } else if (user.accountStatus !== "ACTIVE") {
       return res.status(403).json({
         message: "Your account is not active",
       });
@@ -128,6 +142,7 @@ export const authenticate = async (
       sub: user.id,
       role: user.role,
     };
+    (req as AuthRequest & { [AUTHENTICATED]?: true })[AUTHENTICATED] = true;
 
     // Only now is it known whose request this is. Each limiter answers by itself when there are too many.
     return void userLimiter(req, res, (error) => (error ? next(error) : void userWriteLimiter(req, res, next)));

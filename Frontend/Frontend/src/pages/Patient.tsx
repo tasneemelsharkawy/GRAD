@@ -51,7 +51,7 @@ function Dashboard({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="home">
       <div className="th-wide">
-        <Heading kicker={tr("PATIENT DASHBOARD")} title={tr("Welcome, {0}", [user.firstName])}>{tr("Your sessions are planned and guided by your therapist. MindWell doesn't diagnose or treat on its own.")}</Heading>
+        <Heading kicker={tr("YOUR DASHBOARD")} title={tr("Welcome, {0}", [user.firstName])}>{tr("Your sessions are planned and guided by your therapist. MindWell doesn't diagnose or treat on its own.")}</Heading>
         <CrisisHelp />
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
@@ -87,7 +87,7 @@ function Dashboard({ user }: { user: SessionUser }) {
               </div>
               <div className="th-stack-col">
                 <section className="th-panel th-panel--auto" aria-labelledby="code-title">
-                  <h2 id="code-title">{tr("Your patient code")}</h2>
+                  <h2 id="code-title">{tr("Your Code:")}</h2>
                   <p className="th-code-large">{data.patientCode}</p>
                   <p className="th-muted">{tr("Give this code to your therapist so they can send you an access request. You decide whether to accept it.")}</p>
                   {data.patientCode && <CopyCode code={data.patientCode} />}
@@ -250,7 +250,7 @@ function Therapists({ user }: { user: SessionUser }) {
       <Shell user={user} tab="therapists">
         <div className="th-result">
           <span className={`th-result-badge${result.accepted ? "" : " is-denied"}`}>{result.accepted ? <CheckIcon /> : <CloseIcon />}</span>
-          <span className="th-kicker">{tr("PATIENT PRIVACY")}</span>
+          <span className="th-kicker">{tr("YOUR PRIVACY")}</span>
           <h1>{result.accepted ? tr("Request accepted") : tr("Request denied")}</h1>
           <p>{result.accepted ? tr("You accepted Dr. {0}'s request. They can now see your sessions with them and plan new ones.", [result.name]) : tr("Dr. {0} won't get access to your data.", [result.name])}</p>
           <button type="button" className="th-button th-button--light" onClick={() => setResult(null)}>{tr("Back to therapists")}</button>
@@ -261,7 +261,7 @@ function Therapists({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="therapists">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker={tr("PATIENT PRIVACY")} title={tr("Your therapists")}>{tr("You choose which therapists can see your MindWell data. You can remove access at any time.")}</Heading>
+        <Heading kicker={tr("YOUR PRIVACY")} title={tr("Your therapists")}>{tr("You choose which therapists can see your MindWell data. You can remove access at any time.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         <Notice kind="error">{actionError}</Notice>
@@ -277,7 +277,7 @@ function Therapists({ user }: { user: SessionUser }) {
             </div>
           </section>
         ))}
-        {data && active.length === 0 && pending.length === 0 && <Empty>{tr("No therapists yet. Share your patient code with your therapist so they can send you a request.")}</Empty>}
+        {data && active.length === 0 && pending.length === 0 && <Empty>{tr("No therapists yet. Share your code with your therapist so they can send you a request.")}</Empty>}
         {active.length > 0 && <h2 className="th-section-label">{tr("WITH ACCESS")}</h2>}
         <ul className="th-stack">
           {active.map((link) => (

@@ -13,6 +13,7 @@ import "../styles/therapist.css";
 import { tr } from "../lib/i18n";
 import { notificationText } from "../lib/notifications";
 import { TwoStepForm } from "./Safety";
+import { DevConfirmLink } from "../pages/Auth";
 
 /* ------------------------------------------------------------------ navigation */
 
@@ -80,8 +81,8 @@ export function Shell({ user, tab = "none", children, back, hideNav }: { user: S
         <Link className="th-brand" href={base}>{tr("MindWell")}</Link>
         <div className="th-topbar-right">
           <LanguageToggle /><ThemeToggle compact />
-          {user.role === "PATIENT" && user.patientCode && <span className="th-role"><span className="th-role-label">{tr("Patient code")}{" "}</span><strong>{user.patientCode}</strong></span>}
-          {user.role !== "PATIENT" && <span className="th-role">{tr(ROLE_LABEL[user.role])}</span>}
+          {user.role === "PATIENT" && user.patientCode && <span className="th-role"><span className="th-role-label">{tr("Your code")}{" "}</span><strong>{user.patientCode}</strong></span>}
+          {user.role === "ADMIN" && <span className="th-role">{tr(ROLE_LABEL[user.role])}</span>}
           <Link className="th-icon-button th-bell" href={`${base === "/" ? "" : base}/notifications`} aria-label={unread ? tr("Notifications, {0} unread", [unread]) : tr("Notifications")}>
             <BellIcon />{unread > 0 && <span className="th-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
           </Link>
@@ -89,7 +90,7 @@ export function Shell({ user, tab = "none", children, back, hideNav }: { user: S
       </header>
       <div className="th-main">{children}</div>
       {!hideNav && (
-        <nav className="th-bottom-nav" aria-label={tr("{0} navigation", [tr(ROLE_LABEL[user.role])])}>
+        <nav className="th-bottom-nav" aria-label={user.role !== "ADMIN" ? tr("Main navigation") : tr("{0} navigation", [tr(ROLE_LABEL[user.role])])}>
           {NAV[user.role].map((item) => (
             <Link key={item.id} href={item.href} className={item.id === tab ? "is-active" : ""} aria-current={item.id === tab ? "page" : undefined}>
               {item.icon}<span>{tr(item.label)}</span>
@@ -125,6 +126,8 @@ export function RequireRole({ role, children }: { role: Role; children: (user: S
   if (user.role !== role) {
     return <FullPageMessage title={tr("This area isn't available for your account")} cta={{ href: homeFor(user.role), label: tr("Go to your dashboard") }}>{tr("You're signed in with this account type: {0}. This page is for: {1}.", [tr(ROLE_LABEL[user.role]), tr(ROLE_LABEL[role])])}</FullPageMessage>;
   }
+  // Signed in, but the email isn't confirmed yet: the server refuses everything else, so ask for that first.
+  if (user.accountStatus === "PENDING_EMAIL_VERIFICATION") return <ConfirmEmailGate user={user} />;
   // The server refuses everything else until the second step is set up, so the page asks for it first.
   if (user.twoFactor?.required && !user.twoFactor.enabled) {
     return (
@@ -137,6 +140,51 @@ export function RequireRole({ role, children }: { role: Role; children: (user: S
     );
   }
   return <ScreenErrorBoundary>{children(user)}</ScreenErrorBoundary>;
+}
+
+/** Shown to a signed-in account whose email is still waiting for confirmation. */
+function ConfirmEmailGate({ user }: { user: SessionUser }) {
+  const { refresh } = useAuth();
+  // The link is usually opened in another tab. Check again when the person comes back to this one, and every few
+  // seconds while it is open, so the dashboard opens by itself once the email is confirmed.
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === "visible") void refresh(); };
+    const timer = window.setInterval(again, 5000);
+    window.addEventListener("focus", again); document.addEventListener("visibilitychange", again);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", again); document.removeEventListener("visibilitychange", again); };
+  }, [refresh]);
+  const [devLink, setDevLink] = useState("");
+  const [note, setNote] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const resend = async () => {
+    setBusy(true); setError(""); setNote("");
+    try {
+      const answer = await api<{ devVerificationUrl?: string }>("/auth/resend-verification", { method: "POST", body: { email: user.email } });
+      setDevLink(answer.devVerificationUrl ?? "");
+      if (!answer.devVerificationUrl) setNote(tr("A new link is on its way. Look in your spam folder too."));
+    }
+    catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  const check = async () => {
+    setBusy(true); setError(""); setNote("");
+    const me = await refresh();
+    setBusy(false);
+    if (me?.accountStatus === "PENDING_EMAIL_VERIFICATION") setError(tr("Your email isn't confirmed yet. Open the link in the email we sent, then try again."));
+  };
+  return (
+    <div className="th-page th-page--no-nav"><AuthStars /><div className="th-floating-toggle"><LanguageToggle /><ThemeToggle compact /></div>
+      <div className="th-main th-main--centered"><div className="th-narrow">
+        <Heading kicker={tr("ONE MORE STEP")} title={tr("Confirm your email")}>{tr("We sent a confirmation link to {0}. Open it to unlock your account, then come back here.", [user.email])}</Heading>
+        <DevConfirmLink url={devLink} />
+        {note && <p className="mw-message is-success" role="status">{note}</p>}
+        {error && <p className="mw-message is-error" role="alert">{error}</p>}
+        <div className="th-actions">
+          <button type="button" className="th-button th-button--primary" onClick={check} disabled={busy}>{tr("I've confirmed it")}</button>
+          <button type="button" className="th-button th-button--light" onClick={resend} disabled={busy}>{busy ? tr("Sending…") : tr("Send the link again")}</button>
+        </div>
+        <SignOutLink />
+      </div></div>
+    </div>
+  );
 }
 
 export function FullPageMessage({ title, children, cta }: { title: string; children?: ReactNode; cta?: { href: string; label: string } }) {

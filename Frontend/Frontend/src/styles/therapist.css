@@ -428,3 +428,11 @@
 /* Live SUDS trend in the exposure panel; dashed line marks 30 / 100. */
 .th-suds-chart { color: var(--th-kicker); margin: 12px 0 4px; }
 .th-suds-chart svg { display: block; overflow: visible; }
+/* Short one-screen steps (confirm your email): centred in the window instead of sitting at the top. */
+.th-main--centered { min-height: calc(100vh - 64px); min-height: calc(100dvh - 64px); display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
+.th-main--centered .th-narrow { margin: 0 auto; }
+/* Labels stay on one line (Arabic words are often longer than the English): the button grows a little instead of
+   the text spilling out of it, and on narrow phones a label that still doesn't fit ends in "…". */
+.th-bottom-nav a { width: auto; min-width: 72px; padding: 0 10px; }
+.th-bottom-nav a span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .th-bottom-nav a { min-width: 0; padding: 0 4px; } }

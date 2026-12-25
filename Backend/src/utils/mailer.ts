@@ -58,11 +58,19 @@ async function deliver(to: string, mail: Mail) {
   }
 }
 
+const verificationUrl = (token: string) => `${FRONTEND_URL()}/verify-email?token=${encodeURIComponent(token)}`;
+
+/**
+ * Development without a mail server: the confirmation link goes back to the page so it can be clicked there.
+ * Never in production (and production doesn't start without SMTP_URL anyway).
+ */
+export const devVerificationUrl = (token: string) => (!isProduction() && !process.env.SMTP_URL ? verificationUrl(token) : undefined);
+
 export const sendVerificationEmail = (email: string, token: string) => deliver(email, {
   kind: "verify", subject: "MindWell: confirm your email / تأكيد بريدك الإلكتروني",
   en: ["Hello,", "Please confirm your email address to activate your MindWell account. The link works for 24 hours.", "If you didn't create an account, ignore this email."],
   ar: ["مرحبًا،", "يرجى تأكيد بريدك الإلكتروني لتفعيل حسابك في MindWell. الرابط صالح لمدة 24 ساعة.", "إذا لم تنشئ حسابًا، فتجاهل هذه الرسالة."],
-  link: { url: `${FRONTEND_URL()}/verify-email?token=${encodeURIComponent(token)}`, en: "Confirm my email", ar: "تأكيد بريدي الإلكتروني" },
+  link: { url: verificationUrl(token), en: "Confirm my email", ar: "تأكيد بريدي الإلكتروني" },
 });
 
 export const sendPasswordResetEmail = (email: string, token: string) => deliver(email, {

@@ -6,8 +6,10 @@ import { hashPassword, comparePassword } from "../utils/password.js";
 import { generateToken, hashToken } from "../utils/token.js";
 import {
   sendVerificationEmail,
+  devVerificationUrl,
   sendPasswordResetEmail,
 } from "../utils/mailer.js";
+import { issueSignupDocumentsTicket } from "../services/therapistDocuments.js";
 import { generateAccessToken, JWT_SECRET_VALUE, tokenLifetimeMs } from "../utils/jwt.js";
 import { clearSessionCookie, readCookie, SESSION_COOKIE, setSessionCookie } from "../lib/cookies.js";
 import jwt from "jsonwebtoken";
@@ -122,9 +124,13 @@ export const register = async (req: Request, res: Response) => {
 
     void sendVerificationEmail(user.email, verificationToken); // in the background; the page can ask for another one
 
+    const devLink = devVerificationUrl(verificationToken);
     return res.status(201).json({
       message: "Account created successfully",
       user,
+      ...(devLink ? { devVerificationUrl: devLink } : {}),
+      // Therapists send the certificate and the national ID next, with this pass (see services/therapistDocuments.ts).
+      ...(user.role === "THERAPIST" ? { documentsTicket: issueSignupDocumentsTicket(user.id) } : {}),
     });
   } catch (error) {
     if (
@@ -297,17 +303,6 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    // Check email verification
-    if (
-      !user.emailVerifiedAt ||
-      user.accountStatus === "PENDING_EMAIL_VERIFICATION"
-    ) {
-      return res.status(403).json({
-        message: "Please verify your email before logging in",
-        code: "EMAIL_NOT_VERIFIED",
-      });
-    }
-
     // Check account status
     if (user.accountStatus === "SUSPENDED") {
       return res.status(403).json({
@@ -322,7 +317,9 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    if (user.accountStatus !== "ACTIVE") {
+    // An account still waiting for its email confirmation may sign in, but authenticate() lets it reach only the
+    // session routes, so all it can do is see that it must confirm, ask for the link again, or sign out.
+    if (user.accountStatus !== "ACTIVE" && user.accountStatus !== "PENDING_EMAIL_VERIFICATION") {
       return res.status(403).json({
         message: "Your account is not active",
       });
@@ -446,6 +443,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
 // The answer is the same for every address, so it doesn't reveal who has an account. Older links stop working.
 export const resendVerification = async (req: Request, res: Response) => {
   const { email } = parse(forgotPasswordSchema, req.body);
+  let devLink: string | undefined;
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, accountStatus: true } });
   if (user?.accountStatus === "PENDING_EMAIL_VERIFICATION") {
     const token = generateToken();
@@ -455,8 +453,9 @@ export const resendVerification = async (req: Request, res: Response) => {
       prisma.emailVerificationToken.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } }),
     ]);
     void sendVerificationEmail(email, token);
+    devLink = devVerificationUrl(token);
   }
-  res.json({ message: "If this address is waiting for confirmation, a new link has been sent." });
+  res.json({ message: "If this address is waiting for confirmation, a new link has been sent.", ...(devLink ? { devVerificationUrl: devLink } : {}) });
 };
 
 // RESET PASSWORD

@@ -49,7 +49,7 @@ export function commonErrors(r: Route) {
   if (r.path.startsWith("/api/")) errors.RATE_LIMITED = "429";
   if (r.path !== "/health" && r.method !== "GET" && r.method !== "DELETE") Object.assign(errors, { VALIDATION_ERROR: "400", BAD_JSON: "400", TOO_LARGE: "413" });
   if (r.path.includes("/:")) errors.NOT_FOUND = "404";
-  if (r.signedIn) Object.assign(errors, { UNAUTHENTICATED: "401", ACCOUNT_SUSPENDED: "403", TWO_FACTOR_SETUP_REQUIRED: "403" });
+  if (r.signedIn) Object.assign(errors, { UNAUTHENTICATED: "401", ACCOUNT_SUSPENDED: "403", TWO_FACTOR_SETUP_REQUIRED: "403", EMAIL_NOT_VERIFIED: "403" });
   if (r.roles) errors.FORBIDDEN = "403";
   if (r.verified) errors.THERAPIST_NOT_VERIFIED = "403";
   if (r.headset) Object.assign(errors, { UNAUTHENTICATED: "401", VR_SESSION_ENDED: "401" });

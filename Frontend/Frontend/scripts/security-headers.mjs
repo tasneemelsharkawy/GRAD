@@ -18,7 +18,7 @@ export function securityHeaders(html = readFileSync(new URL("../index.html", imp
     "style-src": ["'self'", "https://fonts.googleapis.com"],
     "font-src": ["'self'", "https://fonts.gstatic.com"],
     "img-src": ["'self'", "data:", "blob:", "https://*.tile.openstreetmap.org"], // the clinic map
-    "connect-src": ["'self'", "https://nominatim.openstreetmap.org", ...(api ? [new URL(api).origin] : [])],
+    "connect-src": ["'self'", "https://nominatim.openstreetmap.org", "https://photon.komoot.io", ...(api ? [new URL(api).origin] : [])],
     "worker-src": ["'self'", "blob:"],
     "object-src": ["'none'"], "base-uri": ["'none'"], "form-action": ["'self'"],
     "frame-ancestors": ["'none'"], // nobody can put the site in a frame and trick somebody into a click
