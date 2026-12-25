@@ -161,7 +161,8 @@ test("e2e: an administrator lets somebody back in who lost the phone, and an unc
   const other = await browser.person(origin);
   // An unconfirmed address signs in, and is asked to confirm before anything else.
   await signIn(other, "otherpat@example.com"); await other.sees("Confirm your email");
-  await other.click("Send the link again"); await other.sees("A new link is on its way");
+  // No mail server in the tests, so the page shows the link itself (development only).
+  await other.click("Send the link again"); await other.sees("here is your confirmation link");
   await prisma.user.update({ where: { id: u.otherPat.id }, data: { accountStatus: "ACTIVE", emailVerifiedAt: new Date() } });
   await other.click("I've confirmed it"); await other.sees("YOUR DASHBOARD");
 });

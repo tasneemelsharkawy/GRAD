@@ -1934,5 +1934,8 @@
  "After you sign in, upload your certificate and national ID under Verification so our team can review your profile.": "بعد تسجيل الدخول، ارفع شهادتك وبطاقة الرقم القومي من قسم التحقق ليراجع فريقنا ملفك.",
  "YOUR WORKSPACE": "مساحة عملك",
  "YOUR SCHEDULE": "جدولك",
- "Patients can find and work with you once your account is verified.": "يمكن للمرضى العثور عليك والعمل معك بعد التحقق من حسابك."
+ "Patients can find and work with you once your account is verified.": "يمكن للمرضى العثور عليك والعمل معك بعد التحقق من حسابك.",
+ "Please confirm your email address to continue.": "يرجى تأكيد بريدك الإلكتروني للمتابعة.",
+ "Too many uploads. Please wait a while and try again.": "عدد كبير جدًا من عمليات الرفع. انتظر قليلًا ثم حاول مرة أخرى.",
+ "Sign in and upload your documents under Verification.": "سجّل الدخول وارفع مستنداتك من قسم التحقق."
 }
