@@ -137,7 +137,7 @@ export function FeatureFlags({ user }: { user: SessionUser }) {
         {error && <ErrorState error={error} onRetry={reload} />}
         <ul className="th-stack">{data?.flags.map((f) => (
           <li key={f.key} className="th-card" data-flag={f.key}>
-            <div className="th-appointment-head"><h2>{tr(f.label)}</h2><span className={`th-tag${f.enabled ? " is-ok" : ""}`}>{f.enabled ? tr("On") : f.ready ? tr("Off") : tr("Not built yet")}</span></div>
+            <div className="th-appointment-head"><h2>{tr(f.label)}</h2><span className={`th-tag${f.enabled ? " is-ok" : ""}`}>{f.enabled ? tr("On") : f.ready ? tr("Off") : tr("Not available yet")}</span></div>
             <p className="th-muted">{tr(f.description)}</p>
             {f.reason && <p className="th-fineprint">{tr("Last change: {0}", [f.reason])}{f.updatedAt ? ` · ${formatDateTime(f.updatedAt)}` : ""}{f.updatedBy ? ` · ${f.updatedBy}` : ""}</p>}
             {editing === f.key ? (

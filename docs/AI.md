@@ -1,6 +1,7 @@
 # Rules for the AI
 
-**Status: designed, switched off. No AI is called anywhere.** This page says what must be true before that changes. How the
+**Status: works in development with a local model, impossible to switch on in production.** The evaluation below has not been
+done, and no clinician has agreed. This page says what must be true before that changes. How the
 existing interface works and how a provider is connected is in [AI_ASSISTANT.md](AI_ASSISTANT.md).
 
 The scene suggestions, the recommendations and the report drafts are not AI. They follow fixed rules that anybody can read.
@@ -58,13 +59,13 @@ therapists reject more than 3 in 10, it is switched off and looked at.
 
 ## The kill switch
 Two locks, and both must be open:
-1. **The code.** `services/assistant/index.ts` has no provider. The feature `ai.assistant` counts as "not built yet" and
+1. **The code.** `services/flags.ts` allows `ai.assistant` only when `NODE_ENV` is `development` or `test`. Anywhere else it
    can't be switched on, not even by writing into the database (`tests/review.test.ts` tries it).
-2. **The feature switch.** Once a provider exists, an administrator switches `ai.assistant` on or off under
+2. **The feature switch.** It is off by default. An administrator switches `ai.assistant` on or off under
    **Administration → Features**, with a reason that is logged. The switch is read before every single request, so "off"
    works at once and without a new release.
 
-## Before anybody opens the first lock
+## Before anybody opens the first lock for production
 - [ ] The evaluation set exists and is passed
 - [ ] A clinician has agreed in writing
 - [ ] A contract with the provider: no training on our data, how long it is stored, in which country

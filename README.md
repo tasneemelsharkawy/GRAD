@@ -2,11 +2,12 @@
 
 A therapist-guided mental-health platform. The website manages patients, therapists, sessions and VR scene
 settings. The Unity VR application in `VR Scenes/` runs the immersive scenes on Meta Quest (aquaphobia so far), and
-an AI assistant (not connected yet) will turn therapist instructions into validated scene changes.
+an AI assistant (in development only, switched off in production) turns therapist instructions into validated scene changes.
 
 - `Backend/`: Express 5 + Prisma 7 + PostgreSQL API (port 3000).
 - `Frontend/Frontend/`: React 19 + Vite site (port 5173).
 - `VR Scenes/`: Unity 6 project for Meta Quest with the VR scenes ([how to open it](VR%20Scenes/README.md)).
+- **Adding something? Read [where things belong](docs/ARCHITECTURE.md) first.**
 - `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md),
   [data protection, audit trail and retention](docs/DATA_PROTECTION.md), [threat model](docs/THREAT_MODEL.md),
   [testing](docs/TESTING.md), [versions](docs/VERSIONS.md), [rules for the AI](docs/AI.md).
@@ -112,7 +113,7 @@ This runs everything, including the website in a real browser (needs Node.js 22+
 | `RATE_LIMIT_ADDRESS`, `RATE_LIMIT_USER`, `RATE_LIMIT_USER_WRITES` | Requests per minute (1200, 600, 120); see `docs/THREAT_MODEL.md` |
 | `UPLOAD_DIR` | Where verification documents are stored |
 | `DOCUMENT_KEY` | Encrypts those documents. Required in production: **the API doesn't start without it**. Set it once and keep it; see `docs/DATA_PROTECTION.md` |
-| `AI_PROVIDER` | Empty until an AI provider is implemented |
+| `AI_PROVIDER`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | The AI scene assistant with a local Ollama model, in development only; see `docs/AI_ASSISTANT.md` |
 | `MESSAGING_DATABASE_URL` | Optional direct PostgreSQL connection for live updates (`LISTEN/NOTIFY`); defaults to `DATABASE_URL` |
 | `RETENTION_TELEMETRY_DAYS`, `RETENTION_NOTIFICATION_DAYS`, `RETENTION_AUDIT_DAYS`, `RETENTION_TOKEN_DAYS` | Retention periods (365, 180, 2190, 7 days); see `docs/DATA_PROTECTION.md` |
 | `REQUIRE_HTTPS` | `true` refuses plain HTTP requests |
@@ -132,6 +133,6 @@ in `Frontend/Frontend` prints them. `GET /health` says that the API runs, `GET /
 
 ## Not available yet
 
-Live video from the headset, the AI scene assistant (recommendations
+Live video from the headset, the AI scene assistant outside development (recommendations
 and report drafts use fixed rules, not an AI model), patient booking and payments, mood check-ins and email changes. The interface
 labels each of these instead of simulating them.

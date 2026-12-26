@@ -129,9 +129,9 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | DELETE | `/api/sessions/:id/vr` | verified therapist |  | Disconnect the headset or cancel the code. The scene stays as it is. |  |  |
 | GET | `/api/sessions/:id/commands` | therapist |  | The changes sent in this session and what became of them. |  |  |
 | POST | `/api/sessions/:id/commands` | verified therapist |  | Send a change to the headset. With `idempotencyKey` (one per click), a repeated request answers with the first command (200) and sends nothing. | `changes`, `overrideReason?`, `idempotencyKey?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `VR_NOT_CONNECTED` 409, `STAGE_GATE_BLOCKED` 409, `IDEMPOTENCY_KEY_REUSED` 409 |
-| POST | `/api/sessions/:id/commands/:commandId/:decision` | verified therapist |  | `approve`, `modify` (with `changes`) or `reject` a proposal of the assistant. | `changes?`, `overrideReason?`, `note?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `VR_NOT_CONNECTED` 409, `STAGE_GATE_BLOCKED` 409 |
-| GET | `/api/assistant/status` | therapist |  | Whether an AI provider is connected (none is). |  |  |
-| POST | `/api/sessions/:id/assistant` | verified therapist |  | Ask the assistant for a proposal. Always `AI_NOT_CONFIGURED` for now. | `instruction` | `INVALID_STATUS` 409, `VR_NOT_CONNECTED` 409, `NO_SCENE` 400, `AI_NOT_CONFIGURED` 503 |
+| POST | `/api/sessions/:id/commands/:commandId/:decision` | verified therapist |  | `approve`, `modify` (with `changes`) or `reject` a proposal of the assistant. | `changes?`, `overrideReason?`, `note?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `VR_NOT_CONNECTED` 409, `STAGE_GATE_BLOCKED` 409, `PROPOSAL_OUTDATED` 409 |
+| GET | `/api/assistant/status` | therapist |  | Whether the assistant is switched on and has a provider. Never in production. |  |  |
+| POST | `/api/sessions/:id/assistant` | verified therapist |  | Ask the assistant for a proposal (201), a question back or a refusal (200). Development only; elsewhere `AI_NOT_CONFIGURED`. | `instruction` | `INVALID_STATUS` 409, `VR_NOT_CONNECTED` 409, `NO_SCENE` 400, `PERSONAL_DATA` 400, `PROPOSAL_OUTDATED` 409, `AI_NOT_CONFIGURED` 503, `AI_UNAVAILABLE` 503 |
 
 ## Patients and therapists
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
