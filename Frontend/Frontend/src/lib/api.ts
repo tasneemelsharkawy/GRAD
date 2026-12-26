@@ -63,11 +63,18 @@ export function useApi<T>(path: string | null) {
       if ((err as Error).name === "AbortError" || controller.current !== ctrl) return;
       setError(err instanceof ApiError ? err : new ApiError(0, errorMessage(err)));
     } finally {
-      if (controller.current === ctrl) setLoading(false);
+      if (controller.current === ctrl) { controller.current = null; setLoading(false); }
     }
   }, [path]);
   useEffect(() => { void load(); return () => controller.current?.abort(); }, [load]);
-  return { data, error, loading, reload: () => load(true), setData };
+  // Always the same functions, so that an effect may depend on them without starting over at every answer.
+  const reload = useCallback(() => load(true), [load]);
+  const replace = useCallback((value: T | null) => {
+    setData(value);
+    // An answer that is still on its way may be older than this value and must not overwrite it: ask again.
+    if (controller.current) void load(true);
+  }, [load]);
+  return { data, error, loading, reload, setData: replace };
 }
 
 /* ---------- shared types ---------- */

@@ -1392,7 +1392,7 @@
   },
   "/api/auth/login": {
    "post": {
-    "summary": "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes.",
+    "summary": "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes for one account at one address, and 50 for one address.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -9691,7 +9691,7 @@
     }
    },
    "post": {
-    "summary": "Plan a session with a patient who gives access. `suggestionsShown` records the choice next to the suggestions.",
+    "summary": "Plan a session with a patient who gives access. Neither of the two can have another open session at that time. `suggestionsShown` records the choice next to the suggestions.",
     "x-access": "verified therapist",
     "security": [
      {
@@ -10265,7 +10265,7 @@
       }
      },
      "409": {
-      "description": "ALREADY_APPLIED, NOT_APPROVED, SCENE_NOT_IN_HEADSET",
+      "description": "ALREADY_APPLIED, NOT_APPROVED, SCENE_NOT_IN_HEADSET, TIME_TAKEN",
       "content": {
        "application/json": {
         "schema": {
@@ -11751,7 +11751,7 @@
       }
      },
      "409": {
-      "description": "CONSENT_IN_USE, INVALID_STATUS, SCENE_NOT_IN_HEADSET, VR_ALREADY_CONNECTED",
+      "description": "CONSENT_IN_USE, INVALID_STATUS, SCENE_NOT_IN_HEADSET, TIME_TAKEN, VR_ALREADY_CONNECTED",
       "content": {
        "application/json": {
         "schema": {
@@ -14209,7 +14209,7 @@
   },
   "/api/sessions/{id}/kill": {
    "post": {
-    "summary": "The emergency stop: ends the session, expires open changes and tells the headset to go to its calm state. Never waits for the headset. Pressing it twice is not an error. An administrator gets the outcome without the session.",
+    "summary": "The emergency stop: ends the session, expires open changes and tells the headset to go to its calm state. Never waits for the headset. Pressing it twice is not an error. An administrator, or a therapist whose access has ended, gets the outcome without the session.",
     "x-access": "therapist, admin",
     "x-permission": "sessions:kill",
     "security": [

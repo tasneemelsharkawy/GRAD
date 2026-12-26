@@ -1,0 +1,63 @@
+# Runs everything a change has to pass (docs/TESTING.md) on every pull request, and on main after a merge.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request makes the older run pointless.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: npm run test:all
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        # The same major version as pg_dump on this machine, which the backup tests need.
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mindwell_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    env:
+      # An empty database that exists only for this run. No real secret is needed here.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mindwell_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mindwell_test
+      JWT_SECRET: only-for-the-automatic-tests
+      REQUIRE_BACKUP_TEST: "1"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            Backend/package-lock.json
+            Frontend/Frontend/package-lock.json
+      - name: Install the API
+        working-directory: Backend
+        run: npm ci --ignore-scripts && npx prisma generate
+      - name: Install the website
+        working-directory: Frontend/Frontend
+        run: npm ci --ignore-scripts
+      - name: Run all tests
+        working-directory: Backend
+        run: npm run test:all
