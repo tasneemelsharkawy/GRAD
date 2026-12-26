@@ -13,6 +13,7 @@
 import "dotenv/config";
 import { hashPassword } from "../src/utils/password.js";
 import { prisma } from "../src/lib/prisma.js";
+import { LEGAL_VERSION } from "../src/services/consent.js";
 import { ensurePatientCode } from "../src/controllers/auth.controller.js";
 
 if (process.env.NODE_ENV === "production") throw new Error("Demo accounts are for development only.");
@@ -40,7 +41,9 @@ const patient = await prisma.user.upsert({
   update: ready,
 });
 const code = await ensurePatientCode(patient.id);
-await prisma.patientProfile.update({ where: { userId: patient.id }, data: { termsAcceptedAt: now, privacyAcceptedAt: now, shareDataWithTherapist: true } });
+await prisma.patientProfile.update({ where: { userId: patient.id }, data: { shareDataWithTherapist: true } });
+// Made-up people, so nothing is asked of them. Real accounts agree on the website.
+await prisma.consent.createMany({ skipDuplicates: true, data: ([[therapist.id, "TERMS"], [therapist.id, "PRIVACY"], [patient.id, "TERMS"], [patient.id, "PRIVACY"], [patient.id, "HEALTH_DATA"]] as const).map(([userId, kind]) => ({ userId, kind, version: LEGAL_VERSION, language: "en" })) });
 
 await prisma.therapistPatientLink.upsert({
   where: { therapistId_patientId: { therapistId: therapist.id, patientId: patient.id } },

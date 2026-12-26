@@ -1,0 +1,124 @@
+{
+  "en": {
+    "title": "Privacy Policy",
+    "intro": "This policy explains what MindWell stores about you, why, who can see it, and what you can ask us to do with it.",
+    "sections": [
+      { "id": "who", "title": "1. Who is responsible", "body": [
+        "[Legal name of the clinic or company], [address], is responsible for your data. Licence from the Personal Data Protection Centre: [number].",
+        "Data protection officer: [name and contact details].",
+        "You can also write to us on the Support page. Choose the topic “Privacy”."
+      ] },
+      { "id": "what", "title": "2. What we store", "body": [
+        "About everybody who has an account:",
+        ["Your name, email address, gender and date of birth, and your phone number if you give it.", "Your password, only in a form that can't be turned back into the password.", "What you agreed to, when, and in which language."],
+        "About patients. This includes health data, which the law protects specially:",
+        ["What brings you here, and what helps you in a VR session.", "Your sessions: the plan, the scene and its settings, how long it lasted and the results.", "Your distress and anxiety ratings, requests to stop, and any dizziness or nausea you report.", "What the VR headset reports during a session, for example which level you were at and for how long.", "Your exercises, your feedback, and the notes and reports your therapist writes."],
+        "About therapists:",
+        ["Your title, licence number and clinic address.", "Your certificate and a photo of your national ID, to check who you are."],
+        "For security: when somebody signs in, who opened or changed a record, and the internet address (IP) used.",
+        "MindWell doesn't record your voice or video."
+      ] },
+      { "id": "why", "title": "3. Why we use it", "body": [
+        ["To let your therapist plan, guide and review your sessions.", "For your safety: after a very high distress rating we show you where to find help and tell your therapist.", "To run your account and send you the emails it needs.", "To check that therapists are qualified.", "To find misuse and mistakes."],
+        "We use your health data only if you agree to it. We don't sell data and don't use it for advertising.",
+        "[For the lawyer: confirm the legal basis for each of the other purposes.]"
+      ] },
+      { "id": "access", "title": "4. Who can see it", "body": [
+        ["Therapists whose request you accepted see your name, email address and patient code, what helps you in a session, and the records of their work with you. They see your gender, date of birth and what brings you here only if you choose to share them.", "Our administrators see accounts, therapists' documents, support messages and the security log. They also see which sessions are running, with your patient code instead of your name, so that they can stop one in an emergency. They don't see ratings, notes or reports.", "Nobody else, unless the law requires it."],
+        "You can remove a therapist's access at any time on the Therapists page. Everything they open in a patient's record is logged."
+      ] },
+      { "id": "others", "title": "5. Other companies and countries", "body": [
+        ["Hosting: [company and country].", "Emails: [company and country].", "Typefaces: the website loads them from Google, which receives your IP address.", "Clinic address at therapist sign-up: what you type in the map search, and your IP address, go to OpenStreetMap and Komoot."],
+        "[For the lawyer: some of these companies are outside Egypt. Name the countries and the permits for sending data there.]"
+      ] },
+      { "id": "decisions", "title": "6. No decisions by a computer", "body": [
+        "MindWell suggests next steps from fixed rules, for example whether a level went well. A therapist decides about every step. No artificial intelligence is used with patients."
+      ] },
+      { "id": "how-long", "title": "7. How long we keep it", "body": [
+        ["Detailed headset data: 365 days after the session.", "Notifications: 180 days.", "The security log: 6 years.", "Sessions, results, notes and reports: [period to be set]. Until then they are not deleted automatically.", "Backups: usually up to 14 days longer than the data itself."],
+        "[For the lawyer: confirm every period, and set one for clinical records, support messages and therapists' documents.]"
+      ] },
+      { "id": "protection", "title": "8. How we protect it", "body": [
+        "Each account sees only what it is allowed to see. Therapists and administrators sign in with a second step. Backups and therapists' documents are encrypted. No system is perfectly safe. If your data is ever exposed, we will tell you and the authority within the time the law sets."
+      ] },
+      { "id": "rights", "title": "9. Your rights", "body": [
+        "You can ask us to:",
+        ["tell you what we store about you, and give you a copy", "correct something that is wrong", "delete your data or limit how we use it", "stop a use you object to"],
+        "You can take back your consent at any time, without giving a reason. During a session, use “Withdraw consent and stop”: this ends that session. To take back your consent to all use of your health data, write to us. We then stop using it, so sessions with MindWell can't continue. What happened before stays lawful.",
+        "There is no button for these requests yet. Write to us on the Support page, topic “Privacy”, and we will do it by hand. We will check that it is really you and answer within 6 working days. Some records may have to be kept by law. If so, we will tell you which and why.",
+        "If you are not satisfied, you can complain to the Personal Data Protection Centre in Egypt."
+      ] },
+      { "id": "children", "title": "10. Children", "body": [
+        "If you are under 18, don't create an account yourself. A parent or guardian must contact us first.",
+        "[For the lawyer: confirm the age, and how a guardian gives consent.]"
+      ] },
+      { "id": "cookies", "title": "11. Cookies", "body": [
+        "MindWell uses one cookie, which keeps you signed in. Your browser also remembers your language, light or dark colours, and your sign-up answers until you finish or close the tab. There are no advertising or tracking cookies."
+      ] },
+      { "id": "changes", "title": "12. Changes", "body": [
+        "When this policy changes in a way that matters, we ask you to read it and agree again."
+      ] }
+    ]
+  },
+  "ar": {
+    "title": "سياسة الخصوصية",
+    "intro": "توضح هذه السياسة ما يحفظه MindWell عنك، ولماذا، ومن يمكنه الاطلاع عليه، وما يمكنك أن تطلب منا فعله ببياناتك.",
+    "sections": [
+      { "id": "who", "title": "1. من المسؤول عن بياناتك", "body": [
+        "المسؤول عن بياناتك هو [الاسم القانوني للعيادة أو الشركة]، [العنوان]. رقم الترخيص من مركز حماية البيانات الشخصية: [الرقم].",
+        "مسؤول حماية البيانات: [الاسم وبيانات التواصل].",
+        "يمكنك أيضًا مراسلتنا من صفحة الدعم. اختر موضوع «الخصوصية»."
+      ] },
+      { "id": "what", "title": "2. ما الذي نحفظه", "body": [
+        "عن كل من لديه حساب:",
+        ["اسمك وبريدك الإلكتروني ونوعك وتاريخ ميلادك، ورقم هاتفك إذا أضفته.", "كلمة مرورك، في صورة لا يمكن استرجاع الكلمة منها.", "ما وافقت عليه، ومتى، وبأي لغة."],
+        "عن المرضى. ويشمل ذلك بيانات صحية يحميها القانون حماية خاصة:",
+        ["سبب حضورك، وما يساعدك أثناء جلسة الواقع الافتراضي.", "جلساتك: الخطة والمشهد وإعداداته ومدة الجلسة ونتائجها.", "تقييماتك للضيق والقلق، وطلبات التوقف، وما تبلّغ عنه من دوار أو غثيان.", "ما ترسله نظارة الواقع الافتراضي أثناء الجلسة، مثل المستوى الذي كنت فيه ومدته.", "تمارينك وملاحظاتك، وما يكتبه معالجك من ملاحظات وتقارير."],
+        "عن المعالجين:",
+        ["مسماك المهني ورقم ترخيصك وعنوان عيادتك.", "شهادتك وصورة بطاقتك الشخصية، للتحقق من هويتك."],
+        "لأغراض الأمان: وقت تسجيل الدخول، ومن فتح سجلًا أو عدّله، وعنوان الإنترنت (IP) المستخدم.",
+        "لا يسجل MindWell صوتك ولا صورتك بالفيديو."
+      ] },
+      { "id": "why", "title": "3. لماذا نستخدمها", "body": [
+        ["ليتمكن معالجك من تخطيط جلساتك وإرشادك فيها ومراجعتها.", "من أجل سلامتك: بعد تقييم ضيق مرتفع جدًا نوضح لك أين تجد المساعدة ونبلغ معالجك.", "لإدارة حسابك وإرسال الرسائل اللازمة له.", "للتحقق من مؤهلات المعالجين.", "لاكتشاف إساءة الاستخدام والأخطاء."],
+        "لا نستخدم بياناتك الصحية إلا إذا وافقت على ذلك. لا نبيع البيانات ولا نستخدمها في الإعلانات.",
+        "[للمحامي: تأكيد الأساس القانوني لكل غرض من الأغراض الأخرى.]"
+      ] },
+      { "id": "access", "title": "4. من يمكنه الاطلاع عليها", "body": [
+        ["المعالجون الذين قبلت طلباتهم يرون اسمك وبريدك الإلكتروني ورمز المريض وما يساعدك أثناء الجلسة وسجلات عملهم معك. ولا يرون نوعك وتاريخ ميلادك وسبب حضورك إلا إذا اخترت مشاركتها.", "يرى مسؤولو النظام لدينا الحسابات ومستندات المعالجين ورسائل الدعم وسجل الأمان. ويرون أيضًا الجلسات الجارية، برمز المريض بدلًا من اسمك، حتى يتمكنوا من إيقاف الجلسة في حالة الطوارئ. ولا يرون التقييمات أو الملاحظات أو التقارير.", "لا أحد غيرهم، إلا إذا ألزمنا القانون بذلك."],
+        "يمكنك إلغاء وصول أي معالج في أي وقت من صفحة المعالجين. ويُسجَّل كل ما يفتحه المعالج في سجل المريض."
+      ] },
+      { "id": "others", "title": "5. شركات ودول أخرى", "body": [
+        ["الاستضافة: [الشركة والدولة].", "البريد الإلكتروني: [الشركة والدولة].", "الخطوط: يحمّلها الموقع من Google، التي يصلها عنوان IP الخاص بك.", "عنوان العيادة عند تسجيل المعالج: ما تكتبه في بحث الخريطة وعنوان IP الخاص بك يصلان إلى OpenStreetMap وKomoot."],
+        "[للمحامي: بعض هذه الشركات خارج مصر. تُذكر الدول وتصاريح نقل البيانات إليها.]"
+      ] },
+      { "id": "decisions", "title": "6. لا قرارات يتخذها الحاسوب", "body": [
+        "يقترح MindWell الخطوات التالية بناءً على قواعد ثابتة، مثل ما إذا كان المستوى قد سار جيدًا. والمعالج هو من يقرر كل خطوة. لا يُستخدم الذكاء الاصطناعي مع المرضى."
+      ] },
+      { "id": "how-long", "title": "7. مدة الاحتفاظ بها", "body": [
+        ["بيانات النظارة التفصيلية: 365 يومًا بعد الجلسة.", "الإشعارات: 180 يومًا.", "سجل الأمان: 6 سنوات.", "الجلسات والنتائج والملاحظات والتقارير: [مدة تُحدَّد لاحقًا]. وحتى ذلك الحين لا تُحذف تلقائيًا.", "النسخ الاحتياطية: عادةً حتى 14 يومًا بعد حذف البيانات نفسها."],
+        "[للمحامي: تأكيد جميع المدد، وتحديد مدة للسجلات العلاجية ورسائل الدعم ومستندات المعالجين.]"
+      ] },
+      { "id": "protection", "title": "8. كيف نحميها", "body": [
+        "لا يرى كل حساب إلا ما هو مسموح له به. يسجل المعالجون ومسؤولو النظام الدخول بخطوة ثانية. النسخ الاحتياطية ومستندات المعالجين مشفرة. لا يوجد نظام آمن تمامًا. وإذا انكشفت بياناتك يومًا فسنبلغك ونبلغ الجهة المختصة خلال المدة التي يحددها القانون."
+      ] },
+      { "id": "rights", "title": "9. حقوقك", "body": [
+        "يمكنك أن تطلب منا:",
+        ["أن نخبرك بما نحفظه عنك ونعطيك نسخة منه", "تصحيح أي معلومة خاطئة", "حذف بياناتك أو تقييد استخدامنا لها", "إيقاف أي استخدام تعترض عليه"],
+        "يمكنك سحب موافقتك في أي وقت دون ذكر سبب. أثناء الجلسة استخدم «سحب الموافقة والتوقف»، وهذا ينهي تلك الجلسة. ولسحب موافقتك على كل استخدام لبياناتك الصحية، راسلنا. عندها نتوقف عن استخدامها، ولذلك لا يمكن أن تستمر الجلسات مع MindWell. ويبقى ما تم قبل ذلك قانونيًا.",
+        "لا يوجد زر لهذه الطلبات بعد. راسلنا من صفحة الدعم، موضوع «الخصوصية»، وسننفذ الطلب يدويًا. سنتأكد من أنك صاحب الطلب ونرد خلال 6 أيام عمل. قد يلزمنا القانون بالاحتفاظ ببعض السجلات، وفي هذه الحالة سنخبرك بها وبالسبب.",
+        "إذا لم تكن راضيًا، يمكنك تقديم شكوى إلى مركز حماية البيانات الشخصية في مصر."
+      ] },
+      { "id": "children", "title": "10. الأطفال", "body": [
+        "إذا كان عمرك أقل من 18 عامًا فلا تنشئ حسابًا بنفسك. يجب أن يتواصل معنا أحد والديك أو ولي أمرك أولًا.",
+        "[للمحامي: تأكيد السن، وكيف يعطي ولي الأمر موافقته.]"
+      ] },
+      { "id": "cookies", "title": "11. ملفات تعريف الارتباط", "body": [
+        "يستخدم MindWell ملف تعريف ارتباط واحدًا يبقيك مسجل الدخول. ويتذكر متصفحك أيضًا لغتك، والألوان الفاتحة أو الداكنة، وإجابات التسجيل حتى تنتهي منه أو تغلق علامة التبويب. لا توجد ملفات للإعلانات أو التتبع."
+      ] },
+      { "id": "changes", "title": "12. التغييرات", "body": [
+        "عندما تتغير هذه السياسة تغييرًا مهمًا، نطلب منك قراءتها والموافقة عليها من جديد."
+      ] }
+    ]
+  }
+}

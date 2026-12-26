@@ -1,5 +1,6 @@
 
 import { z } from "zod";
+import { consentSchema } from "../services/consent.js";
 
 const isoDate = z
   .string()
@@ -16,8 +17,6 @@ export const registerProfileSchema = z
     // Patient
     supportPreferences: z.array(z.enum(["Phobias", "Anxiety", "Other"])).max(3).optional(),
     shareDataWithTherapist: z.boolean().optional(),
-    acceptedTerms: z.literal(true, { message: "You must accept the Terms of Use" }),
-    acceptedPrivacy: z.literal(true, { message: "You must accept the Privacy Policy" }),
     // Therapist
     hasVrHeadset: z.boolean().optional(),
     clinicAddress: z.string().trim().min(3).max(300).optional(),
@@ -54,6 +53,9 @@ export const registerSchema = z
       ),
 
     role: z.enum(["PATIENT", "THERAPIST"]),
+
+    // Without it there is no account.
+    consent: consentSchema,
 
     // Answers from the sign-up steps. Optional so older API clients keep working.
     profile: registerProfileSchema.optional(),

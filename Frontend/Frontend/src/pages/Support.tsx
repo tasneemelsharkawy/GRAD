@@ -53,6 +53,7 @@ export default function Support() {
               <label><span>{tr("Topic")}</span><select value={topic} onChange={(e) => setTopic(e.target.value)}>{TOPICS.map((t) => <option key={t} value={t}>{tr(t)}</option>)}</select></label>
               <label><span>{tr("Message")}</span><textarea rows={5} value={message} maxLength={3000} onChange={(e) => setMessage(e.target.value)} required /></label>
               <p className="support__note">{tr("Please don't include medical details here. For anything about your therapy, talk to your therapist.")}</p>
+              <p className="support__note"><a href="/privacy" target="_blank" rel="noopener">{tr("Privacy Policy")}</a> · <a href="/terms" target="_blank" rel="noopener">{tr("Terms of Use")}</a></p>
               {error && <div className="support__error" role="alert">{error}</div>}
               <button className="button button--primary" disabled={busy}>{busy ? tr("Sending…") : tr("Send message")}</button>
             </form>

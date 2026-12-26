@@ -205,6 +205,8 @@
 :root[data-theme="light"] .mw-consent-list strong { color: #1f1a2e; }
 :root[data-theme="light"] .mw-consent-list small { color: #5f5a6e; }
 :root[data-theme="light"] .mw-consent-list > p { color: #5b47b8; }
+:root[data-theme="light"] .mw-consent-list a { color: #5b47b8; }
+:root[data-theme="light"] .mw-consent-list .mw-consent-draft { border-color: #d9b05a; background: #fdf3da; color: #5f4508; }
 :root[data-theme="light"] .mw-upload { border-color: #b9a8e6; background: #faf8fe; color: #4a4560; }
 :root[data-theme="light"] .mw-role-card { border-color: #ddd5ec; background: linear-gradient(112deg, #ffffff, #f3eefc); color: #26222f; }
 :root[data-theme="light"] .mw-role-card:hover { border-color: #8c6cf0; }

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ConsentBoxes, MISSING_CONSENT, agreedToAll, consentBody } from "../components/Consent";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import { Link, navigate, usePath } from "../lib/router";
 import logo from "../assets/icons/logo.svg";
@@ -164,7 +165,7 @@ function SignUp() {
 type SignupDraft = {
   role?: "PATIENT" | "THERAPIST"; gender?: string; firstName?: string; lastName?: string; dob?: string;
   interests?: string[]; hasVr?: string; clinic?: string; licenseNumber?: string;
-  terms?: boolean; privacy?: boolean; shareData?: boolean;
+  terms?: boolean; privacy?: boolean; healthData?: boolean; shareData?: boolean;
 };
 const DRAFT_KEY = "mindwell_signup_draft";
 function readDraft(): SignupDraft { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "{}"); } catch { return {}; } }
@@ -219,19 +220,18 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
   const [files, setFilesState] = useState<SignupFiles>(pendingFiles);
   const setFiles = (patch: SignupFiles) => setFilesState(old => { const next = { ...old, ...patch }; pendingFiles = next; return next; });
   const finish = async () => {
-    if (!draft.terms || !draft.privacy) { setError(tr("Please agree to the Terms of Use and Privacy Policy to continue.")); return; }
+    if (!agreedToAll(draft, patient)) { setError(tr(MISSING_CONSENT)); return; }
     if (!pendingCredentials) { setError(tr("Your sign-up session has expired. Please enter your email and password again.")); return; }
     setSubmitting("account"); setError("");
     try {
       const profile = {
-        acceptedTerms: true, acceptedPrivacy: true,
         ...(draft.gender ? { gender: draft.gender } : {}),
         ...(draft.dob ? { dateOfBirth: draft.dob } : {}),
         ...(patient
           ? { supportPreferences: draft.interests ?? [], shareDataWithTherapist: Boolean(draft.shareData) }
           : { hasVrHeadset: draft.hasVr === "Yes", ...(draft.clinic?.trim() ? { clinicAddress: draft.clinic.trim() } : {}), ...(draft.licenseNumber?.trim() ? { licenseNumber: draft.licenseNumber.trim() } : {}) }),
       };
-      const created = await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role, profile }) as { devVerificationUrl?: string; documentsTicket?: string };
+      const created = await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role, consent: consentBody(patient), profile }) as { devVerificationUrl?: string; documentsTicket?: string };
       devLinkFromSignUp = created.devVerificationUrl ?? "";
       // Therapists: send the certificate and the national ID now. If that fails, the account still exists and the
       // documents can be uploaded under Verification after signing in.
@@ -276,7 +276,9 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     <small id={dobHintId}>{draft.dob ? new Date(`${draft.dob}T12:00:00`).toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : tr("Type it, for example 21/04/1995, or pick it from the calendar.")}</small>
     {calendarOpen && <div id={calendarId} className="mw-calendar" role="dialog" aria-label={tr("Choose date of birth")} onKeyDown={onCalendarKey}><div className="mw-calendar-head"><button type="button" aria-label={tr("Previous month")} onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>‹</button><div className="mw-calendar-selects"><select aria-label={tr("Month")} value={calendarMonth.getMonth()} onChange={e => setCalendarMonth(m => new Date(m.getFullYear(), Number(e.target.value), 1))}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m} disabled={calendarMonth.getFullYear() === today.getFullYear() && m > today.getMonth()}>{new Date(2000, m, 1).toLocaleDateString(locale(), { month: "short" })}</option>)}</select><select aria-label={tr("Year")} value={calendarMonth.getFullYear()} onChange={e => setCalendarMonth(m => { const year = Number(e.target.value); const month = year === today.getFullYear() ? Math.min(m.getMonth(), today.getMonth()) : m.getMonth(); return new Date(year, month, 1); })}>{Array.from({ length: 101 }, (_, i) => today.getFullYear() - i).map(year => <option key={year} value={year}>{year}</option>)}</select></div><button type="button" aria-label={tr("Next month")} disabled={calendarMonth.getFullYear() === today.getFullYear() && calendarMonth.getMonth() >= today.getMonth()} onClick={() => setCalendarMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>›</button></div><div className="mw-calendar-grid mw-calendar-weekdays">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(day => <span key={day}>{tr(day)}</span>)}</div><div className="mw-calendar-grid">{calendarCells.map((day, i) => { const valid = day > 0 && day <= daysInMonth; const date = valid ? new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day) : null; const value = date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}` : ""; const isFuture = !!date && date > today; const isSelected = value === draft.dob; return <button key={i} type="button" className={`${valid ? "" : "is-empty"} ${isSelected ? "is-selected" : ""}`} disabled={!valid || isFuture} aria-pressed={isSelected} aria-label={date ? date.toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : undefined} onClick={() => { pickDob(value); closeCalendar(); }}>{valid ? day : ""}</button>; })}</div></div>}
   </div></div>;
-  const consent = <div className="mw-consent-list"><label><input type="checkbox" checked={!!draft.terms} onChange={e => update({ terms: e.target.checked })}/><span><strong>{tr("I agree to the Terms of Use")}</strong><small>{tr("Required")}</small></span></label><label><input type="checkbox" checked={!!draft.privacy} onChange={e => update({ privacy: e.target.checked })}/><span><strong>{tr("I agree to the Privacy Policy")}</strong><small>{tr("Required")}</small></span></label><label><input type="checkbox" checked={!!draft.shareData} onChange={e => update({ shareData: e.target.checked })}/><span><strong>{tr("Share my data with my therapist")}</strong><small>{tr("Optional")} · {tr("change later in Privacy and data")}</small></span></label><p>{tr("Read the Terms of Use")} · {tr("Privacy Policy")}</p></div>;
+  const consent = <ConsentBoxes patient={patient} agreed={draft} onChange={patch => { setError(""); update(patch); }}>
+    {patient && <label><input type="checkbox" checked={!!draft.shareData} onChange={e => update({ shareData: e.target.checked })}/><span><strong>{tr("Also show my therapist my gender, date of birth and what brings me here")}</strong><small>{tr("Optional")} · {tr("you can change this later in your profile")}</small></span></label>}
+  </ConsentBoxes>;
   if (patient) {
     if (step === 1) { title = tr("Choose your gender"); subtitle = tr("Select an option to get started."); form = genderChoices; }
     if (step === 2) { title = tr("What’s your name?"); subtitle = tr("Enter your first and last name."); form = nameFields; }

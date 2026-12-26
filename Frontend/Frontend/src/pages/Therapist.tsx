@@ -367,6 +367,8 @@ function Settings({ user }: { user: SessionUser }) {
           <div>
             <section><h2 className="th-section-label">{tr("SUPPORT")}</h2><ul className="th-settings-list">
               <SettingsRow icon={<HelpIcon />} label={tr("Help and support")} href="/support" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Privacy Policy")} href="/privacy" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Terms of Use")} href="/terms" />
               <SettingsRow icon={<SignOutIcon />} label={signOut.busy ? tr("Signing out…") : tr("Sign out")} onClick={signOut.run} danger />
             </ul></section>
             <TwoStepForm user={user} />

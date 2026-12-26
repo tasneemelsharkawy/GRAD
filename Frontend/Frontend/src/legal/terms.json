@@ -1,0 +1,86 @@
+{
+  "en": {
+    "title": "Terms of Use",
+    "intro": "These are the rules for using MindWell. Please read them before you create an account.",
+    "sections": [
+      { "id": "what", "title": "1. What MindWell is", "body": [
+        "MindWell helps licensed therapists plan and guide sessions in virtual reality (VR). It doesn't diagnose, and it doesn't replace a doctor or a therapist. We can't promise a result.",
+        "MindWell is offered by [legal name of the clinic or company], [address]."
+      ] },
+      { "id": "emergency", "title": "2. Not for emergencies", "body": [
+        "Nobody watches MindWell around the clock. If you or somebody else is in danger, call your local emergency number, in Egypt 123 for an ambulance or 122 for the police. The Support page shows where to find a crisis line."
+      ] },
+      { "id": "who", "title": "3. Who may use it", "body": [
+        ["Patients aged 18 or over who work with a therapist on MindWell. For younger people, a parent or guardian must contact us first.", "Therapists aged 18 or over with a valid licence, after we have checked it."],
+        "[For the lawyer: confirm the age, and which licences therapists need.]"
+      ] },
+      { "id": "account", "title": "4. Your account", "body": [
+        ["Give correct information and keep it up to date.", "Keep your password secret, and use the account only yourself.", "Tell us at once if somebody else may have used it."]
+      ] },
+      { "id": "vr", "title": "5. Safety in VR", "body": [
+        "VR can cause dizziness, nausea or strong fear, and you can't see the room around you.",
+        ["Before a session, tell your therapist about epilepsy or seizures, heart problems, pregnancy, balance problems, claustrophobia, panic attacks, or anything else that worries you.", "Use the headset only when your therapist is guiding you.", "You can stop at any time, without giving a reason: hold the left menu button for one second, tell your therapist, or take the headset off.", "Wait until you feel well before you drive."]
+      ] },
+      { "id": "therapists", "title": "6. For therapists", "body": [
+        ["You are responsible for the treatment. Suggestions in MindWell come from fixed rules. Check them and decide yourself.", "Before the first VR session, get the patient's written consent to it and check for health risks. The checklist in MindWell doesn't replace either.", "Stay with the patient during the whole session, and keep the space around them clear.", "Open only the records you need, and keep them confidential.", "Tell us at once if your licence ends or is suspended, or if you lose a headset."]
+      ] },
+      { "id": "not-allowed", "title": "7. What isn't allowed", "body": [
+        ["Pretending to be somebody else, or giving false qualifications.", "Trying to see other people's data or to get around the security.", "Disturbing the service, or copying it without permission."]
+      ] },
+      { "id": "suspension", "title": "8. Suspending and closing an account", "body": [
+        "We may suspend an account that breaks these terms or puts somebody at risk. We tell you why, unless the law or somebody's safety prevents it. If you want to close your account, write to us on the Support page. The Privacy Policy explains what happens to your data."
+      ] },
+      { "id": "availability", "title": "9. Interruptions and responsibility", "body": [
+        "MindWell can be interrupted, for example for maintenance or when the internet fails. Therapists need a plan for continuing without it.",
+        "[For the lawyer: responsibility and its limits under Egyptian law.]",
+        "Nothing in these terms takes away rights that the law gives you."
+      ] },
+      { "id": "changes", "title": "10. Changes and law", "body": [
+        "When these terms change in a way that matters, we ask you to read them and agree again.",
+        "[For the lawyer: which law and courts apply, and that the Arabic text decides if the two languages differ.]"
+      ] }
+    ]
+  },
+  "ar": {
+    "title": "شروط الاستخدام",
+    "intro": "هذه هي قواعد استخدام MindWell. يُرجى قراءتها قبل إنشاء حساب.",
+    "sections": [
+      { "id": "what", "title": "1. ما هو MindWell", "body": [
+        "يساعد MindWell المعالجين المرخصين على تخطيط جلسات الواقع الافتراضي وإدارتها. وهو لا يشخّص الحالات ولا يغني عن الطبيب أو المعالج. ولا يمكننا أن نعد بنتيجة معينة.",
+        "يقدم MindWell [الاسم القانوني للعيادة أو الشركة]، [العنوان]."
+      ] },
+      { "id": "emergency", "title": "2. ليس لحالات الطوارئ", "body": [
+        "لا أحد يتابع MindWell على مدار الساعة. إذا كنت أنت أو أي شخص آخر في خطر، فاتصل برقم الطوارئ المحلي، وفي مصر 123 للإسعاف أو 122 للشرطة. وتوضح صفحة الدعم أين تجد خطًا للمساعدة في الأزمات."
+      ] },
+      { "id": "who", "title": "3. من يمكنه استخدامه", "body": [
+        ["المرضى من سن 18 عامًا فأكثر الذين يعملون مع معالج على MindWell. ولمن هم أصغر، يجب أن يتواصل معنا أحد الوالدين أو ولي الأمر أولًا.", "المعالجون من سن 18 عامًا فأكثر الحاصلون على ترخيص سارٍ، بعد أن نتحقق منه."],
+        "[للمحامي: تأكيد السن، والتراخيص المطلوبة من المعالجين.]"
+      ] },
+      { "id": "account", "title": "4. حسابك", "body": [
+        ["قدّم معلومات صحيحة وحافظ على تحديثها.", "حافظ على سرية كلمة مرورك، ولا تدع أحدًا غيرك يستخدم الحساب.", "أخبرنا فورًا إذا احتمل أن شخصًا آخر قد استخدمه."]
+      ] },
+      { "id": "vr", "title": "5. السلامة في الواقع الافتراضي", "body": [
+        "قد يسبب الواقع الافتراضي دوارًا أو غثيانًا أو خوفًا شديدًا، ولن ترى الغرفة من حولك.",
+        ["قبل الجلسة، أخبر معالجك إذا كان لديك صرع أو نوبات، أو مشكلات في القلب، أو حمل، أو مشكلات في التوازن، أو خوف من الأماكن المغلقة، أو نوبات هلع، أو أي شيء آخر يقلقك.", "لا تستخدم النظارة إلا عندما يكون معالجك مرافقًا لك.", "يمكنك التوقف في أي وقت دون ذكر سبب: اضغط مطولًا على زر القائمة الأيسر لمدة ثانية واحدة، أو أخبر معالجك، أو اخلع النظارة.", "انتظر حتى تشعر أنك بخير قبل أن تقود السيارة."]
+      ] },
+      { "id": "therapists", "title": "6. للمعالجين", "body": [
+        ["أنت المسؤول عن العلاج. الاقتراحات في MindWell تأتي من قواعد ثابتة. راجعها واتخذ القرار بنفسك.", "قبل أول جلسة واقع افتراضي، احصل على موافقة المريض المكتوبة عليها وتحقق من المخاطر الصحية. قائمة التحقق في MindWell لا تغني عن أي منهما.", "ابقَ مع المريض طوال الجلسة، وأبقِ المكان حوله خاليًا.", "لا تفتح إلا السجلات التي تحتاجها، وحافظ على سريتها.", "أخبرنا فورًا إذا انتهى ترخيصك أو أُوقف، أو إذا فقدت نظارة."]
+      ] },
+      { "id": "not-allowed", "title": "7. ما هو غير مسموح", "body": [
+        ["انتحال شخصية أخرى أو تقديم مؤهلات غير صحيحة.", "محاولة الاطلاع على بيانات الآخرين أو تجاوز إجراءات الأمان.", "تعطيل الخدمة أو نسخها دون إذن."]
+      ] },
+      { "id": "suspension", "title": "8. إيقاف الحساب وإغلاقه", "body": [
+        "يجوز لنا إيقاف أي حساب يخالف هذه الشروط أو يعرّض أحدًا للخطر. ونخبرك بالسبب، إلا إذا منع القانون ذلك أو كان فيه خطر على سلامة أحد. إذا أردت إغلاق حسابك فراسلنا من صفحة الدعم. وتوضح سياسة الخصوصية ما يحدث لبياناتك."
+      ] },
+      { "id": "availability", "title": "9. الانقطاع والمسؤولية", "body": [
+        "قد ينقطع MindWell، مثلًا بسبب الصيانة أو انقطاع الإنترنت. ويحتاج المعالجون إلى خطة للمتابعة من دونه.",
+        "[للمحامي: المسؤولية وحدودها وفقًا للقانون المصري.]",
+        "لا شيء في هذه الشروط ينتقص من الحقوق التي يمنحك إياها القانون."
+      ] },
+      { "id": "changes", "title": "10. التغييرات والقانون", "body": [
+        "عندما تتغير هذه الشروط تغييرًا مهمًا، نطلب منك قراءتها والموافقة عليها من جديد.",
+        "[للمحامي: القانون والمحاكم المختصة، وأن النص العربي هو المرجع إذا اختلفت اللغتان.]"
+      ] }
+    ]
+  }
+}

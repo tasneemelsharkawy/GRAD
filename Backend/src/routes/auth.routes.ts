@@ -11,6 +11,7 @@ import {
   logout,
   me,
   changePassword,
+  giveConsent,
 } from "../controllers/auth.controller.js";
 
 import {
@@ -67,6 +68,8 @@ router.get("/me", authenticate, me);
 
 // Like /me, but answers { user: null } instead of 401 when nobody is signed in (used on page load).
 router.get("/session", (req, res, next) => (readCookie(req, SESSION_COOKIE) ? authenticate(req, res, next) : res.json({ user: null })), me);
+
+router.post("/consent", authenticate, giveConsent);
 
 router.post("/change-password", authenticate, changePasswordRateLimiter, changePassword);
 
