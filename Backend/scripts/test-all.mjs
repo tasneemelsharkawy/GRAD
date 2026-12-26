@@ -27,4 +27,6 @@ for (const [name, cwd, command] of steps) {
   if (spawnSync(command, { cwd, env, shell: true, stdio: "inherit" }).status !== 0) failed.push(name); // go on, to show everything at once
 }
 console.log(failed.length ? `\nFAILED: ${failed.join("; ")}` : "\nEverything passed. Not covered here: the Unity EditMode tests and the test on a headset (docs/TESTING.md).");
+// On GitHub this puts the failed steps on the page of the run, where they can be read without the log.
+if (process.env.GITHUB_ACTIONS) for (const name of failed) console.log(`::error title=Failed::${name}`);
 process.exit(failed.length ? 1 : 0);
