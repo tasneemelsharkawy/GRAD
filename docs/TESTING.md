@@ -47,6 +47,7 @@ nobody can add a private field to an answer by accident.
 | `suggestions.test.ts` | Scene suggestions |
 | `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks |
 | `review.test.ts` | Safety review, help after a high rating, replay, feature switches |
+| `assistant.test.ts` | The AI assistant with a stand-in for the model: what it may see, what the server lets through, failures. It does not measure how good a model is |
 | `security.test.ts` | Headers, two-step sign-in, logs without personal data |
 | `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |
 | `limits.test.ts` | Too many requests are refused, and never stand in the way of the emergency stop |

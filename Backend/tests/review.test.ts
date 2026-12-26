@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { ago, call, live, ok, prisma, s, setUp, tearDown, u } from "./helpers.js";
 
 const { reviewFinishedSessions, safetyReasons } = await import("../src/services/safetyReview.js");
-const { FLAGS, flagOn } = await import("../src/services/flags.js");
+const { FLAGS, flagOn, setFlag } = await import("../src/services/flags.js");
 const { syncSceneCatalog } = await import("../src/services/scenes.js");
 const { crisisThreshold } = await import("../src/services/crisis.js");
 const { getAssistantProvider } = await import("../src/services/assistant/index.js");
@@ -132,14 +132,15 @@ test("feature switches: a scene can be switched off with a reason, by administra
   ok(await call("POST", "/api/sessions", { as: u.doc, body: plan }), 201);
 });
 
-test("feature switches: AI stays off, and in production no scene is on without a decision", async () => {
+test("feature switches: in production AI stays off, and no scene is on without a decision", async () => {
   const on = { enabled: true, reason: "Trying to switch it on" };
-  assert.equal((await call("PUT", "/api/admin/flags/ai.assistant", { as: u.admin, body: on })).body.code, "FEATURE_NOT_READY");
   assert.equal((await call("PUT", "/api/admin/flags/scene.acrophobia-heights", { as: u.admin, body: on })).body.code, "FEATURE_NOT_READY");
+  process.env.NODE_ENV = "production";
+  try { await assert.rejects(setFlag({ id: u.admin.id, role: "ADMIN" }, "ai.assistant", true, on.reason), { code: "FEATURE_NOT_READY" }); } finally { process.env.NODE_ENV = "test"; }
   // Not even a row written straight into the table switches it on.
   await prisma.featureFlag.create({ data: { key: "ai.assistant", enabled: true, reason: "By hand" } });
-  assert.equal(await flagOn("ai.assistant"), false);
-  assert.equal(await getAssistantProvider(), null);
+  process.env.NODE_ENV = "production";
+  try { assert.equal(await flagOn("ai.assistant"), false); assert.equal(await getAssistantProvider(), null); } finally { process.env.NODE_ENV = "test"; }
   await prisma.featureFlag.deleteMany();
   process.env.NODE_ENV = "production";
   try { for (const f of FLAGS) assert.equal(await flagOn(f.key), false, f.key); } finally { process.env.NODE_ENV = "test"; }

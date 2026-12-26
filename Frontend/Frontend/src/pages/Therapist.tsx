@@ -21,7 +21,7 @@ import type { ExposurePreferences, Gate, Recommendation } from "../lib/clinical"
 import { ApprovalsPage, PatientProgressPanel, ProgressPage } from "./TherapistProgress";
 import type { PatientProgressRow } from "./TherapistProgress";
 import { BellIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloseIcon, GlobeIcon, HelpIcon, PersonIcon, SearchIcon, ShieldIcon, SignOutIcon, VrIcon } from "../components/TherapistIcons";
-import { formatSeconds, fromTo, locale, tr } from "../lib/i18n";
+import { formatSeconds, fromTo, locale, tr, trServer } from "../lib/i18n";
 
 type Verification = "INCOMPLETE" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";
 type PatientRow = { linkId: string; status: "PENDING" | "ACTIVE"; requestedAt: string; patientId: string | null; patientCode: string | null; name: string | null; nextSession: { scheduledAt: string; sceneName: string | null } | null; lastSessionAt: string | null; completedSessions: number };
@@ -48,6 +48,20 @@ function VerificationBanner({ status }: { status: Verification }) {
 /* ================================================================== workspace */
 
 type Dashboard = { verificationStatus: Verification; stats: { sessionsToday: number; activePatients: number; pendingRequests: number; completedThisMonth: number }; today: TherapySession[]; upcoming: TherapySession[]; approvals: { recommendations: number; reports: number; commands: number; total: number }; patientProgress: PatientProgressRow[]; unfinished: TherapySession[] };
+
+function AssistantCard() {
+  const configured = useApi<{ configured: boolean }>("/assistant/status").data?.configured ?? false;
+  return (
+    <section className="th-panel th-panel--auto" aria-labelledby="ai-title">
+      <div className="th-panel-head"><h2 id="ai-title">{tr("✦ AI scene assistant")}</h2><span className="th-tag">{configured ? tr("You approve every change") : tr("Coming soon")}</span></div>
+      {configured ? <p className="th-muted">{tr("During a session, write an instruction like “Move the patient further away from the pool”. The assistant suggests scene changes, and nothing reaches the VR headset until you approve them.")}</p> : <>
+        <p className="th-muted">{tr("The assistant will turn instructions like “Move the patient further away from the pool” into scene changes that you approve before they reach the VR headset.")}</p>
+        <p className="th-muted">{tr("It isn't connected yet. Recommendations for the next session are calculated by fixed rules from the patient's results, and they always wait for your approval.")}</p>
+      </>}
+      <Link className="th-button th-button--primary" href="/therapist/sessions/new">{tr("Plan a VR session")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
+    </section>
+  );
+}
 
 function Workspace({ user }: { user: SessionUser }) {
   const dayStart = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }, []);
@@ -93,12 +107,7 @@ function Workspace({ user }: { user: SessionUser }) {
               </section>
               <div className="th-stack-col">
               <PatientProgressPanel rows={data.patientProgress} />
-              <section className="th-panel th-panel--auto" aria-labelledby="ai-title">
-                <div className="th-panel-head"><h2 id="ai-title">{tr("✦ AI scene assistant")}</h2><span className="th-tag">{tr("Coming soon")}</span></div>
-                <p className="th-muted">{tr("The assistant will turn instructions like “Move the patient further away from the pool” into scene changes that you approve before they reach the VR headset.")}</p>
-                <p className="th-muted">{tr("It isn't connected yet. Recommendations for the next session are calculated by fixed rules from the patient's results, and they always wait for your approval.")}</p>
-                <Link className="th-button th-button--primary" href="/therapist/sessions/new">{tr("Plan a VR session")}{" "}<span className="arrow" aria-hidden="true">→</span></Link>
-              </section>
+              <AssistantCard />
               </div>
             </div>
           </>
@@ -720,7 +729,7 @@ function ApprovedPlan({ session, onApplied }: { session: TherapySession; onAppli
 /* ================================================================== session workspace */
 
 type SessionEvent = { id: string; source: string; type: string; payload: Record<string, unknown> | null; createdAt: string };
-type Command = { id: string; origin: string; instruction: string | null; changes: { parameter: string; value: unknown; previous: unknown }[]; status: string; createdAt: string; failureReason: string | null };
+type Command = { id: string; origin: string; instruction: string | null; changes: { parameter: string; value: unknown; previous: unknown; harder?: boolean }[]; status: string; createdAt: string; failureReason: string | null };
 
 const EVENT_TEXT: Record<string, string> = {
   "session.created": "Session created", "session.started": "Session started", "session.completed": "Session completed", "session.cancelled": "Session cancelled",
@@ -946,7 +955,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
 
             {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} unanswered={unanswered} onDismiss={(id) => setDismissed((d) => [...d, id])} onSent={commands.reload} />}
 
-            {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} />}
+            {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED"} onProposed={commands.reload} />}
 
             {s.status === "COMPLETED" && <SessionReplay sessionId={sessionId} describe={eventText} />}
 
@@ -1183,7 +1192,7 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
       {proposals.map((c) => (
         <div key={c.id} className="cl-gate-note" role="group" aria-label={tr("Change proposed by the assistant")}>
           <strong>{tr("Change proposed by the assistant")}</strong>{c.instruction && <p dir="auto">{c.instruction}</p>}
-          <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}</li>)}</ul>
+          <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}{x.harder && <>{" "}<strong className="cl-raise">{tr("Raises exposure")}</strong></>}</li>)}</ul>
           <div className="th-actions">
             <button type="button" className="th-button th-button--primary th-button--small" disabled={!connected || busy} onClick={() => decide(`/${c.id}/approve`)}>{tr("Approve and send")}</button>
             <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => { setEdits(Object.fromEntries(c.changes.map((x) => [x.parameter, x.value as number]))); setChanging(c.id); }}>{tr("Change it")}</button>
@@ -1218,18 +1227,22 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
   );
 }
 
-function AssistantPanel({ sessionId, hasScene, sceneSlug }: { sessionId: string; hasScene: boolean; sceneSlug?: string }) {
+function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { sessionId: string; hasScene: boolean; sceneSlug?: string; live: boolean; onProposed: () => Promise<unknown> }) {
   const status = useApi<{ configured: boolean; provider: string | null }>("/assistant/status");
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<{ from: "you" | "system"; text: string }[]>([]);
   const configured = status.data?.configured ?? false;
+  const ready = configured && live && hasScene;
   async function send(event: FormEvent) {
     event.preventDefault();
-    const instruction = text.trim(); if (instruction.length < 3) return;
+    const instruction = text.trim(); if (instruction.length < 3 || !ready) return;
     setMessages((m) => [...m, { from: "you", text: instruction }]); setText(""); setBusy(true);
     try {
-      const r = await api<{ result: { kind: string; message?: string; summary?: string } }>(`/sessions/${sessionId}/assistant`, { body: { instruction } });
-      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? tr("Proposed: {0}. Approve it under “Adjust the scene”.", [r.result.summary]) : r.result.message ?? "" }]);
+      const r = await api<{ result: { kind: string; message?: string } }>(`/sessions/${sessionId}/assistant`, { body: { instruction } });
+      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? tr("There is a suggestion. Check it and decide under “Adjust the scene”.")
+        // A question comes from the model, already in the language of the instruction. Refusals are fixed texts.
+        : r.result.kind === "clarification" ? r.result.message ?? "" : trServer(r.result.message ?? "") }]);
+      if (r.result.kind === "proposal") await onProposed();
     } catch (err) {
       setMessages((m) => [...m, { from: "system", text: errorMessage(err) }]);
     } finally { setBusy(false); }
@@ -1238,15 +1251,18 @@ function AssistantPanel({ sessionId, hasScene, sceneSlug }: { sessionId: string;
     <section className="th-panel th-panel--auto th-assistant" aria-labelledby="assistant-title">
       <div className="th-panel-head"><h2 id="assistant-title">{tr("✦ AI scene assistant")}</h2><span className="th-tag">{configured ? tr("You approve every change") : tr("Coming soon")}</span></div>
       {!configured && <p className="th-muted">{tr("The AI assistant isn't connected yet. When it is, it will turn your instructions into scene changes that you review and approve before anything reaches the headset. Until then, no AI responses are shown and nothing is sent.")}</p>}
+      {configured && !live && <p className="th-muted">{tr("The assistant works during a session in progress, while the headset is connected.")}</p>}
+      {configured && <p className="th-fineprint">{tr("Don't write the patient's name or anything else that identifies them. The assistant can be wrong: check every suggestion.")}</p>}
       <div className="th-chat" aria-live="polite">
         {messages.length === 0 && <p className="th-fineprint">{tr("Examples of instructions it will understand:")}</p>}
         {messages.length === 0 && <div className="th-chip-row">{(EXAMPLES[sceneSlug ?? ""] ?? []).map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(tr(e))}>{tr(e)}</button>)}</div>}
-        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindWell:")}{" "}</strong>}{m.text}</p>)}
+        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindWell:")}{" "}</strong>}<span dir="auto">{m.text}</span></p>)}
+        {busy && <p className="th-fineprint">{tr("The assistant is working on it. You can keep using the controls.")}</p>}
       </div>
       <form className="th-chat-form" onSubmit={send}>
         <label className="th-sr" htmlFor="assistant-input">{tr("Instruction for the AI scene assistant")}</label>
-        <input id="assistant-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={hasScene ? tr("Ask the assistant to change the scene…") : tr("Choose a scene first")} disabled={busy || !hasScene} />
-        <button className="th-button th-button--primary th-button--small" disabled={busy || !hasScene || text.trim().length < 3}>{busy ? "…" : tr("Send")}</button>
+        <input id="assistant-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={hasScene ? tr("Ask the assistant to change the scene…") : tr("Choose a scene first")} disabled={busy || !ready} />
+        <button className="th-button th-button--primary th-button--small" disabled={busy || !ready || text.trim().length < 3}>{busy ? "…" : tr("Send")}</button>
       </form>
     </section>
   );
