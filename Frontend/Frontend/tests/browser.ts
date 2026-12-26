@@ -73,12 +73,24 @@ export async function openBrowser() {
       go: async (to: string) => { await send("Page.navigate", { url: origin + to }, sessionId); await until(() => run("document.readyState === 'complete' && document.querySelector('#root')?.childElementCount > 0"), `${to} to open`); },
       sees: (words: string, ms?: number) => until(async () => (await text()).toLowerCase().includes(words.toLowerCase()), `"${words}"`, ms),
       gone: (words: string) => until(async () => !(await text()).toLowerCase().includes(words.toLowerCase()), `"${words}" to go away`),
-      /** A real mouse click in the middle of the element, so something lying on top of it makes the test fail. */
+      /**
+       * A real mouse click in the middle of the element, so something lying on top of it makes the test fail.
+       * If the page moved in the last moment, the click lands beside the element. That is noticed and the click repeated;
+       * one that arrived is never repeated, so a button that doesn't work still makes the test fail.
+       */
       click: async (words: string) => {
         const find = `(${FIND})(${JSON.stringify(words)}, "click")`;
-        // While the page is still loading, things move: click only when the element stands still.
-        const spot = await until(() => run(`(async () => { const e = ${find}; if (!e || e.disabled) return null; e.scrollIntoView({ block: "center" }); const was = e.getClientRects()[0]; await new Promise((r) => setTimeout(r, 150)); const r = e.getClientRects()[0]; if (!r || r.x !== was.x || r.y !== was.y) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return top && (e.contains(top) || top.contains(e)) ? { x, y } : null; })()`), `"${words}" to click`) as { x: number; y: number };
-        for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 }, sessionId);
+        await until(async () => {
+          // While the page is still loading, things move: click only when the element stands still. The site scrolls smoothly,
+          // so without "instant" it also stands still before the scrolling has begun. A label is as disabled as its box.
+          const spot = await run(`(async () => { const e = ${find}; if (!e || (e.control ?? e).disabled) return null; e.scrollIntoView({ block: "center", behavior: "instant" }); const was = e.getClientRects()[0]; await new Promise((r) => setTimeout(r, 150)); const r = e.getClientRects()[0]; if (!r || r.x !== was.x || r.y !== was.y || (e.control ?? e).disabled) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); if (!top || !e.contains(top)) return null;
+            window.testClick = "missed"; const heard = (event) => { if (e.contains(event.target)) window.testClick = "arrived"; }; window.addEventListener("click", heard, { capture: true, once: true }); return { x, y }; })()`) as { x: number; y: number } | null;
+          if (!spot) return false;
+          for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 }, sessionId);
+          // Nothing to read any more: the click opened another page.
+          for (let i = 0; i < 5; i++) { if (await run("window.testClick").catch(() => undefined) !== "missed") return true; await wait(50); }
+          return false;
+        }, `"${words}" to click`);
       },
       type: async (label: string, value: string) => {
         await until(() => run(`(() => { const e = (${FIND})(${JSON.stringify(label)}, "field"); if (!e) return false; e.focus(); e.select?.(); return document.activeElement === e; })()`), `the field "${label}"`);
