@@ -18,13 +18,13 @@ import { validateConfig, defaultConfig } from "../scenes/catalog.js";
 import type { SceneConfig } from "../scenes/catalog.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { publish, subscribe } from "../services/sessionHub.js";
-import { getAssistantProvider } from "../services/assistant/index.js";
+import { AssistantUnavailable, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData, makesHarder } from "../services/assistant/index.js";
 import { SYSTEM_ACTOR, actorOf, audit, auditView } from "../services/audit.js";
 import { hasActiveLink } from "../services/access.js";
 import { requireFreeTime } from "../services/booking.js";
 import { endSessionNow, revokeHeadsetKey } from "../services/endSession.js";
 import { therapistAway, therapistSeen } from "../services/presence.js";
-import { logError } from "../lib/logger.js";
+import { log, logError } from "../lib/logger.js";
 import { authorizeLevel, createRecommendation, recordAuthorization, refreshOutcome } from "../services/clinical.js";
 import type { Language } from "../services/clinical.js";
 import { exposureLevel, requestedLevel } from "../services/exposure.js";
@@ -633,7 +633,13 @@ const serializeCommand = (c: { id: string; origin: string; instruction: string |
 router.get("/sessions/:id/commands", authorize("THERAPIST"), async (req: AuthRequest, res) => {
   const session = await loadAccessibleSession(req, param(req, "id"));
   const commands = await prisma.sceneCommand.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: "desc" }, take: 50 });
-  res.json({ commands: commands.map(serializeCommand) });
+  // A proposal says which of its changes make the scene harder, so that nobody approves one by mistake.
+  const parameters = session.scene ? sceneParameters(session.scene) : [];
+  const marked = (changes: unknown) => (changes as { parameter: string; value: unknown; previous: unknown }[]).map((c) => {
+    const def = parameters.find((p) => p.key === c.parameter);
+    return { ...c, harder: def ? makesHarder(def, c.previous, c.value) : false };
+  });
+  res.json({ commands: commands.map((c) => serializeCommand(c.status === "PROPOSED" ? { ...c, changes: marked(c.changes) } : c)) });
 });
 
 function requireLiveVr(session: SessionWithRelations) {
@@ -714,6 +720,11 @@ router.post("/sessions/:id/commands/:commandId/:decision", ...therapistOnly, asy
   let authorization: Awaited<ReturnType<typeof authorizeChanges>> = null;
   if (decision !== "reject") {
     requireLiveVr(session);
+    // The therapist judged "from 5 to 7 m". When the scene has moved on, the same value can mean something else.
+    if (decision === "approve") {
+      const now = (session.sceneConfig as SceneConfig | null) ?? (session.scene ? defaultConfig(sceneParameters(session.scene)) : {});
+      if ((command.changes as { parameter: string; previous: unknown }[]).some((c) => (now[c.parameter] ?? null) !== c.previous)) throw conflict("The scene has changed since this was suggested. Ask the assistant again.", "PROPOSAL_OUTDATED");
+    }
     const requested = decision === "modify" ? input.changes! : Object.fromEntries((command.changes as { parameter: string; value: unknown }[]).map((c) => [c.parameter, c.value]));
     changes = buildChanges(session, requested); // validated against the current configuration
     authorization = await authorizeChanges(session, requested, input.overrideReason);
@@ -753,20 +764,43 @@ router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest
     return res.status(503).json({ code: "AI_NOT_CONFIGURED", message: "The AI scene assistant is not connected yet. No change was made." });
   }
   if (!session.scene) throw new HttpError(400, "Choose a scene first", "NO_SCENE");
+  requireLiveVr(session); // otherwise nobody could approve the proposal
+  if (hasPersonalData(instruction, session.patient)) throw new HttpError(400, "Leave out names, numbers and addresses that identify the patient. Nothing was sent to the assistant.", "PERSONAL_DATA");
   const parameters = sceneParameters(session.scene);
-  const currentConfig = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
-  const result = await provider.interpret(instruction, { scene: { slug: session.scene.slug, name: session.scene.name, parameters }, currentConfig, sessionStatus: session.status });
-  if (result.kind !== "proposal") return res.json({ result });
-  const requested = Object.fromEntries(result.changes.map((c) => [c.parameter, c.value]));
-  const validation = validateConfig(parameters, requested, currentConfig);
-  if (!validation.ok) return res.json({ result: { kind: "unsupported", message: validation.errors.join(" ") } });
-  // Proposals always wait for the therapist's approval.
-  const command = await prisma.sceneCommand.create({
-    data: { sessionId: session.id, createdById: req.user!.sub, origin: "AI_ASSISTANT", instruction, changes: buildChanges(session, requested) as Prisma.InputJsonValue, status: "PROPOSED" },
+  const configOf = (row: SessionWithRelations) => (row.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
+  const answer = await provider.interpret(instruction, { scene: { slug: session.scene.slug, name: session.scene.name, parameters }, currentConfig: configOf(session), sessionStatus: session.status })
+    .catch((error: unknown) => {
+      if (!(error instanceof AssistantUnavailable)) throw error;
+      log("warn", "assistant.no_answer", { provider: provider.name, model: provider.model, error });
+      throw new HttpError(503, "The assistant has no suggestion right now. No change was made. Please adjust the scene by hand.", "AI_UNAVAILABLE");
+    });
+  if (answer.kind !== "proposal") return res.json({ result: answer });
+  const modelVersion = await provider.modelVersion();
+  // The model took its time: the session may have ended, the headset may be gone, or the scene may have changed.
+  const now = await loadAccessibleSession(req, session.id);
+  requireLiveVr(now);
+  if (now.sceneId !== session.sceneId) throw conflict("The scene has changed since this was suggested. Ask the assistant again.", "PROPOSAL_OUTDATED");
+  const current = configOf(now);
+  const checked = checkProposal(parameters, current, answer);
+  if ("refusal" in checked) {
+    log("info", "assistant.proposal_discarded", { provider: provider.name, model: provider.model });
+    return res.json({ result: checked.refusal });
+  }
+  const changes = buildChanges(now, checked.changes);
+  const harder = parameters.filter((p) => p.key in checked.changes && makesHarder(p, current[p.key] ?? p.default, checked.changes[p.key])).map((p) => p.key);
+  // Proposals always wait for the therapist's approval. A new one replaces those still waiting.
+  const { command, replaced } = await prisma.$transaction(async (tx) => {
+    const waiting = await tx.sceneCommand.findMany({ where: { sessionId: session.id, status: "PROPOSED" }, select: { id: true } });
+    await tx.sceneCommand.updateMany({ where: { id: { in: waiting.map((c) => c.id) }, status: "PROPOSED" }, data: { status: "EXPIRED", completedAt: new Date() } });
+    const created = await tx.sceneCommand.create({
+      data: { sessionId: session.id, createdById: req.user!.sub, origin: "AI_ASSISTANT", instruction, changes: changes as Prisma.InputJsonValue, status: "PROPOSED" },
+    });
+    await audit(tx, actorOf(req), { action: "command.proposed", entityType: "SceneCommand", entityId: created.id, patientId: session.patientId, metadata: { sessionId: session.id, provider: provider.name, model: provider.model, modelVersion, promptVersion: PROMPT_VERSION, intent: answer.intent, harder, changes } as Prisma.InputJsonValue });
+    return { command: created, replaced: waiting };
   });
-  await audit(prisma, actorOf(req), { action: "command.proposed", entityType: "SceneCommand", entityId: command.id, patientId: session.patientId, metadata: { sessionId: session.id, provider: provider.name, changes: command.changes } as Prisma.InputJsonValue });
+  for (const c of replaced) publish(session.id, { type: "command.updated", command: { id: c.id, status: "EXPIRED" } });
   publish(session.id, { type: "command.updated", command: { id: command.id, status: command.status } });
-  res.status(201).json({ result, command: serializeCommand(command) });
+  res.status(201).json({ result: { kind: "proposal", intent: answer.intent }, command: serializeCommand(command) });
 });
 
 export default router;

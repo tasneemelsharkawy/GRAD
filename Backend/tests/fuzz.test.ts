@@ -29,6 +29,8 @@ console.log(`fuzz: FUZZ_SEED=${seed} FUZZ_RUNS=${RUNS}`);
 
 // Made-up people ask for hundreds of emails, which development prints.
 const print = console.log;
+// Even with an AI model on this computer: made-up requests must not reach it.
+process.env.AI_PROVIDER = "";
 before(async () => { console.log = (...args: unknown[]) => { if (!String(args[0]).includes("[dev email]")) print(...args); }; await setUp(); });
 after(async () => { console.log = print; await tearDown(); await rm(process.env.UPLOAD_DIR!, { recursive: true, force: true }); });
 

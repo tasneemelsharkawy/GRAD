@@ -41,6 +41,7 @@ nobody can add a private field to an answer by accident.
 ## The test files (`Backend/tests`)
 | File | What it covers |
 |---|---|
+| `architecture.test.ts` | Whether code is where [ARCHITECTURE.md](ARCHITECTURE.md) says, above all around the AI |
 | `exposure.test.ts` | The rules for levels, recommendations and reports, without a database |
 | `contract.test.ts` | What Unity and the server must agree on: scenes, settings, event names |
 | `api.test.ts` | Accounts, access, sessions, the headset's connection |
@@ -49,6 +50,7 @@ nobody can add a private field to an answer by accident.
 | `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks |
 | `regressions.test.ts` | One test for each bug found in review: lost stop requests, access after it was withdrawn, sign-in limits, cancelling during the start, double booking |
 | `review.test.ts` | Safety review, help after a high rating, replay, feature switches |
+| `assistant.test.ts` | The AI assistant with a stand-in for the model: what it may see, what the server lets through, failures. It does not measure how good a model is |
 | `security.test.ts` | Headers, two-step sign-in, logs without personal data |
 | `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |
 | `limits.test.ts` | Too many requests are refused, and never stand in the way of the emergency stop |

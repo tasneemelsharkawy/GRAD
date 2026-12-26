@@ -100,11 +100,13 @@ administrator, their own password again and a written reason; the person is told
 [DATA_PROTECTION.md](DATA_PROTECTION.md#signing-in-with-a-second-step).
 
 ## Data for an AI
-No AI is connected and nothing is sent to one. Two switches stand in the way: there is no provider in the code, and the
-feature `ai.assistant` is off. If one is added, it gets the therapist's instruction, the scene's settings and their
-allowed ranges, and never private notes, names or codes ([AI.md](AI.md)). A suggestion changes nothing until the therapist
-approves it. **What remains:** a therapist could type a name into an instruction. Before the feature is switched on, that
-needs a filter or a clear warning, and a contract with the provider about storage and training.
+In production no AI is connected: the code refuses to switch `ai.assistant` on. In development it can use a model on the
+same computer (Ollama); other addresses and cloud models are refused, so nothing leaves the computer. The model gets the
+therapist's instruction, the scene's settings and their allowed ranges, and never private notes, names or codes
+([AI.md](AI.md)). A suggestion changes nothing until the therapist approves it. Instructions with the patient's name, an
+email address or a long number are refused. **What remains:** the filter can't recognise a nickname, a misspelt name or a name
+written in another alphabet than in the account; the page asks therapists to leave names out. Instructions that led to a proposal are stored with
+the session.
 
 ## Not covered here
 A stolen, unlocked laptop with an open session; attacks on the clinic's network; a flood from many computers at once; faults in Unity, the headset's system or the libraries. They need the clinic's own measures.

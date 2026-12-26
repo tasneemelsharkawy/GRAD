@@ -75,7 +75,7 @@ const ownSession = obj({ session: therapistSession });
 const stopped = obj({ ended: flag, status: sessionStatus, endReason, headsetReachable: flag, expiredCommands: num, session: session.optional() });
 const event = obj({ id, sessionId: id, source: z.enum(["THERAPIST", "VR_CLIENT", "SYSTEM"]), type: text, payload: z.unknown(), dedupeKey: textOrNull, createdAt: time });
 const command = obj({
-  id, origin: z.enum(["THERAPIST", "AI_ASSISTANT"]), instruction: textOrNull, changes: list(obj({ parameter: text, value: z.unknown(), previous: z.unknown() })),
+  id, origin: z.enum(["THERAPIST", "AI_ASSISTANT"]), instruction: textOrNull, changes: list(obj({ parameter: text, value: z.unknown(), previous: z.unknown(), harder: flag.optional() })),
   status: z.enum(["PROPOSED", "APPROVED", "REJECTED", "DELIVERED", "UNCONFIRMED", "APPLIED", "FAILED", "EXPIRED"]), createdAt: time, approvedAt: timeOrNull, deliveredAt: timeOrNull, completedAt: timeOrNull, failureReason: textOrNull,
 });
 const oneCommand = obj({ command });
@@ -196,9 +196,9 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "DELETE /api/sessions/:id/vr": { summary: "Disconnect the headset or cancel the code. The scene stays as it is.", answer: ownSession },
     "GET /api/sessions/:id/commands": { summary: "The changes sent in this session and what became of them.", answer: obj({ commands: list(command) }) },
     "POST /api/sessions/:id/commands": { summary: "Send a change to the headset. With `idempotencyKey` (one per click), a repeated request answers with the first command (200) and sends nothing.", body: sessions.postSessionsCommandsBody, status: 201, answer: oneCommand, errors: { ...SCENE, ...STATUS, VR_NOT_CONNECTED: "409", STAGE_GATE_BLOCKED: "409", IDEMPOTENCY_KEY_REUSED: "409" } },
-    "POST /api/sessions/:id/commands/:commandId/:decision": { summary: "`approve`, `modify` (with `changes`) or `reject` a proposal of the assistant.", body: sessions.postSessionsCommandsDecisionBody, answer: oneCommand, errors: { ...SCENE, ...STATUS, VR_NOT_CONNECTED: "409", STAGE_GATE_BLOCKED: "409" } },
-    "GET /api/assistant/status": { summary: "Whether an AI provider is connected (none is).", answer: obj({ configured: flag, provider: textOrNull }) },
-    "POST /api/sessions/:id/assistant": { summary: "Ask the assistant for a proposal. Always `AI_NOT_CONFIGURED` for now.", body: sessions.postSessionsAssistantBody, status: 201, answer: obj({ result: details, command: command.optional() }), errors: { ...STATUS, VR_NOT_CONNECTED: "409", NO_SCENE: "400", AI_NOT_CONFIGURED: "503" } },
+    "POST /api/sessions/:id/commands/:commandId/:decision": { summary: "`approve`, `modify` (with `changes`) or `reject` a proposal of the assistant.", body: sessions.postSessionsCommandsDecisionBody, answer: oneCommand, errors: { ...SCENE, ...STATUS, VR_NOT_CONNECTED: "409", STAGE_GATE_BLOCKED: "409", PROPOSAL_OUTDATED: "409" } },
+    "GET /api/assistant/status": { summary: "Whether the assistant is switched on and has a provider. Never in production.", answer: obj({ configured: flag, provider: textOrNull }) },
+    "POST /api/sessions/:id/assistant": { summary: "Ask the assistant for a proposal (201), a question back or a refusal (200). Development only; elsewhere `AI_NOT_CONFIGURED`.", body: sessions.postSessionsAssistantBody, status: 201, answer: obj({ result: details, command: command.optional() }), errors: { ...STATUS, VR_NOT_CONNECTED: "409", NO_SCENE: "400", PERSONAL_DATA: "400", PROPOSAL_OUTDATED: "409", AI_NOT_CONFIGURED: "503", AI_UNAVAILABLE: "503" } },
   }),
   ...inGroup("Progress, levels and recommendations", {
     "GET /api/therapist/patients/:patientId/progress": { summary: "Sessions, ratings, levels, stop requests, weeks, homework and recommendations of one patient.", answer: details },

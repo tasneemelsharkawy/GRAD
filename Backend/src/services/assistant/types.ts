@@ -1,53 +1,31 @@
-
 import type { ParameterDefinition, SceneConfig } from "../../scenes/catalog.js";
 
-/**
- * Context provided to the AI assistant.
- * Contains the scene definition and its current configuration.
- */
+/** Everything a provider may see (docs/AI.md). Picked field by field; never pass a whole record. */
 export type AssistantContext = {
-  scene: {
-    slug: string;
-    name: string;
-    parameters: ParameterDefinition[];
-  };
+  scene: { slug: string; name: string; parameters: ParameterDefinition[] };
   currentConfig: SceneConfig;
   sessionStatus: string;
 };
 
-/** One proposed change to a scene parameter. */
-export type ProposedChange = {
-  parameter: string;
-  value: number | boolean | string;
-};
+export type ProposedChange = { parameter: string; value: number | boolean | string };
 
-/**
- * Possible results returned by an AI provider.
- */
+/** What the therapist asked for. A proposal may raise the exposure only when this is "harder". */
+export type Intent = "easier" | "harder" | "other";
+
 export type AssistantResult =
-  | {
-      kind: "proposal";
-      summary: string;
-      changes: ProposedChange[];
-    }
-  | {
-      kind: "clarification";
-      message: string;
-    }
-  | {
-      kind: "unsupported";
-      message: string;
-    };
+  | { kind: "proposal"; intent: Intent; changes: ProposedChange[] }
+  | { kind: "clarification"; message: string }
+  | { kind: "unsupported"; message: string };
 
-/**
- * Provider-independent interface.
- * Every AI provider must implement this contract.
- */
+/** The provider is unreachable, too slow, or answered with something unusable. The therapist carries on by hand. */
+export class AssistantUnavailable extends Error {}
+
+/** Provider-independent interface. Every AI provider implements it. */
 export interface SceneAssistantProvider {
   readonly name: string;
-
-  interpret(
-    instruction: string,
-    context: AssistantContext
-  ): Promise<AssistantResult>;
+  readonly model: string;
+  /** Throws AssistantUnavailable when there is no usable answer. */
+  interpret(instruction: string, context: AssistantContext): Promise<AssistantResult>;
+  /** The exact build of the model, for the audit log. Null when it can't be found out. */
+  modelVersion(): Promise<string | null>;
 }
