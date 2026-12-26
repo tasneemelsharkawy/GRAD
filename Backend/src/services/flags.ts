@@ -11,10 +11,12 @@ import { audit, type Actor } from "./audit.js";
  * production every scene starts off, until its test on a real headset is signed (docs/HEADSET_TEST.md). Elsewhere the
  * scenes are on, because that test and the automatic ones need them.
  */
+/** No AI in production until docs/AI.md is done. Named, so that a server without NODE_ENV counts as production. */
+const aiAllowedHere = () => process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
 type Flag = { key: string; label: string; description: string; default: () => boolean; ready: () => boolean };
 
 export const FLAGS: Flag[] = [
-  { key: "ai.assistant", label: "AI scene assistant", description: "Turns a therapist's instruction into a proposal. No AI provider is built in yet, so it can't be switched on.", default: () => false, ready: () => false },
+  { key: "ai.assistant", label: "AI scene assistant", description: "Turns a therapist's instruction into a proposal that the therapist approves. For development only: it can't be switched on in production.", default: () => false, ready: aiAllowedHere },
   ...SCENE_CATALOG.map((scene): Flag => ({
     key: `scene.${scene.slug}`, label: scene.name, description: "Switch it on after its headset test is signed.",
     default: () => process.env.NODE_ENV !== "production" && scene.headsetAvailable !== false, ready: () => scene.headsetAvailable !== false,
@@ -42,7 +44,7 @@ export async function listFlags() {
 export async function setFlag(actor: Actor, key: string, enabled: boolean, reason: string) {
   const flag = known(key);
   if (!flag) throw new HttpError(404, "Feature not found", "NOT_FOUND");
-  if (enabled && !flag.ready()) throw conflict("This feature isn't built yet, so it can't be switched on.", "FEATURE_NOT_READY");
+  if (enabled && !flag.ready()) throw conflict("This feature isn't available here yet, so it can't be switched on.", "FEATURE_NOT_READY");
   await prisma.$transaction(async (tx) => {
     await tx.featureFlag.upsert({ where: { key }, create: { key, enabled, reason, updatedById: actor.id }, update: { enabled, reason, updatedById: actor.id } });
     // The scene table carries the result, so every query that asks for usable scenes follows the switch.

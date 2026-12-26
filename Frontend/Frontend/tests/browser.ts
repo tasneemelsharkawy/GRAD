@@ -67,7 +67,7 @@ export async function openBrowser() {
       if (kind === "click" && words.startsWith("css:")) return document.querySelector(words.slice(4));
       const all = [...document.querySelectorAll(kind === "field" ? "label" : "button, a, label, [role=radio]")].filter(seen);
       const hit = all.find((e) => clean(e.innerText) === words) ?? all.find((e) => clean(e.innerText).startsWith(words));
-      return kind === "field" ? hit?.querySelector("input, textarea, select") : hit; }`;
+      return kind === "field" ? hit?.control : hit; }`;
     const page = {
       problems, requests, run, text,
       go: async (to: string) => { await send("Page.navigate", { url: origin + to }, sessionId); await until(() => run("document.readyState === 'complete' && document.querySelector('#root')?.childElementCount > 0"), `${to} to open`); },

@@ -17711,7 +17711,10 @@
                  "type": "string"
                 },
                 "value": {},
-                "previous": {}
+                "previous": {},
+                "harder": {
+                 "type": "boolean"
+                }
                },
                "required": [
                 "parameter",
@@ -17944,7 +17947,10 @@
                 "type": "string"
                },
                "value": {},
-               "previous": {}
+               "previous": {},
+               "harder": {
+                "type": "boolean"
+               }
               },
               "required": [
                "parameter",
@@ -18226,7 +18232,10 @@
                 "type": "string"
                },
                "value": {},
-               "previous": {}
+               "previous": {},
+               "harder": {
+                "type": "boolean"
+               }
               },
               "required": [
                "parameter",
@@ -18361,7 +18370,7 @@
       }
      },
      "409": {
-      "description": "INVALID_STATUS, SCENE_NOT_IN_HEADSET, STAGE_GATE_BLOCKED, VR_NOT_CONNECTED",
+      "description": "INVALID_STATUS, PROPOSAL_OUTDATED, SCENE_NOT_IN_HEADSET, STAGE_GATE_BLOCKED, VR_NOT_CONNECTED",
       "content": {
        "application/json": {
         "schema": {
@@ -18405,7 +18414,7 @@
   },
   "/api/assistant/status": {
    "get": {
-    "summary": "Whether an AI provider is connected (none is).",
+    "summary": "Whether the assistant is switched on and has a provider. Never in production.",
     "x-access": "therapist",
     "security": [
      {
@@ -18485,7 +18494,7 @@
   },
   "/api/sessions/{id}/assistant": {
    "post": {
-    "summary": "Ask the assistant for a proposal. Always `AI_NOT_CONFIGURED` for now.",
+    "summary": "Ask the assistant for a proposal (201), a question back or a refusal (200). Development only; elsewhere `AI_NOT_CONFIGURED`.",
     "x-access": "verified therapist",
     "security": [
      {
@@ -18564,7 +18573,10 @@
                 "type": "string"
                },
                "value": {},
-               "previous": {}
+               "previous": {},
+               "harder": {
+                "type": "boolean"
+               }
               },
               "required": [
                "parameter",
@@ -18659,7 +18671,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, NO_SCENE, PERSONAL_DATA, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -18699,7 +18711,7 @@
       }
      },
      "409": {
-      "description": "INVALID_STATUS, VR_NOT_CONNECTED",
+      "description": "INVALID_STATUS, PROPOSAL_OUTDATED, VR_NOT_CONNECTED",
       "content": {
        "application/json": {
         "schema": {
@@ -18739,7 +18751,7 @@
       }
      },
      "503": {
-      "description": "AI_NOT_CONFIGURED",
+      "description": "AI_NOT_CONFIGURED, AI_UNAVAILABLE",
       "content": {
        "application/json": {
         "schema": {

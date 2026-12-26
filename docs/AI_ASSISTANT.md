@@ -2,20 +2,32 @@
 
 The rules an AI must follow, its evaluation set and its kill switch are in [AI.md](AI.md). Read that page first.
 
-Status: **interface and backend contracts ready; no AI provider connected.** The website shows "Coming soon",
-the API answers `503 AI_NOT_CONFIGURED`, and no AI responses are generated or shown.
+Status: **connected to a local Ollama model, for development only.** In production the website shows "Coming soon" and the API
+answers `503 AI_NOT_CONFIGURED`. How well the model understands instructions has not been measured (the evaluation set in AI.md).
 
-## Intended flow
+## Trying it in development
+1. Install [Ollama](https://ollama.com) (MIT licence) and run `ollama pull qwen3.5:4b` (Apache 2.0 licence).
+2. In `Backend/.env`: `NODE_ENV=development`, `AI_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, `OLLAMA_MODEL=qwen3.5:4b`.
+3. Ask it directly, without website or database: `npm run assistant:try -- "Make the water calmer"`. This also loads the model;
+   the first try can take longer than the 20 seconds allowed.
+4. Start the backend, sign in as administrator, open **Administration → Features** and switch on **AI scene assistant**.
+5. As therapist, start a session and connect a headset (or the Unity editor). Write an instruction, then decide under **Adjust the scene**.
+
+## How it works
 1. The therapist writes an instruction in the session page, e.g. "Move the patient further away from the pool."
 2. `POST /api/sessions/:id/assistant { "instruction": "…" }`.
 3. The provider receives the instruction, the session's scene (slug, name, **parameter definitions**) and the current
-   configuration. Therapist notes are never sent.
+   configuration. Therapist notes are never sent. An instruction that identifies the patient is refused (`PERSONAL_DATA`).
 4. The provider returns one of:
-   - `{ "kind": "proposal", "summary": "Distance 7 m → 9 m", "changes": [ { "parameter": "distanceFromPool", "value": 9 } ] }`
+   - `{ "kind": "proposal", "intent": "easier", "changes": [ { "parameter": "distanceFromPool", "value": 9 } ] }`
    - `{ "kind": "clarification", "message": "How much further?" }`
-   - `{ "kind": "unsupported", "message": "This scene has no lighting setting." }`
-5. The backend validates every change against the scene catalog (type, range, step). Invalid proposals become `unsupported`.
-6. A valid proposal is stored as a `SceneCommand` with status `PROPOSED` and shown to the therapist.
+   - `{ "kind": "unsupported", "reason": "NO_SETTING" }` (or `CLINICAL`, `RULES`, `DANGER`; the server words the refusal)
+   Without a usable answer in 20 seconds: `503 AI_UNAVAILABLE`, and the therapist carries on by hand.
+5. The backend (`services/assistant/check.ts`) validates every change against the scene catalog (type, range, step), drops
+   what is already set, and discards a proposal that makes the scene harder when `intent` isn't `harder`. Darker, stormier and
+   louder count as harder too. `intent` also comes from the model, so a harder change is always marked "Raises exposure".
+6. A valid proposal is stored as a `SceneCommand` with status `PROPOSED`, logged with the model, its version and the prompt's
+   version, and shown to the therapist. It replaces one still waiting. If the scene changes first, it can't be approved.
 7. The therapist approves (`POST …/commands/:id/approve`) or rejects it. Only approved commands reach the VR app,
    and only while it is connected (see `VR_INTEGRATION.md`).
 8. The VR app reports `APPLIED` or `FAILED`; the therapist sees the result live.
@@ -47,11 +59,10 @@ calculated by fixed, tested rules from the patient's recorded data. They are lab
 AI proposal they are only proposals: the therapist approves, changes or rejects every one, and the stage gate applies to
 the result. A provider connected later must follow the same path and may never authorize a higher level itself.
 
-## Connecting a provider
-1. Implement `SceneAssistantProvider` (`Backend/src/services/assistant/types.ts`) in a new file, for example
-   `assistant/anthropic.ts` or `assistant/openai.ts`. Ask the model for JSON matching `AssistantResult`, listing only
+## Connecting another provider
+1. Implement `SceneAssistantProvider` (`Backend/src/services/assistant/types.ts`) in a new file, like `assistant/ollama.ts`. Ask the model for JSON matching `AssistantResult`, listing only
    the scene's parameter keys, ranges and the current values.
 2. Register it in `assistant/index.ts` (`providers["anthropic"] = () => new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)`).
 3. Set `AI_PROVIDER=anthropic` and the provider's key in the **backend** environment. Keys never go to the browser.
-4. Set `ready` of the switch `ai.assistant` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
+4. For production, change `aiAllowedHere` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
 5. Add tests for the provider's mapping and for rejection of out-of-range proposals.
