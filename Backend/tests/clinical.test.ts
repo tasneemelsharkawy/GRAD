@@ -28,6 +28,9 @@ let otherBase = "";
 type Who = { id: string; cookie: string };
 const u = {} as Record<"doc" | "otherDoc" | "pat" | "otherPat" | "admin", Who>;
 const s: Record<string, any> = {};
+// A time of its own for every session: nobody can be booked twice for the same time.
+let slots = 0;
+const nextSlot = () => new Date(Date.now() + 3600_000 + slots++ * 30 * 60_000).toISOString();
 
 async function call(method: string, path: string, opts: { body?: unknown; as?: Who; bearer?: string } = {}) {
   const headers: Record<string, string> = {};
@@ -76,7 +79,7 @@ before(async () => {
 after(async () => { second?.kill(); server.close(); await stopSessionHub(); await prisma.$disconnect(); });
 
 async function schedule(stage = 1) {
-  const r = await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: new Date(Date.now() + 3600_000).toISOString(), sceneConfig: { exposureStage: stage } } });
+  const r = await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: nextSlot(), sceneConfig: { exposureStage: stage } } });
   const id = ok(r, 201).session.id as string;
   ok(await call("PATCH", `/api/sessions/${id}`, { as: u.doc, body: { checklist: { consent: true, healthScreening: true, stopSignal: true }, anxietyBefore: 6 } }));
   return id;
@@ -181,7 +184,7 @@ test("recommendations wait for a decision; approved ones become a plan", async (
   assert.equal(rec.direction, "ADVANCE");
   assert.equal(rec.proposedLevel, 2);
   assert.ok(rec.changes.every((c: any) => c.reason.text));
-  const book = (recommendationId: string) => call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, scheduledAt: new Date(Date.now() + 3600_000).toISOString(), recommendationId } });
+  const book = (recommendationId: string) => call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, scheduledAt: nextSlot(), recommendationId } });
   assert.equal((await book(rec.id)).body.code, "NOT_APPROVED");
   assert.equal((await decide(rec.id, { decision: "approve" }, u.otherDoc)).status, 404);
   assert.equal((await decide(rec.id, { decision: "approve" }, u.pat)).status, 403);
@@ -359,7 +362,7 @@ test("a scene the headset doesn't have can't be planned", async () => {
   const scenes = ok(await call("GET", "/api/scenes")).scenes as { id: string; slug: string; headsetAvailable: boolean }[];
   assert.deepEqual(scenes.filter((x) => !x.headsetAvailable).map((x) => x.slug), ["acrophobia-heights"]);
   const heights = scenes.find((x) => !x.headsetAvailable)!.id;
-  const planned = await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: heights, scheduledAt: new Date(Date.now() + 3600_000).toISOString() } });
+  const planned = await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: heights, scheduledAt: nextSlot() } });
   assert.equal(planned.body.code, "SCENE_NOT_IN_HEADSET");
   const id = await schedule();
   assert.equal((await call("PATCH", `/api/sessions/${id}`, { as: u.doc, body: { sceneId: heights } })).body.code, "SCENE_NOT_IN_HEADSET");
@@ -429,7 +432,7 @@ test("scene suggestions: private profile, recorded choices, rejection until some
   assert.ok(!JSON.stringify([first.suggestions, first.heldBack]).includes("PRIVATE-GOAL"));
   const sharks = first.suggestions[0].scene.id, sea = (await prisma.scene.findUniqueOrThrow({ where: { slug: "aquaphobia-sea" } })).id;
 
-  const create = async (sceneId: string, shown: boolean) => ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId, scheduledAt: new Date(Date.now() + 3600_000).toISOString(), ...(shown ? { suggestionsShown: true } : {}) } }), 201).session.id as string;
+  const create = async (sceneId: string, shown: boolean) => ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId, scheduledAt: nextSlot(), ...(shown ? { suggestionsShown: true } : {}) } }), 201).session.id as string;
   const decision = (sessionId: string) => prisma.sceneSuggestionDecision.findFirst({ where: { sessionId } });
   assert.equal((await decision(await create(sharks, true)))?.decision, "ACCEPTED");
   assert.equal((await decision(await create(sea, true)))?.decision, "OTHER_SCENE");

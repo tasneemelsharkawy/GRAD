@@ -1,7 +1,7 @@
 /* What comes after a session: the safety review, help after a very high rating, the replay and the feature switches. */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { ago, call, live, ok, prisma, s, setUp, tearDown, u } from "./helpers.js";
+import { ago, call, live, nextSlot, ok, prisma, s, setUp, tearDown, u } from "./helpers.js";
 
 const { reviewFinishedSessions, safetyReasons } = await import("../src/services/safetyReview.js");
 const { FLAGS, flagOn } = await import("../src/services/flags.js");
@@ -125,7 +125,7 @@ test("feature switches: a scene can be switched off with a reason, by administra
   const { flags } = ok(await call("PUT", path, { as: u.admin, body }));
   assert.deepEqual([flags.find((f: any) => f.key === key).enabled, flags.find((f: any) => f.key === key).updatedBy], [false, "admin Test"]);
   await syncSceneCatalog(); // a restart must not switch it on again
-  const plan = { patientId: u.pat.id, sceneId: s.pool, scheduledAt: new Date(Date.now() + 3600_000).toISOString() };
+  const plan = { patientId: u.pat.id, sceneId: s.pool, scheduledAt: nextSlot() };
   assert.equal((await call("POST", "/api/sessions", { as: u.doc, body: plan })).body.code, "SCENE_NOT_IN_HEADSET");
   assert.equal((await prisma.auditLog.findFirstOrThrow({ where: { action: "flag.changed" } })).reason, body.reason);
   ok(await call("PUT", path, { as: u.admin, body: { enabled: true, reason: "The test was repeated" } }));

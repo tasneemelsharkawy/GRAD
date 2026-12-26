@@ -68,8 +68,11 @@ export async function setUp() {
 export async function tearDown() { server.close(); server.closeAllConnections(); await stopSessionHub(); await prisma.$disconnect(); }
 
 export const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+/** A time of its own for every session: nobody can be booked twice for the same time. */
+let slots = 0;
+export const nextSlot = () => new Date(Date.now() + 3600_000 + slots++ * 30 * 60_000).toISOString();
 export async function schedule(stage = 1) {
-  const id = ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: new Date(Date.now() + 3600_000).toISOString(), sceneConfig: { exposureStage: stage } } }), 201).session.id as string;
+  const id = ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: nextSlot(), sceneConfig: { exposureStage: stage } } }), 201).session.id as string;
   ok(await call("PATCH", `/api/sessions/${id}`, { as: u.doc, body: { checklist: { consent: true, healthScreening: true, stopSignal: true }, anxietyBefore: 6 } }));
   return id;
 }
