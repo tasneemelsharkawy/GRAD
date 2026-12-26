@@ -819,7 +819,11 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
       // Tells the server that somebody is really watching. Without it, harder changes wait and the patient is told.
       const present = () => void api(`/sessions/${sessionId}/presence`, { body: {} }).catch(() => {});
       source.addEventListener("ping", present);
-      source.onopen = () => { heard(); present(); attempts = 0; if (lost) { lost = false; setOffline(false); refresh(); } };
+      source.onopen = () => { heard(); present(); attempts = 0;
+        if (lost) { lost = false; setOffline(false); refresh(); }
+        // Starting the session opens a new stream. What the headset sent just before it was open would never be shown.
+        else { void reload(); void events.reload(); void commands.reload(); }
+      };
       source.onerror = () => {
         if (stopped) return;
         interrupted();

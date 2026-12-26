@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PASSWORD, base, call, live, ok, pair, prisma, s, setUp, tearDown, u, until } from "./helpers.js";
+import { PASSWORD, base, call, live, nextSlot, ok, pair, prisma, s, setUp, tearDown, u, until } from "./helpers.js";
 import { openBrowser, type Page } from "../../Frontend/Frontend/tests/browser.js";
 
 const { totp, currentStep } = await import("../src/services/twoFactor.js");
@@ -47,7 +47,7 @@ test("smoke: a patient agrees to a therapist's access", async () => {
 });
 
 test("e2e: checklist, start, live rating, change, emergency stop, report", async () => {
-  const id = ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: new Date(Date.now() + 3600_000).toISOString() } }), 201).session.id as string;
+  const id = ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: nextSlot() } }), 201).session.id as string;
   await doc.go(`/therapist/sessions/${id}`); await doc.sees("Before you start");
   assert.equal(await doc.run(`[...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Start session").disabled`), true, "no start without consent");
   for (const box of ["Consent on file", "Health screening reviewed", "Stop signal agreed"]) {
@@ -66,7 +66,7 @@ test("e2e: checklist, start, live rating, change, emergency stop, report", async
 
   // The patient sees that the session runs, but nothing clinical.
   await pat.go(`/patient/sessions/${id}`); await pat.sees("Your session is running");
-  assert.ok(!/47|headset key|goal/i.test(await pat.text()));
+  assert.ok(!/(?<![\d:])47(?![\d:])|headset key|goal/i.test(await pat.text())); // the rating, not a clock that shows 3:47
 
   await doc.click("Emergency stop");
   await doc.sees("The headset goes to its calm state");
@@ -75,6 +75,22 @@ test("e2e: checklist, start, live rating, change, emergency stop, report", async
   assert.deepEqual([ended.status, ended.endReason], ["COMPLETED", "KILL_SWITCH"]);
   assert.equal((await call("GET", "/api/vr/commands", { bearer: token })).body.forceSafeState, true);
   await doc.sees("ended with the emergency stop");
+});
+
+test("e2e: a rating that arrives while the live connection is still opening is shown", async () => {
+  const id = ok(await call("POST", "/api/sessions", { as: u.doc, body: { patientId: u.pat.id, sceneId: s.pool, scheduledAt: nextSlot() } }), 201).session.id as string;
+  ok(await call("PATCH", `/api/sessions/${id}`, { as: u.doc, body: { checklist: { consent: true, healthScreening: true, stopSignal: true } } }));
+  const token = await pair(id);
+  await doc.go(`/therapist/sessions/${id}`); await doc.sees("Connected");
+  // From now on a live connection takes three seconds to open, as on a slow network.
+  await doc.run(`(() => { const Real = window.EventSource; window.EventSource = class { static CLOSED = 2; heard = []; readyState = 0;
+    constructor(...a) { this.timer = setTimeout(() => { const r = this.real = new Real(...a); r.onopen = () => this.onopen?.(); r.onerror = () => this.onerror?.(); for (const l of this.heard) r.addEventListener(...l); }, 3000); }
+    addEventListener(...l) { this.heard.push(l); this.real?.addEventListener(...l); } close() { clearTimeout(this.timer); this.real?.close(); } }; })()`);
+  await doc.click("Start session"); await doc.sees("LIVE SESSION");
+  await new Promise((r) => setTimeout(r, 1000)); // what the page loads at the start has arrived
+  ok(await call("POST", "/api/vr/telemetry", { bearer: token, body: { events: [{ type: "suds.reported", occurredAt: new Date().toISOString(), eventId: "rating-0003", data: { suds: 63, stage: 1 } }] } }), 202);
+  await doc.sees("63 / 100");
+  ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
 });
 
 test("e2e: with a silent headset the page tells the therapist to act in the room", async () => {
@@ -124,6 +140,9 @@ test("e2e: a hard session is flagged, looked at and replayed; the patient sees w
   const { id, token } = await live();
   ok(await call("POST", "/api/vr/telemetry", { bearer: token, body: { events: [{ type: "suds.reported", occurredAt: new Date().toISOString(), eventId: "rating-0002", data: { suds: 95, stage: 1, context: "interval" } }] } }), 202);
   await pat.go("/patient"); await pat.sees("This is not a diagnosis"); await pat.sees("Find a crisis line near me");
+  const asked = () => pat.requests.filter((r) => r.path === "/api/patient/crisis").length;
+  const before = asked(); await new Promise((r) => setTimeout(r, 1000));
+  assert.ok(asked() - before <= 1, `an open page doesn't keep asking (${asked() - before} requests in a second)`);
   await pat.click("I'm okay, close this"); await pat.gone("This is not a diagnosis");
   ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: { anxietyAfter: 5 } }));
   await reviewFinishedSessions();

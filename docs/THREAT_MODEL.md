@@ -51,7 +51,9 @@ Nobody works as fast as a program, so there are limits. A refused request gets `
 | Everything a signed-in person does | 600 a minute, of which 120 changes | one account |
 | Requests of a headset that are refused (wrong key) | 300 a minute | one address |
 | Pairing codes | 10 a minute | one address |
-| Failed sign-ins | 5 in 15 minutes | one address |
+| Failed sign-ins | 5 in 15 minutes | one account at one address |
+| Failed sign-ins, all accounts together | 50 in 15 minutes | one address |
+| Wrong current password when changing it | 5 in 15 minutes | one account |
 | Wrong second-step codes | 5 in 15 minutes | one account |
 | New accounts | 20 an hour | one address |
 | "Forgot password" / "send the link again" | 3 / 5 in 15 minutes | one address |

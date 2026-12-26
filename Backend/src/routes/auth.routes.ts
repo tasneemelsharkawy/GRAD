@@ -23,7 +23,7 @@ import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import { authorize } from "../middleware/authorize.middleware.js";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { mailboxLimiter, registerLimiter, resendLimiter } from "../middleware/rateLimits.js";
-import { loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
+import { changePasswordRateLimiter, loginAddressRateLimiter, loginRateLimiter } from "../middleware/loginRateLimit.middleware.js";
 import rateLimit from "express-rate-limit";
 import { forgotPasswordSchema } from "../validators/auth.validator.js";
 import { prisma } from "../lib/prisma.js";
@@ -59,7 +59,7 @@ router.post("/email-available", emailCheckRateLimiter, async (req, res) => {
 router.get("/verify-email", verifyEmail);
 router.post("/resend-verification", resendLimiter, mailboxLimiter, resendVerification);
 
-router.post("/login", loginRateLimiter, login);
+router.post("/login", loginAddressRateLimiter, loginRateLimiter, login);
 
 router.post("/logout", logout);
 
@@ -68,7 +68,7 @@ router.get("/me", authenticate, me);
 // Like /me, but answers { user: null } instead of 401 when nobody is signed in (used on page load).
 router.get("/session", (req, res, next) => (readCookie(req, SESSION_COOKIE) ? authenticate(req, res, next) : res.json({ user: null })), me);
 
-router.post("/change-password", authenticate, loginRateLimiter, changePassword);
+router.post("/change-password", authenticate, changePasswordRateLimiter, changePassword);
 
 router.post(
   "/forgot-password",
