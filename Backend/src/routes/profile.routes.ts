@@ -1,7 +1,5 @@
 import { Router } from "express";
 import type { Response } from "express";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { HttpError, conflict, defined, forbidden, notFound, param, parse } from "../lib/http.js";
@@ -13,7 +11,8 @@ import { notify } from "../services/notify.js";
 import { actorOf, audit } from "../services/audit.js";
 import { REASSURANCE_KEYS } from "../services/adaptive.js";
 import { json } from "../services/clinical.js";
-import { UPLOAD_DIR, saveTherapistDocument } from "../services/therapistDocuments.js";
+import { saveTherapistDocument } from "../services/therapistDocuments.js";
+import { readDocument } from "../services/documentStore.js";
 
 const router = Router();
 router.use(authenticate);
@@ -176,10 +175,8 @@ router.post("/therapist/verification/submit", authorize("THERAPIST"), async (req
 /* ---------------- helpers ---------------- */
 
 export async function sendDocument(res: Response, document: { storageKey: string; fileName: string; mimeType: string | null }) {
-  const filePath = path.join(UPLOAD_DIR, document.storageKey);
-  if (!filePath.startsWith(UPLOAD_DIR + path.sep)) throw notFound("Document");
-  let bytes: Buffer;
-  try { bytes = await readFile(filePath); } catch { throw notFound("Document file"); }
+  const bytes = await readDocument(document.storageKey);
+  if (!bytes) throw notFound("Document file");
   res.setHeader("Content-Type", document.mimeType || "application/octet-stream");
   res.setHeader("Content-Disposition", `inline; filename="${document.fileName.replace(/[^\w.\- ]/g, "_")}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");

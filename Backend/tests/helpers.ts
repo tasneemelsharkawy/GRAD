@@ -1,5 +1,7 @@
 /* Shared by the API tests: a server, one account per role, and requests as one of them. */
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 
@@ -7,6 +9,9 @@ if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to an
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET ||= "test-secret";
 process.env.NODE_ENV = "test";
+// Never the folder and key of a real installation.
+process.env.UPLOAD_DIR = path.join(tmpdir(), "mindwell-test-uploads");
+process.env.DOCUMENT_KEY = "only-for-the-tests-".repeat(3);
 // Lets each pairing come from an address of its own; the limit of ten a minute is per address.
 process.env.TRUST_PROXY = "1";
 

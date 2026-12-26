@@ -33,6 +33,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "403": {
       "description": "HTTPS_REQUIRED",
       "content": {
@@ -90,6 +100,16 @@
           "messaging"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -173,7 +193,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_CODE",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_CODE",
       "content": {
        "application/json": {
         "schema": {
@@ -204,6 +224,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -291,7 +321,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_PASSWORD",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
       "content": {
        "application/json": {
         "schema": {
@@ -332,6 +362,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -418,7 +458,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_CODE",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_CODE",
       "content": {
        "application/json": {
         "schema": {
@@ -449,6 +489,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -539,7 +589,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_CODE, WRONG_PASSWORD",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_CODE, WRONG_PASSWORD",
       "content": {
        "application/json": {
         "schema": {
@@ -580,6 +630,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -672,7 +732,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_CODE, WRONG_PASSWORD",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_CODE, WRONG_PASSWORD",
       "content": {
        "application/json": {
         "schema": {
@@ -703,6 +763,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -749,6 +819,16 @@
          "type": "object",
          "properties": {},
          "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -915,7 +995,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -946,6 +1026,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1068,7 +1158,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, EMPTY_FILE, UNSUPPORTED_FILE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, EMPTY_FILE, UNSUPPORTED_FILE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1089,6 +1179,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1167,7 +1267,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1188,6 +1288,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1251,6 +1361,16 @@
           "message"
          ],
          "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -1338,7 +1458,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1359,6 +1479,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1469,7 +1599,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1490,6 +1620,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1548,7 +1688,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1569,6 +1709,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -1707,6 +1857,16 @@
           "user"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -1868,6 +2028,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -1966,7 +2136,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_PASSWORD",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
       "content": {
        "application/json": {
         "schema": {
@@ -1997,6 +2167,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -2075,7 +2255,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -2096,6 +2276,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -2178,7 +2368,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -2199,6 +2389,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -2249,6 +2449,16 @@
          "type": "object",
          "properties": {},
          "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -2391,6 +2601,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "403": {
       "description": "HTTPS_REQUIRED",
       "content": {
@@ -2521,6 +2741,16 @@
           "scene"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -2662,7 +2892,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -2693,6 +2923,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -2773,6 +3013,16 @@
           "session"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -2892,7 +3142,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -2923,6 +3173,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -3077,7 +3337,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -3108,6 +3368,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -3199,6 +3469,16 @@
           "commands"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -3334,7 +3614,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -3385,6 +3665,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -3448,7 +3738,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -3479,6 +3769,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -3580,7 +3880,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -3601,6 +3901,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -3723,6 +4033,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -3804,6 +4124,16 @@
           "therapist"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -3928,7 +4258,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -3979,6 +4309,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -4112,6 +4452,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -4237,6 +4587,16 @@
           "flags"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -4404,7 +4764,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -4455,6 +4815,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -4552,7 +4922,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR, WRONG_PASSWORD",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
       "content": {
        "application/json": {
         "schema": {
@@ -4603,6 +4973,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -4665,6 +5045,16 @@
           "messages"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -4854,6 +5244,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -4939,6 +5339,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -5007,7 +5417,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -5048,6 +5458,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -5165,6 +5585,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -5239,7 +5669,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -5270,6 +5700,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -5342,7 +5782,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -5383,6 +5823,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -5670,6 +6120,16 @@
           "user"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -6228,7 +6688,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -6248,7 +6708,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, LICENSE_LOCKED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6258,7 +6718,7 @@
       }
      },
      "409": {
-      "description": "LICENSE_EXISTS, LICENSE_LOCKED",
+      "description": "LICENSE_EXISTS",
       "content": {
        "application/json": {
         "schema": {
@@ -6269,6 +6729,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -6388,7 +6858,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, EMPTY_FILE, UNSUPPORTED_FILE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, EMPTY_FILE, UNSUPPORTED_FILE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -6408,17 +6878,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Error"
-        }
-       }
-      }
-     },
-     "409": {
-      "description": "DOCUMENTS_LOCKED",
+      "description": "ACCOUNT_SUSPENDED, DOCUMENTS_LOCKED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -6429,6 +6889,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -6487,6 +6957,16 @@
        "application/octet-stream": {
         "schema": {
          "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -6584,6 +7064,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -6616,6 +7106,26 @@
      },
      "409": {
       "description": "DOCUMENTS_LOCKED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -6908,7 +7418,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, PROFILE_INCOMPLETE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, PROFILE_INCOMPLETE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -6949,6 +7459,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -8906,6 +9426,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -9648,6 +10178,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -10225,7 +10765,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -10276,6 +10816,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -11013,6 +11563,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -11711,7 +12271,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -11762,6 +12322,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -12092,7 +12662,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -12143,6 +12713,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -12668,7 +13248,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, CHECKLIST_INCOMPLETE, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, CHECKLIST_INCOMPLETE, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -12719,6 +13299,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -13320,7 +13910,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -13371,6 +13961,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -14125,7 +14725,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -14176,6 +14776,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -14967,7 +15577,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -15008,6 +15618,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -15794,7 +16414,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -15835,6 +16455,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -15929,7 +16559,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -15968,8 +16598,28 @@
        }
       }
      },
+     "409": {
+      "description": "VR_NOT_CONNECTED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -16055,7 +16705,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -16096,6 +16746,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -16631,7 +17291,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -16682,6 +17342,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -17189,6 +17859,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -17211,6 +17891,26 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -17336,6 +18036,16 @@
           "purgedAt"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -17505,6 +18215,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -17596,6 +18316,16 @@
        "text/event-stream": {
         "schema": {
          "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -17802,6 +18532,16 @@
           "commands"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -18039,7 +18779,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -18090,6 +18830,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -18321,7 +19071,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -18372,6 +19122,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -18436,6 +19196,16 @@
           "provider"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -18659,7 +19429,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -18710,6 +19480,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -18877,6 +19657,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -19000,7 +19790,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -19051,6 +19841,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -19182,6 +19982,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -19273,6 +20083,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -19295,6 +20115,26 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -19876,6 +20716,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -19967,6 +20817,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -19989,6 +20849,26 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -20134,6 +21014,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -20247,7 +21137,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -20288,6 +21178,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -20359,6 +21259,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -20381,6 +21291,26 @@
      },
      "404": {
       "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -20442,6 +21372,16 @@
          "type": "object",
          "properties": {},
          "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -20558,6 +21498,16 @@
           "gate"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -20764,7 +21714,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -20805,6 +21755,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -20908,6 +21868,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -21007,6 +21977,16 @@
           "profile"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -21218,7 +22198,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -21259,6 +22239,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -21360,6 +22350,16 @@
           "heldBack"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -21516,7 +22516,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -21567,6 +22567,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -22186,6 +23196,16 @@
        }
       }
      },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
      "401": {
       "description": "UNAUTHENTICATED",
       "content": {
@@ -22493,7 +23513,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -22544,6 +23564,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -22858,7 +23888,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -22909,6 +23939,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -23007,7 +24047,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, INVALID_SCENE_CONFIG, NO_SCENE, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -23058,6 +24098,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -23234,6 +24284,16 @@
           "report"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -23452,7 +24512,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -23503,6 +24563,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -23723,7 +24793,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -23774,6 +24844,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -23996,7 +25076,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -24047,6 +25127,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -24288,7 +25378,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -24329,6 +25419,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -24560,7 +25660,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -24611,6 +25711,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -24685,7 +25795,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -24736,6 +25846,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -24913,6 +26033,16 @@
           "tasks"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -25113,6 +26243,16 @@
           "task"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -25352,7 +26492,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -25403,6 +26543,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -25616,7 +26766,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -25667,6 +26817,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -25869,7 +27029,7 @@
       }
      },
      "400": {
-      "description": "VALIDATION_ERROR",
+      "description": "BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -25990,7 +27150,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -26031,6 +27191,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {
@@ -26111,6 +27281,16 @@
           "notice"
          ],
          "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }
@@ -26212,7 +27392,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -26253,6 +27433,16 @@
      },
      "413": {
       "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {

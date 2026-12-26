@@ -55,7 +55,8 @@ export function evaluateGate(history: Pick<ExposureSummary, "levels">[], rule: G
         { text: "At least {min} seconds at level {level} (it was {value})", params: { min: rule.minStageSeconds, level: required, value: latest.seconds }, met: latest.seconds >= rule.minStageSeconds },
         { text: "At most {max} stop requests at level {level} (there were {value})", params: { max: rule.maxStopRequests, level: required, value: latest.stopRequests }, met: latest.stopRequests <= rule.maxStopRequests },
       );
-      if (latest.sudsPeak != null) criteria.push({ text: "Peak distress stayed at {max} or lower (it was {value})", params: { max: rule.maxPeakSuds, value: latest.sudsPeak }, met: latest.sudsPeak <= rule.maxPeakSuds });
+      const peak = latest.sudsPeak ?? latest.sudsLast; // as in visitPasses
+      if (peak != null) criteria.push({ text: "Peak distress stayed at {max} or lower (it was {value})", params: { max: rule.maxPeakSuds, value: peak }, met: peak <= rule.maxPeakSuds });
       const good = all.filter((v) => visitPasses(v, rule)).length;
       if (rule.minSuccessfulVisits > 1) criteria.push({ text: "{min} successful sessions at level {level} (so far {value})", params: { min: rule.minSuccessfulVisits, level: required, value: good }, met: good >= rule.minSuccessfulVisits });
     }
