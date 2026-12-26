@@ -60,9 +60,12 @@ AI proposal they are only proposals: the therapist approves, changes or rejects 
 the result. A provider connected later must follow the same path and may never authorize a higher level itself.
 
 ## Connecting another provider
-1. Implement `SceneAssistantProvider` (`Backend/src/services/assistant/types.ts`) in a new file, like `assistant/ollama.ts`. Ask the model for JSON matching `AssistantResult`, listing only
-   the scene's parameter keys, ranges and the current values.
-2. Register it in `assistant/index.ts` (`providers["anthropic"] = () => new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)`).
-3. Set `AI_PROVIDER=anthropic` and the provider's key in the **backend** environment. Keys never go to the browser.
+The structure of the folder is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+1. Add one file next to `assistant/ollama.ts` that implements `SceneAssistantProvider`. Take the question from `buildPrompt` and read
+   the answer with `readAnswer` (`assistant/prompt.ts`): the prompt and the checks are the same for every provider.
+2. Register it in `assistant/index.ts` with one line in `providers`. Nothing outside the folder changes.
+3. Set `AI_PROVIDER` and the provider's settings in the **backend** environment. Keys never go to the browser. A model that isn't on
+   this computer also needs a contract and permission to send data to it ([AI.md](AI.md)).
 4. For production, change `aiAllowedHere` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
 5. Add tests for the provider's mapping and for rejection of out-of-range proposals.

@@ -40,6 +40,7 @@ nobody can add a private field to an answer by accident.
 ## The test files (`Backend/tests`)
 | File | What it covers |
 |---|---|
+| `architecture.test.ts` | Whether code is where [ARCHITECTURE.md](ARCHITECTURE.md) says, above all around the AI |
 | `exposure.test.ts` | The rules for levels, recommendations and reports, without a database |
 | `contract.test.ts` | What Unity and the server must agree on: scenes, settings, event names |
 | `api.test.ts` | Accounts, access, sessions, the headset's connection |

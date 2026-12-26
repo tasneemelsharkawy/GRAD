@@ -7,6 +7,7 @@ an AI assistant (in development only, switched off in production) turns therapis
 - `Backend/`: Express 5 + Prisma 7 + PostgreSQL API (port 3000).
 - `Frontend/Frontend/`: React 19 + Vite site (port 5173).
 - `VR Scenes/`: Unity 6 project for Meta Quest with the VR scenes ([how to open it](VR%20Scenes/README.md)).
+- **Adding something? Read [where things belong](docs/ARCHITECTURE.md) first.**
 - `docs/`: [API reference](docs/API.md), [Unity VR integration](docs/VR_INTEGRATION.md), [AI scene assistant](docs/AI_ASSISTANT.md),
   [data protection, audit trail and retention](docs/DATA_PROTECTION.md), [threat model](docs/THREAT_MODEL.md),
   [testing](docs/TESTING.md), [versions](docs/VERSIONS.md), [rules for the AI](docs/AI.md).

@@ -7,7 +7,7 @@ import { call, live, logged, ok, prisma, schedule, setUp, tearDown, u } from "./
 
 const { getAssistantProvider } = await import("../src/services/assistant/index.js");
 const { REFUSALS, checkProposal, hasPersonalData, makesHarder } = await import("../src/services/assistant/check.js");
-const { PROMPT_VERSION } = await import("../src/services/assistant/ollama.js");
+const { PROMPT_VERSION } = await import("../src/services/assistant/prompt.js");
 const { SCENE_CATALOG, defaultConfig } = await import("../src/scenes/catalog.js");
 
 let answer: unknown, status = 200, requests: any[] = [], meanwhile: (() => Promise<unknown>) | null = null;
