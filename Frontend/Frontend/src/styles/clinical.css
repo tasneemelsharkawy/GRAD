@@ -28,7 +28,7 @@ section.cl-language { display: flex; align-items: center; gap: 14px; }
 .cl-changes strong { font-size: 14px; }
 .cl-changes em { color: var(--th-muted); font-size: 13px; font-style: normal; line-height: 1.4; }
 .cl-changes b { display: flex; flex-direction: column; align-items: flex-end; flex: none; max-width: 45%; font-size: 14px; text-align: end; }
-.cl-changes .cl-raise { color: var(--cl-warn); }
+.cl-raise { color: var(--cl-warn); }
 .cl-edit { display: flex; flex-direction: column; gap: 10px; }
 .cl-more summary { cursor: pointer; color: var(--th-kicker); font: 600 14px/1.4 Inter, Arial, sans-serif; padding: 10px 0; }
 
