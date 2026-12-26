@@ -1373,6 +1373,8 @@
  "Send the settings you want instead": "أرسل الإعدادات التي تريدها بدلًا من ذلك",
  "The plan and scene settings can be changed only before the session starts. During a session, send scene changes to the VR application instead.": "يمكن تغيير الخطة وإعدادات المشهد قبل بدء الجلسة فقط. أثناء الجلسة أرسل تغييرات المشهد إلى تطبيق VR.",
  "Disconnect the headset before you change the plan.": "اقطع اتصال النظارة قبل تغيير الخطة.",
+ "You or the patient already have a session at this time. Choose another time.": "لديك أو لدى المريض جلسة أخرى في هذا الوقت. اختر وقتًا آخر.",
+ "This session has already started or was cancelled.": "بدأت هذه الجلسة بالفعل أو أُلغيت.",
  "This recommendation was already used in a session.": "استُخدمت هذه التوصية بالفعل في جلسة.",
  "A report can be written once the session is completed.": "يمكن كتابة التقرير بعد اكتمال الجلسة.",
  "This report was approved and can no longer be changed.": "اعتُمد هذا التقرير ولا يمكن تغييره.",

@@ -182,15 +182,21 @@ router.post("/telemetry", async (req: VrRequest, res) => {
   const correction = clockCorrection(receivedAt, sentAt, events.map((e) => e.occurredAt));
   let configChanged = false;
   let duplicates = 0;
-  let stopRequested = false;
   let highest = -1;
   for (const event of events) {
     // A headset that got no answer sends the same batch again. Its events are recognised by id, or by their exact time and content.
     const dedupeKey = event.eventId ? `id:${event.eventId}` : event.occurredAt ? createHash("sha256").update(JSON.stringify([event.type, event.occurredAt, event.data ?? null])).digest("hex") : undefined;
-    const stored = await recordEvent(sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: correction ? new Date(Date.parse(event.occurredAt) + correction).toISOString() : event.occurredAt } : {}) } as Prisma.InputJsonValue, dedupeKey);
-    if (!stored) { duplicates++; continue; }
-    if (event.type === "patient.stop_requested") stopRequested = true;
+    let cancelled: string[] = [];
+    // After a stop request, earlier permission for higher levels no longer holds: going up must pass the gate again.
+    const stop = event.type === "patient.stop_requested" && !late ? async (tx: Prisma.TransactionClient) => {
+      await tx.therapySession.update({ where: { id: sessionId }, data: { authorizedLevel: null } });
+      cancelled = await cancelWaitingIncreases(tx, sessionId);
+    } : undefined;
+    const stored = await recordEvent(sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: correction ? new Date(Date.parse(event.occurredAt) + correction).toISOString() : event.occurredAt } : {}) } as Prisma.InputJsonValue, dedupeKey, stop);
+    for (const id of cancelled) publish(sessionId, { type: "command.updated", command: { id, status: "EXPIRED" } });
+    // Before duplicates are skipped: the server may have failed after storing the rating. The notice itself is given once.
     if (event.type === "suds.reported" && typeof event.data?.suds === "number") highest = Math.max(highest, event.data.suds);
+    if (!stored) { duplicates++; continue; }
     if (!late && event.type === "parameter.applied" && event.data) configChanged = (await syncAppliedConfig(prisma, req.vr!.sessionId, event.data)) || configChanged;
   }
   if (highest >= 0) {
@@ -204,9 +210,7 @@ router.post("/telemetry", async (req: VrRequest, res) => {
     if (duplicates < events.length) await refreshOutcome(sessionId).catch(logError("results.refresh_failed"));
     return res.status(202).json({ accepted: events.length, duplicates });
   }
-  // After a stop request, earlier permission for higher levels no longer holds: going up must pass the gate again.
-  const touched = await prisma.therapySession.update({ where: { id: sessionId }, data: { vrLastSeenAt: new Date(), ...(stopRequested ? { authorizedLevel: null } : {}) } });
-  if (stopRequested) await cancelWaitingIncreases(sessionId);
+  const touched = await prisma.therapySession.update({ where: { id: sessionId }, data: { vrLastSeenAt: new Date() } });
   if (configChanged) publish(touched.id, { type: "session.updated", status: touched.status });
   res.status(202).json({ accepted: events.length, duplicates });
 });
