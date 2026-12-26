@@ -4,6 +4,8 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -108,6 +110,30 @@ test("e2e: the patient withdraws consent, and the therapist's page follows", asy
   assert.equal((await call("POST", "/api/vr/heartbeat", { bearer: token, body: {} })).body.forceSafeState, true);
 });
 
+test("e2e: the assistant suggests, and the therapist approves", async () => {
+  // A stand-in for the model, on this computer like the real one.
+  const ollama = createServer((req, res) => {
+    req.resume();
+    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [] } : { message: { content: JSON.stringify({ kind: "proposal", intent: "harder", changes: [{ parameter: "waterMovement", value: 30 }] }) } }));
+  });
+  await new Promise<void>((resolve) => { ollama.listen(0, "127.0.0.1", resolve); });
+  Object.assign(process.env, { AI_PROVIDER: "ollama", OLLAMA_MODEL: "test:4b", OLLAMA_BASE_URL: `http://127.0.0.1:${(ollama.address() as AddressInfo).port}` });
+  await prisma.featureFlag.create({ data: { key: "ai.assistant", enabled: true, reason: "Browser test" } });
+  try {
+    const { id, token } = await live();
+    await doc.go(`/therapist/sessions/${id}`); await doc.sees("Don't write the patient's name");
+    await doc.type("Instruction for the AI scene assistant", "Make the water a little rougher"); await doc.click("Send");
+    await doc.sees("There is a suggestion"); await doc.sees("Change proposed by the assistant"); await doc.sees("Raises exposure");
+    assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 0, "nothing is sent before the approval");
+    await doc.click("Approve and send"); await doc.sees("Waiting for headset");
+    assert.deepEqual(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 1);
+    ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
+  } finally {
+    ollama.close(); ollama.closeAllConnections(); delete process.env.AI_PROVIDER;
+    await prisma.featureFlag.deleteMany({ where: { key: "ai.assistant" } });
+  }
+});
+
 test("e2e: a lost headset is blocked, and an administrator can stop a session", async () => {
   const { id, token } = await live();
   await doc.go(`/therapist/sessions/${id}`); await doc.click("Headset lost or stolen");
@@ -154,7 +180,7 @@ test("e2e: a hard session is flagged, looked at and replayed; the patient sees w
 
 test("e2e: an administrator switches a scene off", async () => {
   const card = '[data-flag="scene.aquaphobia-poolside"]';
-  await admin.go("/admin/features"); await admin.sees("Not built yet");
+  await admin.go("/admin/features"); await admin.sees("Not available yet");
   await admin.click(`css:${card} button`); await admin.type("Why switch it off?", "Its headset test is missing");
   await admin.click("Switch off"); await until(async () => /Off/.test(String(await admin.run(`document.querySelector('${card} .th-tag').innerText`))), "the switch");
   assert.equal((await prisma.scene.findUniqueOrThrow({ where: { slug: "aquaphobia-poolside" } })).headsetAvailable, false);
