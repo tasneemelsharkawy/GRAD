@@ -13,7 +13,7 @@ import clinicalRoutes from "./routes/clinical.routes.js";
 import safetyRoutes from "./routes/safety.routes.js";
 import homeworkRoutes from "./routes/homework.routes.js";
 import twoFactorRoutes from "./routes/twoFactor.routes.js";
-import { errorHandler } from "./lib/http.js";
+import { errorHandler, rejectUnstorableText } from "./lib/http.js";
 import { log, requestLogger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
 import { securityHeaders } from "./middleware/securityHeaders.middleware.js";
@@ -41,6 +41,7 @@ app.use("/api", addressLimiter, headsetLimiter); // before the body is read
 const smallJson = express.json({ limit: "100kb" });
 const uploadJson = express.json({ limit: "8mb" });
 app.use((req, res, next) => (req.method === "POST" && (req.path === "/api/therapist/documents" || req.path === "/api/auth/signup-documents") ? uploadJson : smallJson)(req, res, next));
+app.use(rejectUnstorableText);
 
 app.get("/", (req, res) => {
   res.status(200).json({

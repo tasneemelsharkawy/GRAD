@@ -71,6 +71,22 @@ on its own. Somebody with many addresses can guess the password of one account s
 second step against that, patients don't. A flood from thousands of computers must be stopped before it reaches the program,
 by the hosting company or a service in front of it.
 
+## Stealing the uploaded documents
+National IDs and licences are what a thief can use at once. They are encrypted on the disk with a key of their own, never served
+from a folder, and open only for their owner and administrators
+([DATA_PROTECTION.md](DATA_PROTECTION.md#uploaded-documents)). **What remains:** a thief who controls the running server also reaches
+the key, and an administrator can open every document; the audit trail shows it.
+
+## A password or key in Git
+Whatever is pushed to GitHub is known from then on, also after it is deleted. `npm run check:secrets` runs on every pull request and
+stops at private keys, tokens, addresses with a password and `.env` files. **What remains:** it looks at the current files, not at
+older commits, and can't recognise every secret. A pull request is checked after the push, so a secret it finds must still be changed.
+`Backend/.env` is in Git: the check names it every time, but lets exactly this version pass until it is taken out and its values are changed.
+
+## Input nobody thought of
+`tests/fuzz.test.ts` sends thousands of made-up requests to every route and made-up measurements to the clinical rules
+([TESTING.md](TESTING.md#fuzz-tests)). **What remains:** it finds crashes and wrong access, not every wrong answer.
+
 ## Losing the records
 A broken disk, a wrong command or a virus that encrypts everything. `npm run backup` saves the database and the documents
 encrypted and proves each time that they can be restored ([BACKUPS.md](BACKUPS.md)). **What remains:** somebody has to set up the daily

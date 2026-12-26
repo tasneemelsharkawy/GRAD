@@ -36,7 +36,8 @@ export function recommend(input: AdaptiveInput): Recommendation {
   const last = input.history[input.history.length - 1]!;
   const practised = last.levels.filter((l) => l.seconds > 0 || l.sudsLast != null);
   const main = practised[practised.length - 1] ?? null; // the highest level the patient practised
-  const currentLevel = main?.level ?? exposureLevel(parameters, config);
+  // A headset with another version of the scene could report a level that this one doesn't have.
+  const currentLevel = Math.min(highestLevel(parameters), main?.level ?? exposureLevel(parameters, config));
   const factors: Factor[] = [];
   const add = (effect: Factor["effect"], text: string, params?: Text["params"]) => { factors.push({ effect, text, ...(params ? { params } : {}) }); };
 

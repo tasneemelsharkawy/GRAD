@@ -25,7 +25,7 @@ test("every answer carries the security headers", async () => {
 });
 
 test("TOTP matches the published test values (RFC 6238)", () => {
-  const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // "12345678901234567890"
+  const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // "12345678901234567890", from the standard: not-a-secret
   for (const [seconds, code] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [20000000000, "353130"]] as const) assert.equal(totp(secret, Math.floor(seconds / 30)), code);
 });
 

@@ -21,8 +21,9 @@ single byte changes, the restore refuses it.
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
    ```
-3. Keep `BACKUP_KEY`, `TWO_FACTOR_KEY` and `JWT_SECRET` in a password manager that two people can open. Lose `BACKUP_KEY` and all
-   backups are worthless. Lose `TWO_FACTOR_KEY` (or `JWT_SECRET`, if the first isn't set) and everybody has to set up two-step
+3. Keep `BACKUP_KEY`, `DOCUMENT_KEY`, `TWO_FACTOR_KEY` and `JWT_SECRET` in a password manager that two people can open. Lose `BACKUP_KEY` and all
+   backups are worthless. Lose `DOCUMENT_KEY` and the uploaded documents can't be opened, not even from a backup: they are
+   saved as they lie on the disk, encrypted. Lose `TWO_FACTOR_KEY` (or `JWT_SECRET`, if the first isn't set) and everybody has to set up two-step
    sign-in again.
 4. The computer needs `pg_dump` and `pg_restore`, at least as new as the server. If they aren't found, set `PG_BIN` to their folder.
 5. The database user needs the right to create databases (`ALTER ROLE … CREATEDB`), because the check restores into a new one.

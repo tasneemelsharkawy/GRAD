@@ -12,6 +12,7 @@ if (!url || !/test/i.test(new URL(url).pathname)) { console.error('Set TEST_DATA
 const env = { ...process.env, DATABASE_URL: url };
 
 const steps = [
+  ["No passwords or keys in Git", backend, "npm run -s check:secrets"],
   ["Tables of the test database", backend, "npx prisma migrate deploy"],
   ["Types: API", backend, "npm run -s typecheck"],
   ["Every route is in the API spec", backend, "npm run -s check:api"],
