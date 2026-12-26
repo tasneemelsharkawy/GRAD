@@ -19,8 +19,9 @@ const add = (raw, file) => {
   const text = JSON.parse(`"${raw}"`);
   if (/[A-Za-z]/.test(text.replace(/\{\w+\}/g, "")) && !keys.has(text)) keys.set(text, path.basename(file));
 };
-/** Constants hold ids, paths, class names and the lines of icons ("M12 22s7…") too. Only text people read is wanted. */
-const readable = (s) => !/^(\/|https?:|#|\.|th-|mw-|cl-|is-|\+?\d|M-?[\d.]+[ ,-])/.test(s) && !/^[A-Z]+(_[A-Z]+)*$/.test(s) && (/\s/.test(s) || /^[A-Z]/.test(s));
+/** Constants hold ids, paths and class names too. Only text people read is wanted. */
+const svgPath = /^[Mm]\s*-?(?:\d+\.?\d*|\.\d+)[ ,]+-?(?:\d+\.?\d*|\.\d+)(?=[A-Za-z ,]|$)/;
+const readable = (s) => !svgPath.test(s) && !/^(\/|https?:|#|\.|th-|mw-|cl-|is-|\+?\d)/.test(s) && !/^[A-Z]+(_[A-Z]+)*$/.test(s) && (/\s/.test(s) || /^[A-Z]/.test(s));
 
 for (const file of files(path.join(root, "src")).filter((f) => /\.tsx?$/.test(f) && !/[\\/](three|locales)[\\/]/.test(f))) {
   const source = read(file).replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
