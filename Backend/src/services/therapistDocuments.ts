@@ -1,6 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { prisma } from "../lib/prisma.js";
 import { HttpError, forbidden, parse } from "../lib/http.js";
 import jwt from "jsonwebtoken";
@@ -9,10 +6,10 @@ import type { Request } from "express";
 import { JWT_SECRET_VALUE } from "../utils/jwt.js";
 import { audit } from "./audit.js";
 import { notify } from "./notify.js";
+import { storeDocument } from "./documentStore.js";
 
 /* Therapist verification documents: saved the same way from the Verification page and from the sign-up steps. */
 
-export const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || "uploads");
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_MIME: Record<string, string> = { "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" };
 
@@ -34,9 +31,7 @@ export async function saveTherapistDocument(profileId: string, input: DocumentIn
   if (bytes.length > MAX_DOCUMENT_BYTES) throw new HttpError(413, "Files must be 5 MB or smaller", "TOO_LARGE");
   if (!matchesMagic(bytes, input.mimeType)) throw new HttpError(400, "The file content doesn't match its type", "UNSUPPORTED_FILE");
 
-  const storageKey = `therapist-docs/${randomUUID()}${extension}`;
-  await mkdir(path.join(UPLOAD_DIR, "therapist-docs"), { recursive: true });
-  await writeFile(path.join(UPLOAD_DIR, storageKey), bytes);
+  const storageKey = await storeDocument(bytes, extension);
 
   return prisma.$transaction(async (tx) => {
     const latest = await tx.therapistDocument.findFirst({ where: { therapistProfileId: profileId, documentType: input.documentType }, orderBy: { versionNumber: "desc" } });

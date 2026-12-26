@@ -18,6 +18,7 @@ and lists the failures at the end. CI should call exactly this command.
 
 | Step | Finds |
 |---|---|
+| `check:secrets` | A password, key or `.env` file in Git |
 | Types (API and website) | Code that doesn't fit together |
 | `check:api` | A route that is missing in `src/api/endpoints.ts`, or an outdated [API.md](API.md) |
 | `check:docs` | Versions or clinical rules that differ from their documents |
@@ -54,7 +55,25 @@ nobody can add a private field to an answer by accident.
 | `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |
 | `limits.test.ts` | Too many requests are refused, and never stand in the way of the emergency stop |
 | `backup.test.ts` | Makes a backup, restores it and compares it; wrong key, damaged file |
+| `documents.test.ts` | Uploaded documents: encrypted on the disk, opened only by the right people, changed files refused |
+| `secrets.test.ts` | The secret check finds secrets and leaves ordinary code alone |
+| `fuzz.test.ts` | Made-up input against every route and the clinical rules |
 | `e2e.test.ts` | The live session and the most important pages, in a browser |
+
+## Fuzz tests
+The other tests ask what a person thought of. `fuzz.test.ts` makes up its input: almost correct, spoiled in one place, or nonsense.
+Every route gets it as each kind of person and as nobody. It doesn't know the right answer, only what must never happen:
+
+- a crash (`500`), or a message that shows the inside of the server
+- an answer for the wrong role, for an outsider or for somebody who isn't signed in
+- a stage gate that opens further than the rule allows, or closes without giving a reason
+- a recommendation that the gate forbids, that the scene can't do, or that calls something harder "easier"
+
+The input is the same on every run, so a red result is never chance. Look for new faults now and then, for example before a release:
+```powershell
+$env:FUZZ_SEED = "random"; $env:FUZZ_RUNS = "30"; npm run test:fuzz
+```
+It prints the seed. Set `FUZZ_SEED` to that number to repeat a failure, fix it, and write an ordinary test for it.
 
 ## The live session from end to end
 `e2e.test.ts` starts the real API and the built website, opens three browsers (therapist, patient, administrator) and plays the

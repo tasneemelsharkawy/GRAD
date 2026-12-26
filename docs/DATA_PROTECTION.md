@@ -137,6 +137,21 @@ name, an email, an address with ids in it, or any content. The hash lets you fol
 it is. Lines with `"alert":true` need a person: a session whose therapist has been gone for more than 30 seconds, or a
 change the headset hasn't answered for as long. Point the alerts of your log service at that field.
 
+## Uploaded documents
+Therapists upload licences, certificates and national IDs. They are stored privately:
+
+- **Encrypted on the disk** (AES-256-GCM, key `DOCUMENT_KEY`), so the folder or a copy of the disk shows nothing. A file that was
+  changed, or put in the place of another one, isn't opened.
+- **Not on the web.** The only way to a file is `GET /api/therapist/documents/:id/file`, for the therapist who uploaded it and
+  for administrators. Each look by an administrator goes into the audit trail. The browser is told not to keep a copy.
+- Production doesn't start without `DOCUMENT_KEY`. Development does, and then stores the files readable, with a warning.
+
+**Files from before.** They still open. Set `DOCUMENT_KEY`, make a backup, then run `npm run documents:encrypt` in `Backend`
+once. Backups made earlier hold the readable files (inside the encrypted backup).
+
+**What remains:** somebody who controls the running server also has the key. Changing `DOCUMENT_KEY` isn't supported yet: the
+old files would no longer open. A document that a therapist removes is hidden, but its file is kept.
+
 ## Signing in with a second step
 
 Therapists and administrators use an authenticator app on top of the password. In production it is required
