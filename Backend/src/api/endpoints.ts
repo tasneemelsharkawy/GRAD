@@ -150,8 +150,8 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   }),
   ...inGroup("Profiles", {
     "GET /api/profile": { summary: "The user with the patient profile (and patient code) or the therapist profile (and documents, verification status, latest review).", answer: ownProfile },
-    "PATCH /api/profile": { summary: "Edit name, phone and the fields of the role. The email address can't be changed yet.", body: z.union([profile.patientUpdate, profile.therapistUpdate, profile.patchProfileBody]), answer: ownProfile, errors: { LICENSE_EXISTS: "409", LICENSE_LOCKED: "409" } },
-    "POST /api/therapist/documents": { summary: "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited.", body: profile.uploadSchema, status: 201, answer: obj({ document }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", DOCUMENTS_LOCKED: "409" } },
+    "PATCH /api/profile": { summary: "Edit name, phone and the fields of the role. The email address can't be changed yet.", body: z.union([profile.patientUpdate, profile.therapistUpdate, profile.patchProfileBody]), answer: ownProfile, errors: { LICENSE_EXISTS: "409", LICENSE_LOCKED: "403" } },
+    "POST /api/therapist/documents": { summary: "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited.", body: profile.uploadSchema, status: 201, answer: obj({ document }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", DOCUMENTS_LOCKED: "403" } },
     "GET /api/therapist/documents/:id/file": { summary: "Download a document: the owner or an administrator.", answer: text, type: "application/octet-stream" },
     "DELETE /api/therapist/documents/:id": { summary: "Remove a document while the profile can be edited.", answer: message, errors: { DOCUMENTS_LOCKED: "409" } },
     "POST /api/therapist/verification/submit": { summary: "Ask for review. Needs title, specialization, license number and a license or degree document.", answer: ownProfile, errors: { PROFILE_INCOMPLETE: "400", ALREADY_SUBMITTED: "409" } },
@@ -188,7 +188,7 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   ...inGroup("Stopping at once", {
     "POST /api/sessions/:id/kill": { summary: "The emergency stop: ends the session, expires open changes and tells the headset to go to its calm state. Never waits for the headset. Pressing it twice is not an error. An administrator, or a therapist whose access has ended, gets the outcome without the session.", body: sessions.postSessionsKillBody, answer: stopped },
     "POST /api/sessions/:id/withdraw-consent": { summary: "The same when the patient withdraws their consent, by the patient or recorded by the therapist. Later headset data is refused.", body: sessions.postSessionsWithdrawConsentBody, answer: stopped },
-    "POST /api/sessions/:id/vr/revoke": { summary: "A headset is lost or stolen: its key stops working at once. The session goes on, and another headset can be paired.", body: sessions.postSessionsVrRevokeBody, answer: done },
+    "POST /api/sessions/:id/vr/revoke": { summary: "A headset is lost or stolen: its key stops working at once. The session goes on, and another headset can be paired.", body: sessions.postSessionsVrRevokeBody, answer: done, errors: { VR_NOT_CONNECTED: "409" } },
     "POST /api/sessions/:id/presence": { summary: "The therapist's page is still there. After 30 seconds without it, harder changes wait and the patient is told.", body: sessions.postSessionsPresenceBody, answer: done },
   }),
   ...inGroup("Headset from the website", {
@@ -202,7 +202,7 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   }),
   ...inGroup("Progress, levels and recommendations", {
     "GET /api/therapist/patients/:patientId/progress": { summary: "Sessions, ratings, levels, stop requests, weeks, homework and recommendations of one patient.", answer: details },
-    "GET /api/therapist/patients/:patientId/gate": { summary: "Whether a level is open, and which criteria are met.", query: clinical.getPatientsGateQuery, answer: obj({ gate: details }) },
+    "GET /api/therapist/patients/:patientId/gate": { summary: "Whether a level is open, and which criteria are met.", query: clinical.getPatientsGateQuery, answer: obj({ gate: details }), errors: { VALIDATION_ERROR: "400" } },
     "PUT /api/therapist/patients/:patientId/gate-rule": { summary: "The criteria for this patient. The change and its reason are logged.", body: clinical.ruleSchema, answer: obj({ rule: gateRule }) },
     "GET /api/therapist/patients/:patientId/decisions": { summary: "The therapist's own decisions about this patient, with reasons.", answer: obj({ decisions: list(obj({ id, action: text, reason: textOrNull, metadata: z.unknown(), createdAt: time })) }) },
     "GET /api/therapist/patients/:patientId/fear-profile": { summary: "The fear profile, or null.", answer: obj({ profile: details.nullable() }) },
@@ -250,7 +250,7 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "GET /api/admin/flags": { summary: "The feature switches.", answer: flags },
     "PUT /api/admin/flags/:key": { summary: "Switch a scene or feature on or off, with a reason. What isn't built can't be switched on.", body: admin.putFlagsBody, answer: flags, errors: { FEATURE_NOT_READY: "409" } },
     "GET /api/admin/contact-messages": { summary: "Messages from the contact form.", answer: obj({ messages: list(details) }) },
-    "GET /api/admin/audit": { summary: "The audit trail, 50 entries per page, without reasons or clinical details.", query: admin.getAuditQuery, answer: obj({ entries: list(obj({ id, actorId: textOrNull, actorRole: text, action: text, entityType: text, entityId: textOrNull, ip: textOrNull, createdAt: time, actorName: textOrNull, patientCode: textOrNull, hasReason: flag })), nextBefore: timeOrNull }) },
+    "GET /api/admin/audit": { summary: "The audit trail, 50 entries per page, without reasons or clinical details.", query: admin.getAuditQuery, answer: obj({ entries: list(obj({ id, actorId: textOrNull, actorRole: text, action: text, entityType: text, entityId: textOrNull, ip: textOrNull, createdAt: time, actorName: textOrNull, patientCode: textOrNull, hasReason: flag })), nextBefore: timeOrNull }), errors: { VALIDATION_ERROR: "400" } },
     "GET /api/admin/retention": { summary: "How long data is kept, and the last clean-ups.", answer: obj({ policy: details, runs: list(details) }) },
     "POST /api/admin/retention/run": { summary: "Clean up now.", answer: details, errors: { RETENTION_RUNNING: "409" } },
   }),

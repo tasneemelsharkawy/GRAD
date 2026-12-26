@@ -84,7 +84,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | PUT | `/api/admin/flags/:key` | admin | `flags:manage` | Switch a scene or feature on or off, with a reason. What isn't built can't be switched on. | `enabled`, `reason` | `FEATURE_NOT_READY` 409 |
 | POST | `/api/admin/two-factor/reset` | admin | `two-factor:reset` | For a therapist or administrator who lost the phone and the recovery codes: turns two-step sign-in off and signs them out everywhere. Needs the own password and a reason; the owner is told. | `email`, `password`, `reason` | `WRONG_PASSWORD` 400, `NOT_FOUND` 404, `OWN_ACCOUNT` 409, `NOT_ON` 409 |
 | GET | `/api/admin/contact-messages` | admin |  | Messages from the contact form. |  |  |
-| GET | `/api/admin/audit` | admin | `audit:read` | The audit trail, 50 entries per page, without reasons or clinical details. | query: `group?`, `before?`, `actor?` |  |
+| GET | `/api/admin/audit` | admin | `audit:read` | The audit trail, 50 entries per page, without reasons or clinical details. | query: `group?`, `before?`, `actor?` | `VALIDATION_ERROR` 400 |
 | GET | `/api/admin/retention` | admin | `retention:manage` | How long data is kept, and the last clean-ups. |  |  |
 | POST | `/api/admin/retention/run` | admin | `retention:manage` | Clean up now. |  | `RETENTION_RUNNING` 409 |
 
@@ -92,8 +92,8 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
 | GET | `/api/profile` | signed in |  | The user with the patient profile (and patient code) or the therapist profile (and documents, verification status, latest review). |  |  |
-| PATCH | `/api/profile` | signed in |  | Edit name, phone and the fields of the role. The email address can't be changed yet. |  | `LICENSE_EXISTS` 409, `LICENSE_LOCKED` 409 |
-| POST | `/api/therapist/documents` | therapist |  | Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. | `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `DOCUMENTS_LOCKED` 409 |
+| PATCH | `/api/profile` | signed in |  | Edit name, phone and the fields of the role. The email address can't be changed yet. |  | `LICENSE_EXISTS` 409, `LICENSE_LOCKED` 403 |
+| POST | `/api/therapist/documents` | therapist |  | Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. | `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `DOCUMENTS_LOCKED` 403 |
 | GET | `/api/therapist/documents/:id/file` | therapist, admin |  | Download a document: the owner or an administrator. |  |  |
 | DELETE | `/api/therapist/documents/:id` | therapist |  | Remove a document while the profile can be edited. |  | `DOCUMENTS_LOCKED` 409 |
 | POST | `/api/therapist/verification/submit` | therapist |  | Ask for review. Needs title, specialization, license number and a license or degree document. |  | `PROFILE_INCOMPLETE` 400, `ALREADY_SUBMITTED` 409 |
@@ -119,7 +119,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 |---|---|---|---|---|---|---|
 | POST | `/api/sessions/:id/kill` | therapist, admin | `sessions:kill` | The emergency stop: ends the session, expires open changes and tells the headset to go to its calm state. Never waits for the headset. Pressing it twice is not an error. An administrator, or a therapist whose access has ended, gets the outcome without the session. | `reason?` |  |
 | POST | `/api/sessions/:id/withdraw-consent` | patient, therapist | `consent:withdraw` | The same when the patient withdraws their consent, by the patient or recorded by the therapist. Later headset data is refused. |  |  |
-| POST | `/api/sessions/:id/vr/revoke` | therapist, admin | `headset:revoke` | A headset is lost or stolen: its key stops working at once. The session goes on, and another headset can be paired. | `reason` |  |
+| POST | `/api/sessions/:id/vr/revoke` | therapist, admin | `headset:revoke` | A headset is lost or stolen: its key stops working at once. The session goes on, and another headset can be paired. | `reason` | `VR_NOT_CONNECTED` 409 |
 | POST | `/api/sessions/:id/presence` | therapist | `sessions:attend` | The therapist's page is still there. After 30 seconds without it, harder changes wait and the patient is told. |  |  |
 
 ## Headset from the website
@@ -150,7 +150,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
 | GET | `/api/therapist/patients/:patientId/progress` | therapist | `progress:read` | Sessions, ratings, levels, stop requests, weeks, homework and recommendations of one patient. |  |  |
-| GET | `/api/therapist/patients/:patientId/gate` | therapist | `progress:read` | Whether a level is open, and which criteria are met. | query: `sceneId`, `level` |  |
+| GET | `/api/therapist/patients/:patientId/gate` | therapist | `progress:read` | Whether a level is open, and which criteria are met. | query: `sceneId`, `level` | `VALIDATION_ERROR` 400 |
 | PUT | `/api/therapist/patients/:patientId/gate-rule` | verified therapist | `gate:manage` | The criteria for this patient. The change and its reason are logged. | `maxEndSuds`, `maxPeakSuds`, `minStageSeconds`, `minSuccessfulVisits`, `maxStopRequests`, `maxLevelJump`, `levelCeiling`, `reason?` |  |
 | GET | `/api/therapist/patients/:patientId/decisions` | therapist | `progress:read` | The therapist's own decisions about this patient, with reasons. |  |  |
 | GET | `/api/therapist/patients/:patientId/fear-profile` | therapist | `progress:read` | The fear profile, or null. |  |  |

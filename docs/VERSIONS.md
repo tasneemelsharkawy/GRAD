@@ -16,6 +16,7 @@ this page fails.
 | API | pg | 8.23.1 | `Backend/package-lock.json` |
 | API | nodemailer | 10.6.11 | `Backend/package-lock.json` |
 | API | tsx | 4.23.15 | `Backend/package-lock.json` |
+| API (tests) | fast-check | 3.23.2 | `Backend/package-lock.json` |
 | Website | react | 19.3.1 | `Frontend/Frontend/package-lock.json` |
 | Website | vite | 8.4.2 | `Frontend/Frontend/package-lock.json` |
 | Website | three | 0.187.0 | `Frontend/Frontend/package-lock.json` |

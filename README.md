@@ -111,6 +111,7 @@ This runs everything, including the website in a real browser (needs Node.js 22+
 | `BACKUP_DIR`, `BACKUP_KEY`, `BACKUP_KEEP`, `PG_BIN` | Encrypted backups, `npm run backup`; see `docs/BACKUPS.md` |
 | `RATE_LIMIT_ADDRESS`, `RATE_LIMIT_USER`, `RATE_LIMIT_USER_WRITES` | Requests per minute (1200, 600, 120); see `docs/THREAT_MODEL.md` |
 | `UPLOAD_DIR` | Where verification documents are stored |
+| `DOCUMENT_KEY` | Encrypts those documents. Required in production: **the API doesn't start without it**. Set it once and keep it; see `docs/DATA_PROTECTION.md` |
 | `AI_PROVIDER` | Empty until an AI provider is implemented |
 | `MESSAGING_DATABASE_URL` | Optional direct PostgreSQL connection for live updates (`LISTEN/NOTIFY`); defaults to `DATABASE_URL` |
 | `RETENTION_TELEMETRY_DAYS`, `RETENTION_NOTIFICATION_DAYS`, `RETENTION_AUDIT_DAYS`, `RETENTION_TOKEN_DAYS` | Retention periods (365, 180, 2190, 7 days); see `docs/DATA_PROTECTION.md` |

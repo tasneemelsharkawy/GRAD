@@ -45,9 +45,9 @@ export const keyOf = (r: { method: string; path: string }) => `${r.method} ${r.p
 
 /** Codes any route of this kind can answer with, on top of its own. */
 export function commonErrors(r: Route) {
-  const errors: Record<string, string> = { INTERNAL_ERROR: "500", HTTPS_REQUIRED: "403" };
+  const errors: Record<string, string> = { INTERNAL_ERROR: "500", HTTPS_REQUIRED: "403", BAD_REQUEST: "400" };
   if (r.path.startsWith("/api/")) errors.RATE_LIMITED = "429";
-  if (r.path !== "/health" && r.method !== "GET" && r.method !== "DELETE") Object.assign(errors, { VALIDATION_ERROR: "400", BAD_JSON: "400", TOO_LARGE: "413" });
+  if (r.path !== "/health" && r.method !== "GET") Object.assign(errors, { BAD_JSON: "400", TOO_LARGE: "413", UNSUPPORTED_FORMAT: "415", ...(r.method !== "DELETE" ? { VALIDATION_ERROR: "400" } : {}) });
   if (r.path.includes("/:")) errors.NOT_FOUND = "404";
   if (r.signedIn) Object.assign(errors, { UNAUTHENTICATED: "401", ACCOUNT_SUSPENDED: "403", TWO_FACTOR_SETUP_REQUIRED: "403", EMAIL_NOT_VERIFIED: "403" });
   if (r.roles) errors.FORBIDDEN = "403";

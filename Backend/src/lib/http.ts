@@ -26,9 +26,24 @@ export function parse<T>(schema: ZodType<T>, data: unknown): T {
 
 export const param = (req: Request, name: string) => {
   const value = req.params[name];
-  if (typeof value !== "string" || !/^[0-9a-f-]{36}$/i.test(value)) throw notFound();
+  if (typeof value !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) throw notFound();
   return value;
 };
+
+/** Text the database can't store: a zero character, or half of a pair that makes one character. No real person types it. */
+function unstorable(body: unknown) {
+  const rest = [body]; // a list and not recursion: a body can be nested thousands of levels deep
+  while (rest.length) {
+    const value = rest.pop();
+    if (typeof value === "string") { if (value.includes("\0") || !value.isWellFormed()) return true; }
+    else if (typeof value === "object" && value !== null) for (const [key, inner] of Object.entries(value)) rest.push(key, inner);
+  }
+  return false;
+}
+export function rejectUnstorableText(req: Request, _res: Response, next: NextFunction) {
+  if (/%00/.test(req.originalUrl) || unstorable(req.body)) throw new HttpError(400, "The request contains characters that can't be stored", "BAD_REQUEST");
+  next();
+}
 
 // Express 5 forwards errors thrown in async handlers here.
 export function errorHandler(error: unknown, req: Request, res: Response, _next: NextFunction) {
@@ -40,6 +55,11 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
   }
   if (typeof error === "object" && error && "type" in error && (error as { type?: string }).type === "entity.too.large") {
     return res.status(413).json({ message: "The request is too large", code: "TOO_LARGE" });
+  }
+  // A broken address, or a body in an encoding the server doesn't know. "expose" marks errors that Express made for the caller.
+  if (error instanceof URIError || (error instanceof Error && "expose" in error && error.expose === true)) {
+    const unsupported = "status" in error && error.status === 415;
+    return res.status(unsupported ? 415 : 400).json(unsupported ? { message: "The format of the request is not supported", code: "UNSUPPORTED_FORMAT" } : { message: "The request can't be read", code: "BAD_REQUEST" });
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
     return res.status(404).json({ message: "Resource not found", code: "NOT_FOUND" });
