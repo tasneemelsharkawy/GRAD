@@ -5,7 +5,7 @@ import { api, errorMessage, formatDate, formatDateTime, useApi } from "../lib/ap
 import type { FeedbackPace, SessionUser, TherapySession } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole, SessionStatusBadge, Shell, refreshUnread, useSignOut } from "../components/AppShell";
-import { BellIcon, CheckIcon, CloseIcon, GlobeIcon, HelpIcon, PatientsIcon, PersonIcon, SignOutIcon } from "../components/TherapistIcons";
+import { BellIcon, CheckIcon, CloseIcon, GlobeIcon, HelpIcon, ShieldIcon, PatientsIcon, PersonIcon, SignOutIcon } from "../components/TherapistIcons";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { WithdrawConsent } from "../components/Safety";
 import { CrisisHelp } from "../components/Review";
@@ -378,6 +378,8 @@ function Settings({ user }: { user: SessionUser }) {
           <div>
             <section><h2 className="th-section-label">{tr("SUPPORT")}</h2><ul className="th-settings-list">
               <SettingsRow icon={<HelpIcon />} label={tr("Help and support")} href="/support" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Privacy Policy")} href="/privacy" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Terms of Use")} href="/terms" />
               <SettingsRow icon={<SignOutIcon />} label={signOut.busy ? tr("Signing out…") : tr("Sign out")} onClick={signOut.run} danger />
             </ul></section>
             <ChangePasswordForm />

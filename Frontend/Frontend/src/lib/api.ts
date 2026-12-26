@@ -83,6 +83,8 @@ export type Role = "ADMIN" | "THERAPIST" | "PATIENT";
 export type SessionUser = {
   id: string; email: string; firstName: string; lastName: string; phone: string | null; role: Role; accountStatus: string;
   therapistVerificationStatus?: "INCOMPLETE" | "PENDING_REVIEW" | "APPROVED" | "REJECTED"; professionalTitle?: string | null; patientCode?: string;
+  /** Hasn't agreed to the current terms and privacy policy yet. */
+  consentNeeded: boolean;
   /** Therapists and administrators only. */
   twoFactor?: { enabled: boolean; required: boolean };
 };

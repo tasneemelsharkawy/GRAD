@@ -43,7 +43,8 @@ async function call(method: string, path: string, opts: { body?: unknown; cookie
 }
 
 const state: Record<string, any> = {};
-const profile = { acceptedTerms: true, acceptedPrivacy: true };
+const { LEGAL_VERSION } = await import("../src/services/consent.js");
+const consent = { version: LEGAL_VERSION, language: "en", terms: true, privacy: true, healthData: true };
 
 before(async () => {
   await prisma.$executeRawUnsafe(`TRUNCATE "FeatureFlag","AuditLog","RetentionRun","Notification","ContactMessage","SceneCommand","SessionEvent","TherapySession","Scene","TherapistPatientLink","PatientProfile","TherapistProfileReview","TherapistDocument","TherapistQualification","TherapistProfile","EmailVerificationToken","PasswordResetToken","User" CASCADE`);
@@ -62,13 +63,13 @@ test("scenes are public and come from the catalog", async () => {
 });
 
 test("registration stores profiles; login requires email verification", async () => {
-  let r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Mahmoud", role: "PATIENT", profile: { ...profile, gender: "Female", dateOfBirth: "1995-04-02", supportPreferences: ["Phobias"], shareDataWithTherapist: true } } });
+  let r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Mahmoud", role: "PATIENT", consent, profile: { gender: "Female", dateOfBirth: "1995-04-02", supportPreferences: ["Phobias"], shareDataWithTherapist: true } } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  r = await call("POST", "/api/auth/register", { body: { email: "doc@example.com", password: "Passw0rd!", firstName: "Maya", lastName: "Hassan", role: "THERAPIST", profile: { ...profile, gender: "Female", dateOfBirth: "1985-01-01", hasVrHeadset: true, clinicAddress: "12 Tahrir St, Cairo", licenseNumber: "EG-12345" } } });
+  r = await call("POST", "/api/auth/register", { body: { email: "doc@example.com", password: "Passw0rd!", firstName: "Maya", lastName: "Hassan", role: "THERAPIST", consent, profile: { gender: "Female", dateOfBirth: "1985-01-01", hasVrHeadset: true, clinicAddress: "12 Tahrir St, Cairo", licenseNumber: "EG-12345" } } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  r = await call("POST", "/api/auth/register", { body: { email: "kid@example.com", password: "Passw0rd!", firstName: "Too", lastName: "Young", role: "THERAPIST", profile: { ...profile, dateOfBirth: "2015-01-01" } } });
+  r = await call("POST", "/api/auth/register", { body: { email: "kid@example.com", password: "Passw0rd!", firstName: "Too", lastName: "Young", role: "THERAPIST", consent, profile: { dateOfBirth: "2015-01-01" } } });
   assert.equal(r.status, 400);
-  r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Again", role: "PATIENT" } });
+  r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Again", role: "PATIENT", consent } });
   assert.equal(r.status, 409);
   // Before confirming, signing in works, but the account reaches only its own session until the link is opened.
   r = await call("POST", "/api/auth/login", { body: { email: "pat@example.com", password: "Passw0rd!" } });

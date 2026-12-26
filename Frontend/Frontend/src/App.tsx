@@ -14,12 +14,13 @@ const AUTH_PATHS = new Set(["/sign-in", "/sign-up", "/forgot-password", "/reset-
 const LearnMore = lazy(() => import("./pages/LearnMore"));
 const Home = lazy(() => import("./pages/Home"));
 const Support = lazy(() => import("./pages/Support"));
+const Legal = lazy(() => import("./pages/Legal"));
 const Therapist = lazy(() => import("./pages/Therapist"));
 const Patient = lazy(() => import("./pages/Patient"));
 const Admin = lazy(() => import("./pages/Admin"));
 
 const inArea = (path: string, area: string) => path === area || path.startsWith(`${area}/`);
-const TITLES: [string, string][] = [["/learn-more", "Learn More"], ["/support", "Support"], ["/sign-in", "Sign In"], ["/sign-up", "Create Account"], ["/therapist", "Therapist"], ["/patient", "Patient"], ["/admin", "Admin"]];
+const TITLES: [string, string][] = [["/learn-more", "Learn More"], ["/support", "Support"], ["/privacy", "Privacy Policy"], ["/terms", "Terms of Use"], ["/sign-in", "Sign In"], ["/sign-up", "Create Account"], ["/therapist", "Therapist"], ["/patient", "Patient"], ["/admin", "Admin"]];
 
 export default function App() {
   const lang = useLang(); // redraws every page below when the language changes
@@ -55,6 +56,8 @@ export default function App() {
           </Suspense>
         ) : path === "/support" || path === "/contact" ? (
           <Suspense fallback={loading(tr("Loading…"))}><Support /></Suspense>
+        ) : path === "/privacy" || path === "/terms" ? (
+          <Suspense fallback={loading(tr("Loading…"))}><Legal page={path === "/privacy" ? "privacy" : "terms"} /></Suspense>
         ) : area === "/therapist" ? (
           <Suspense fallback={loading(tr("Loading your workspace…"))}><Therapist /></Suspense>
         ) : area === "/patient" ? (

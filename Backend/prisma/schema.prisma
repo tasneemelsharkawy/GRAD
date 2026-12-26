@@ -103,6 +103,27 @@ model User {
   safetyFlagsAsTherapist     SafetyFlag[]              @relation("SafetyFlagTherapist")
   safetyFlagsAsPatient       SafetyFlag[]              @relation("SafetyFlagPatient")
   crisisNotices              CrisisNotice[]
+  consents                   Consent[]
+}
+
+enum ConsentKind {
+  TERMS
+  PRIVACY
+  HEALTH_DATA
+}
+
+// What somebody agreed to, in the version and language they saw (services/consent.ts).
+model Consent {
+  id       String      @id @default(uuid()) @db.Uuid
+  userId   String      @db.Uuid
+  kind     ConsentKind
+  version  String
+  language String
+  givenAt  DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, version])
 }
 
 // One-time codes for signing in without the phone. Only their hashes are stored.
@@ -244,6 +265,7 @@ model PatientProfile {
   shareDataWithTherapist Boolean   @default(false)
   // How the patient prefers to be exposed: { pace, calmWater, reassurance[] }. Used by the adaptive recommendations.
   exposurePreferences    Json?
+  // From before the texts existed. No longer written: see Consent.
   termsAcceptedAt        DateTime?
   privacyAcceptedAt      DateTime?
   createdAt              DateTime  @default(now())

@@ -109,6 +109,10 @@ the table above. The other answers may need work, so ask early.
 | 6 | Deleted data stays in the backups for up to 14 days, longer in copies kept elsewhere. Is that acceptable? | See [BACKUPS.md](BACKUPS.md) | | |
 | 7 | May the data, the backups and the emails be stored or sent outside Egypt? Which licence or permit is needed? | Depends on the hosting and the mail provider the clinic chooses | | |
 | 8 | Is a contract needed with the hosting company and the mail provider? | None exists | | |
+| 9 | Are the texts at `/privacy` and `/terms` correct and complete in both languages? What belongs in the brackets? | Drafts by the developers | | |
+| 10 | Does a ticked box on the website count as the written, explicit consent that health data needs? | A box of its own; version, language and time are stored | | |
+| 11 | From which age may somebody agree themselves, and how does a guardian agree? | The terms say 18; the sign-up doesn't check the age of patients | | |
+| 12 | Google (typefaces), OpenStreetMap and Komoot (map search) receive IP addresses. Is naming them in the policy enough? | Named in the policy | | |
 
 The same rows can go to the data protection officer. Whoever signs row 1 and 2 also signs the settings of the live server.
 
@@ -121,6 +125,27 @@ The same rows can go to the data protection officer. Whoever signs row 1 and 2 a
 | Developers | That the job deletes the right things (`services/retention.ts`, tested in `tests/clinical.test.ts`) | the team |
 
 The job runs once a day by itself. A failed run writes an error to the log and is tried again the next day.
+
+## Terms, privacy policy and consent
+
+**Status: drafts. No lawyer has approved them.** The texts are in `Frontend/Frontend/src/legal` (`privacy.json`, `terms.json`), in
+English and Arabic, and open at `/privacy` and `/terms` without signing in. Facts that only the clinic or its lawyer knows stand
+in [square brackets] and are highlighted on the page.
+
+- **What people agree to.** Terms, privacy policy and, for patients, the use of their health data. Each has its own box, and none
+  is ticked beforehand. Without them the server creates no account.
+- **What is stored.** The table `Consent`: who, what, which version, which language, when. Agreeing also goes into the audit trail.
+- **Older accounts.** They ticked boxes when there was no text to read. The website asks them the next time they sign in and shows
+  nothing else until they agree. This is a step on the website: the API itself doesn't refuse an older account.
+- **Not built.** Copying or deleting somebody's data, and taking back the consent to all use of health data. The policy sends people to the
+  Support page, so somebody has to read **Administration → Messages** and answer within the promised 6 working days.
+- **This isn't the consent to the treatment.** The therapist still gets that in writing before the first VR session.
+
+**To change a text:** change both languages. If the meaning changes, raise `LEGAL_VERSION` in `Frontend/Frontend/src/legal/version.ts` and
+`Backend/src/services/consent.ts`: everybody is then asked again. `consent.test.ts` fails until its fingerprint is updated too.
+
+**When the lawyer has approved:** fill every bracket and give a version without `-draft`. The draft notices then disappear, and
+everybody who agreed to the draft is asked again. A test refuses a final version that still has brackets.
 
 ## Running more than one API instance
 

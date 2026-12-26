@@ -193,6 +193,10 @@
 .mw-interest-horizontal label { min-height: 66px; flex: 1; justify-content: center; border-radius: 16px; }
 .mw-consent-list { gap: 10px; }
 .mw-consent-list label { min-height: 60px; padding: 12px 16px; border: 1px solid #9985d6ab; border-radius: 16px; background: #211a45; }
+.mw-consent-list a { color: #c4aaff; text-decoration: underline; text-underline-offset: 2px; }
+.mw-consent-list .mw-consent-draft { margin: 0; padding: 10px 14px; border: 1px solid #f0c26b99; border-radius: 12px; background: #5a43136b; color: #ffe9bd; }
+.mw-consent-list input { flex: 0 0 auto; }
+.mw-consent-gate { display: flex; flex-direction: column; gap: 22px; }
 .mw-complete-wrap { width: min(660px,calc(100% - 40px)); padding: clamp(48px,8vh,88px) 0 64px; }
 .mw-verification-wrap { padding-top: clamp(40px,8vh,88px); }
 .mw-flow-form:has(.mw-consent-list) { margin-top: 32px; }

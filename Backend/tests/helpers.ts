@@ -20,6 +20,7 @@ export const { prisma } = await import("../src/lib/prisma.js");
 const { syncSceneCatalog } = await import("../src/services/scenes.js");
 const { startSessionHub, stopSessionHub } = await import("../src/services/sessionHub.js");
 const { hashPassword } = await import("../src/utils/password.js");
+const { LEGAL_VERSION } = await import("../src/services/consent.js");
 const { setLogSink } = await import("../src/lib/logger.js");
 
 /** Every line the server logged. */
@@ -30,6 +31,8 @@ export type Who = { id: string; cookie: string };
 export const u = {} as Record<"doc" | "otherDoc" | "pat" | "otherPat" | "admin", Who>;
 export const s: Record<string, any> = {};
 export const PASSWORD = "Passw0rd!";
+/** What the last step of the sign-up sends. */
+export const consent = { version: LEGAL_VERSION, language: "en", terms: true, privacy: true, healthData: true };
 let server: Server;
 export let base = "";
 
@@ -63,6 +66,7 @@ export async function setUp() {
       email: `${key}@example.com`.toLowerCase(), passwordHash, firstName: key, lastName: "Test", role, accountStatus: "ACTIVE", emailVerifiedAt: new Date(),
       ...(role === "THERAPIST" ? { therapistProfile: { create: { verificationStatus: "APPROVED" } } } : {}), ...(role === "PATIENT" ? { patientProfile: { create: { patientCode: key === "pat" ? "111111111" : "222222222" } } } : {}),
     } });
+    if (role !== "ADMIN") await prisma.consent.createMany({ data: (["TERMS", "PRIVACY", ...(role === "PATIENT" ? ["HEALTH_DATA" as const] : [])] as const).map((kind) => ({ userId: user.id, kind, version: LEGAL_VERSION, language: "en" })) });
     u[key] = { id: user.id, cookie: (await call("POST", "/api/auth/login", { body: { email: user.email, password: PASSWORD } })).cookie! };
   }
   await prisma.therapistPatientLink.createMany({ data: [

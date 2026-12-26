@@ -187,6 +187,38 @@ test("e2e: an administrator switches a scene off", async () => {
   await prisma.scene.updateMany({ where: { slug: "aquaphobia-poolside" }, data: { headsetAvailable: true } });
 });
 
+test("e2e: a patient reads the policy and agrees while signing up; an older account is asked before it goes on", async () => {
+  const fresh = await browser.person(origin);
+  await fresh.go("/sign-up");
+  await fresh.type("Email Address", "fresh@example.com"); await fresh.type("Password", PASSWORD); await fresh.type("Confirm Password", PASSWORD);
+  await fresh.click(SUBMIT); await fresh.sees("Choose Your Role"); await fresh.click("css:.mw-role-card:last-child");
+  await fresh.sees("Choose your gender"); await fresh.click("Female"); await fresh.click("Continue");
+  await fresh.type("First name", "Sara"); await fresh.type("Last name", "Mahmoud"); await fresh.click("Continue");
+  await fresh.sees("Date of birth?"); await fresh.run(`document.querySelector(".mw-dob-input input").focus()`); await fresh.write("02041995"); await fresh.click("Continue");
+  await fresh.sees("What brings you here?"); await fresh.click("Continue");
+  await fresh.sees("Your data, your choice");
+  assert.equal(await fresh.run(`document.querySelectorAll(".mw-consent-list input:checked").length`), 0, "nothing is ticked beforehand");
+  assert.deepEqual(await fresh.run(`[...document.querySelectorAll(".mw-consent-list a")].map((a) => a.target + " " + a.getAttribute("href"))`), ["_blank /terms", "_blank /privacy", "_blank /privacy#what", "_blank /privacy#rights"]);
+  await fresh.click("css:.mw-consent-list label:nth-of-type(1) input"); await fresh.click("css:.mw-consent-list label:nth-of-type(2) input");
+  await fresh.click("Agree and finish sign-up"); await fresh.sees("Read and tick every required box");
+  await fresh.click("css:.mw-consent-list label:nth-of-type(3) input");
+  if (process.env.PICTURES) await fresh.picture(`${process.env.PICTURES}/signup.png`);
+  await fresh.click("Agree and finish sign-up");
+  await until(async () => (await prisma.consent.count({ where: { user: { email: "fresh@example.com" } } })) === 3, "the consent");
+
+  await fresh.go("/privacy"); await fresh.sees("No lawyer has checked it yet"); await fresh.sees("9. Your rights");
+  if (process.env.PICTURES) await fresh.picture(`${process.env.PICTURES}/privacy.png`);
+  await fresh.run(`localStorage.setItem("mindwell-lang", "ar")`); await fresh.go("/terms"); await fresh.sees("شروط الاستخدام"); await fresh.sees("ليس لحالات الطوارئ");
+  if (process.env.PICTURES) await fresh.picture(`${process.env.PICTURES}/terms-ar.png`);
+  assert.deepEqual(fresh.problems, []);
+
+  await prisma.consent.deleteMany({ where: { userId: u.pat.id } });
+  await pat.go("/patient"); await pat.sees("Before you continue"); await pat.gone("Welcome, pat");
+  if (process.env.PICTURES) { await pat.size(390, 844); await pat.picture(`${process.env.PICTURES}/gate-phone.png`); await pat.size(1280, 900); }
+  for (const n of [1, 2, 3]) await pat.click(`css:.mw-consent-list label:nth-of-type(${n}) input`);
+  await pat.click("Agree and continue"); await pat.sees("Welcome, pat");
+});
+
 test("no page broke, and the security headers blocked nothing of our own", async () => {
   await pat.go("/"); await pat.go("/learn-more"); await pat.go("/support");
   assert.deepEqual([...doc.problems, ...pat.problems, ...admin.problems], []);

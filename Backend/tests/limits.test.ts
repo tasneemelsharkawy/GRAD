@@ -1,7 +1,7 @@
 /* The general limits, and above all that they never stand in the way of stopping a session. */
 import { test, before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { call, live, ok, prisma, setUp, tearDown, u } from "./helpers.js";
+import { consent, call, live, ok, prisma, setUp, tearDown, u } from "./helpers.js";
 
 before(setUp);
 after(tearDown);
@@ -52,7 +52,7 @@ test("a stranger who guesses headset keys is stopped; a working headset's reques
 
 test("sign-ups per address, and emails per mailbox wherever they come from", async () => {
   process.env.RATE_LIMIT_REGISTER = "2"; process.env.RATE_LIMIT_MAILBOX = "2";
-  const register = (n: number) => call("POST", "/api/auth/register", { headers: from("10.9.2.1"), body: { email: `n${n}@example.com`, password: "Passw0rd!", firstName: "Sara", lastName: "Mahmoud", role: "PATIENT" } });
+  const register = (n: number) => call("POST", "/api/auth/register", { headers: from("10.9.2.1"), body: { email: `n${n}@example.com`, password: "Passw0rd!", firstName: "Sara", lastName: "Mahmoud", role: "PATIENT", consent } });
   assert.deepEqual([(await register(1)).status, (await register(2)).status, (await register(3)).status], [201, 201, 429]);
   const statuses = [];
   for (const [i, path] of ["forgot-password", "resend-verification", "forgot-password"].entries()) statuses.push((await call("POST", `/api/auth/${path}`, { headers: from(`10.9.3.${i}`), body: { email: i ? "PAT@example.com" : "pat@example.com" } })).status);
