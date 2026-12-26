@@ -46,6 +46,7 @@ nobody can add a private field to an answer by accident.
 | `clinical.test.ts` | Rules with real data, reports, homework, audit, retention |
 | `suggestions.test.ts` | Scene suggestions |
 | `safety.test.ts` | Emergency stop, blocked headset, withdrawn consent, absent therapist, old commands, wrong clocks |
+| `regressions.test.ts` | One test for each bug found in review: lost stop requests, access after it was withdrawn, sign-in limits, cancelling during the start, double booking |
 | `review.test.ts` | Safety review, help after a high rating, replay, feature switches |
 | `security.test.ts` | Headers, two-step sign-in, logs without personal data |
 | `email.test.ts` | Emails through a small mail server of its own, sending the link again, resetting a lost two-step sign-in |

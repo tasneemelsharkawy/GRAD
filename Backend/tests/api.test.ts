@@ -310,7 +310,8 @@ test("patients can cancel scheduled sessions and remove a therapist's access", a
   const links = await call("GET", "/api/patient/therapists", { cookie: state.patient });
   assert.equal((await call("DELETE", `/api/patient/therapists/${links.body.therapists[0].linkId}`, { cookie: state.patient })).status, 200);
   assert.equal((await call("GET", `/api/therapist/patients/${state.patientId}`, { cookie: state.therapist })).status, 404);
-  r = await call("GET", `/api/sessions/${third}`, { cookie: state.therapist });
+  assert.equal((await call("GET", `/api/sessions/${third}`, { cookie: state.therapist })).status, 404);
+  r = await call("GET", `/api/sessions/${third}`, { cookie: state.patient });
   assert.equal(r.body.session.status, "CANCELLED", "upcoming sessions are cancelled when access ends");
 });
 

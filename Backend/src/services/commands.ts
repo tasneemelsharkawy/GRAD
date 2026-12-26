@@ -2,6 +2,7 @@ import { prisma } from "../lib/prisma.js";
 import { recordEvent } from "./events.js";
 import { defaultConfig } from "../scenes/catalog.js";
 import type { ParameterDefinition, SceneConfig } from "../scenes/catalog.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import { requestedLevel } from "./exposure.js";
 import { sceneParameters } from "./scenes.js";
 import { publish } from "./sessionHub.js";
@@ -79,17 +80,19 @@ export async function takeCommands(sessionId: string) {
   return taken;
 }
 
-/** After a stop request, changes still waiting for the headset that would raise the exposure are cancelled. Easing ones stay. */
-export async function cancelWaitingIncreases(sessionId: string) {
-  const session = await prisma.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true, commands: { where: { status: "APPROVED" } } } });
-  if (!session.scene) return;
+/** After a stop request, changes still waiting for the headset that would raise the exposure are cancelled. Easing ones stay. Returns their ids, to publish once it is saved. */
+export async function cancelWaitingIncreases(tx: Prisma.TransactionClient, sessionId: string) {
+  const cancelled: string[] = [];
+  const session = await tx.therapySession.findUniqueOrThrow({ where: { id: sessionId }, include: { scene: true, commands: { where: { status: "APPROVED" } } } });
+  if (!session.scene) return cancelled;
   const parameters = sceneParameters(session.scene);
   const current = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
   for (const command of session.commands) {
     if (!isIncrease(parameters, asRecord(command.changes), current)) continue;
-    const { count } = await prisma.sceneCommand.updateMany({ where: { id: command.id, status: "APPROVED" }, data: { status: "EXPIRED", completedAt: new Date() } });
-    if (count) publish(sessionId, { type: "command.updated", command: { id: command.id, status: "EXPIRED" } });
+    const { count } = await tx.sceneCommand.updateMany({ where: { id: command.id, status: "APPROVED" }, data: { status: "EXPIRED", completedAt: new Date() } });
+    if (count) cancelled.push(command.id);
   }
+  return cancelled;
 }
 
 /** Tells therapists about changes the headset never answered. Runs on an interval. */
