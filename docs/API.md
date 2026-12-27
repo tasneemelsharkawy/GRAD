@@ -34,7 +34,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | POST | `/api/auth/2fa/disable` | therapist, admin | `two-factor:use` | Turns it off, where it isn't required. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400, `TWO_FACTOR_REQUIRED` 409 |
 | POST | `/api/auth/2fa/recovery-codes` | therapist, admin | `two-factor:use` | New recovery codes. The old ones stop working. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400 |
 | GET | `/api/auth` | public |  | Says that the module is there. |  |  |
-| POST | `/api/auth/register` | public |  | Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents. | `firstName`, `lastName`, `email`, `password`, `role`, `profile?` | `EMAIL_EXISTS` 409, `LICENSE_EXISTS` 409 |
+| POST | `/api/auth/register` | public |  | Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents. | `firstName`, `lastName`, `email`, `password`, `role`, `consent`, `profile?` | `EMAIL_EXISTS` 409, `LICENSE_EXISTS` 409, `CONSENT_OUTDATED` 409, `CONSENT_REQUIRED` 400 |
 | POST | `/api/auth/signup-documents` | public |  | During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review. | `ticket`, `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `SIGNUP_DOCUMENTS_CLOSED` 403 |
 | POST | `/api/auth/email-available` | public |  | Tells the first sign-up screen whether an account exists. | `email` |  |
 | GET | `/api/auth/verify-email` | public |  | Activate the account with the link from the email. | query: `token` |  |
@@ -43,6 +43,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | POST | `/api/auth/logout` | public |  | Clears the cookie and ends every session of this user. |  |  |
 | GET | `/api/auth/me` | signed in |  | The current user. |  |  |
 | GET | `/api/auth/session` | public |  | The current user, or `{ "user": null }` when nobody is signed in. |  | `UNAUTHENTICATED` 401, `ACCOUNT_SUSPENDED` 403 |
+| POST | `/api/auth/consent` | signed in |  | Agree to the current terms and privacy policy, and as a patient to the use of health data. The website asks when `consentNeeded` is true: for accounts from before, and after the texts changed. | `version`, `language`, `terms`, `privacy`, `healthData?` | `CONSENT_OUTDATED` 409, `CONSENT_REQUIRED` 400 |
 | POST | `/api/auth/change-password` | signed in |  | Signs out the other devices. | `currentPassword`, `newPassword` | `WRONG_PASSWORD` 400 |
 | POST | `/api/auth/forgot-password` | public |  | Sends a reset link. The answer is the same whether or not the address has an account. | `email` |  |
 | POST | `/api/auth/reset-password` | public |  | Sets a new password with the link from the email. | `token`, `newPassword` |  |

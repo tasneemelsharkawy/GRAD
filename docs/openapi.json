@@ -868,7 +868,7 @@
   },
   "/api/auth/register": {
    "post": {
-    "summary": "Create a patient or therapist account and send a verification link. `profile` holds the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.",
+    "summary": "Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -904,6 +904,41 @@
            "THERAPIST"
           ]
          },
+         "consent": {
+          "type": "object",
+          "properties": {
+           "version": {
+            "type": "string",
+            "maxLength": 40
+           },
+           "language": {
+            "type": "string",
+            "enum": [
+             "en",
+             "ar"
+            ]
+           },
+           "terms": {
+            "type": "boolean",
+            "const": true
+           },
+           "privacy": {
+            "type": "boolean",
+            "const": true
+           },
+           "healthData": {
+            "type": "boolean",
+            "const": true
+           }
+          },
+          "required": [
+           "version",
+           "language",
+           "terms",
+           "privacy"
+          ],
+          "additionalProperties": false
+         },
          "profile": {
           "type": "object",
           "properties": {
@@ -933,14 +968,6 @@
            "shareDataWithTherapist": {
             "type": "boolean"
            },
-           "acceptedTerms": {
-            "type": "boolean",
-            "const": true
-           },
-           "acceptedPrivacy": {
-            "type": "boolean",
-            "const": true
-           },
            "hasVrHeadset": {
             "type": "boolean"
            },
@@ -955,10 +982,6 @@
             "maxLength": 60
            }
           },
-          "required": [
-           "acceptedTerms",
-           "acceptedPrivacy"
-          ],
           "additionalProperties": false
          }
         },
@@ -967,7 +990,8 @@
          "lastName",
          "email",
          "password",
-         "role"
+         "role",
+         "consent"
         ],
         "additionalProperties": false
        }
@@ -995,7 +1019,7 @@
       }
      },
      "400": {
-      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
+      "description": "BAD_JSON, BAD_REQUEST, CONSENT_REQUIRED, VALIDATION_ERROR",
       "content": {
        "application/json": {
         "schema": {
@@ -1015,7 +1039,7 @@
       }
      },
      "409": {
-      "description": "EMAIL_EXISTS, LICENSE_EXISTS",
+      "description": "CONSENT_OUTDATED, EMAIL_EXISTS, LICENSE_EXISTS",
       "content": {
        "application/json": {
         "schema": {
@@ -1805,6 +1829,9 @@
              "format": "date-time",
              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
             },
+            "consentNeeded": {
+             "type": "boolean"
+            },
             "twoFactor": {
              "type": "object",
              "properties": {
@@ -1848,7 +1875,8 @@
             "phone",
             "role",
             "accountStatus",
-            "createdAt"
+            "createdAt",
+            "consentNeeded"
            ],
            "additionalProperties": false
           }
@@ -1967,6 +1995,9 @@
                "format": "date-time",
                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
+              "consentNeeded": {
+               "type": "boolean"
+              },
               "twoFactor": {
                "type": "object",
                "properties": {
@@ -2010,7 +2041,8 @@
               "phone",
               "role",
               "accountStatus",
-              "createdAt"
+              "createdAt",
+              "consentNeeded"
              ],
              "additionalProperties": false
             },
@@ -2050,6 +2082,160 @@
      },
      "403": {
       "description": "ACCOUNT_SUSPENDED, HTTPS_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/auth/consent": {
+   "post": {
+    "summary": "Agree to the current terms and privacy policy, and as a patient to the use of health data. The website asks when `consentNeeded` is true: for accounts from before, and after the texts changed.",
+    "x-access": "signed in",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "version": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "language": {
+          "type": "string",
+          "enum": [
+           "en",
+           "ar"
+          ]
+         },
+         "terms": {
+          "type": "boolean",
+          "const": true
+         },
+         "privacy": {
+          "type": "boolean",
+          "const": true
+         },
+         "healthData": {
+          "type": "boolean",
+          "const": true
+         }
+        },
+        "required": [
+         "version",
+         "language",
+         "terms",
+         "privacy"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "consentNeeded": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "consentNeeded"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, CONSENT_REQUIRED, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "CONSENT_OUTDATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
       "content": {
        "application/json": {
         "schema": {

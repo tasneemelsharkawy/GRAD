@@ -18,6 +18,7 @@ import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { audit } from "../services/audit.js";
 import { log } from "../lib/logger.js";
 import { parse } from "../lib/http.js";
+import { checkConsent, consentNeeded, consentSchema, recordConsent } from "../services/consent.js";
 import { issueTicket, mayUseTwoFactor, twoFactorRequired } from "../services/twoFactor.js";
 import {
   registerSchema,
@@ -45,9 +46,10 @@ export const register = async (req: Request, res: Response) => {
       errors: result.error.issues,
     });
   }
+  checkConsent(result.data.role, result.data.consent);
 
   try {
-    const { password, profile, ...userData } = result.data;
+    const { password, profile, consent, ...userData } = result.data;
 
     if (profile?.dateOfBirth && userData.role === "THERAPIST") {
       const dob = new Date(`${profile.dateOfBirth}T00:00:00Z`);
@@ -58,8 +60,6 @@ export const register = async (req: Request, res: Response) => {
     }
     const dateOfBirth = profile?.dateOfBirth ? new Date(`${profile.dateOfBirth}T00:00:00Z`) : undefined;
     const patientCode = userData.role === "PATIENT" ? await generatePatientCode() : undefined;
-    const now = new Date();
-
     const passwordHash = await hashPassword(password);
 
     const verificationToken = generateToken();
@@ -94,7 +94,6 @@ export const register = async (req: Request, res: Response) => {
                     ...(dateOfBirth ? { dateOfBirth } : {}),
                     supportPreferences: profile?.supportPreferences ?? [],
                     shareDataWithTherapist: profile?.shareDataWithTherapist ?? false,
-                    ...(profile ? { termsAcceptedAt: now, privacyAcceptedAt: now } : {}),
                   },
                 },
               }),
@@ -110,6 +109,8 @@ export const register = async (req: Request, res: Response) => {
           createdAt: true,
         },
       });
+
+      await recordConsent(tx, { id: newUser.id, role: newUser.role, ip: req.ip }, consent);
 
       await tx.emailVerificationToken.create({
         data: {
@@ -599,11 +600,21 @@ export const me = async (req: AuthRequest, res: Response) => {
   return res.status(200).json({
     user: {
       ...rest,
+      consentNeeded: await consentNeeded(user),
       ...(mayUseTwoFactor(user.role) ? { twoFactor: { enabled: totpEnabledAt != null, required: twoFactorRequired() } } : {}),
       ...(user.role === "THERAPIST" ? { therapistVerificationStatus: therapistProfile?.verificationStatus ?? "INCOMPLETE", professionalTitle: therapistProfile?.professionalTitle ?? null } : {}),
       ...(user.role === "PATIENT" ? { patientCode: patientProfile?.patientCode ?? (await ensurePatientCode(user.id)) } : {}),
     },
   });
+};
+
+// CONSENT: asked again after the terms or the privacy policy changed
+export const giveConsent = async (req: AuthRequest, res: Response) => {
+  const input = parse(consentSchema, req.body);
+  const { sub: id, role } = req.user!;
+  checkConsent(role, input);
+  await prisma.$transaction((tx) => recordConsent(tx, { id, role, ip: req.ip }, input));
+  return res.json({ consentNeeded: await consentNeeded({ id, role }) });
 };
 
 // CHANGE PASSWORD

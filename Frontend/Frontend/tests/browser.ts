@@ -96,6 +96,8 @@ export async function openBrowser() {
         await until(() => run(`(() => { const e = (${FIND})(${JSON.stringify(label)}, "field"); if (!e) return false; e.focus(); e.select?.(); return document.activeElement === e; })()`), `the field "${label}"`);
         await send("Input.insertText", { text: value }, sessionId);
       },
+      /** Types into whatever has the focus. */
+      write: (value: string) => send("Input.insertText", { text: value }, sessionId),
       picture: async (file: string) => writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" }, sessionId)).data, "base64")),
       size: (width: number, height: number) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }, sessionId),
     };

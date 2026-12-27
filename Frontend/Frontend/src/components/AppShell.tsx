@@ -12,6 +12,7 @@ import "../styles/auth.css";
 import "../styles/therapist.css";
 import { tr } from "../lib/i18n";
 import { notificationText } from "../lib/notifications";
+import { ConsentGate } from "./Consent";
 import { TwoStepForm } from "./Safety";
 import { DevConfirmLink } from "../pages/Auth";
 
@@ -139,6 +140,7 @@ export function RequireRole({ role, children }: { role: Role; children: (user: S
       </div>
     );
   }
+  if (user.consentNeeded) return <ConsentGate user={user} foot={<SignOutLink />} />;
   return <ScreenErrorBoundary>{children(user)}</ScreenErrorBoundary>;
 }
 
