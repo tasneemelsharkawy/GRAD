@@ -28,7 +28,7 @@ Do them for each scene. "Page" is the therapist's session page. Keep a stopwatch
 | Step | What to do | It passes when |
 |---|---|---|
 | **S1 OpenXR input** | In the scene, look around, press trigger and grip on both controllers, hold the menu button on the left controller. | Head and both hands follow without delay, and each button does what the scene says. |
-| **S2 Calm state, online** | Start a session. Raise the level to 3. Hold the menu button for **one second**. | The scene eases within one second after that. The page shows the stop, and that level is closed again. |
+| **S2 Calm state, online** | Start a session. Raise the level to 3 and choose high intensity, rain and dim light. Hold the menu button for **one second**. | The scene eases within one second after that: water calm and clear, no rain, bright, quieter than before, and nothing flashes. The page shows the stop, and that level is closed again. |
 | **S3 Calm state, everything off** | In a running session turn off Wi-Fi on the headset **and** stop the server. Hold the menu button for one second. Do it three times. | It works all three times, exactly as fast as in S2. **If this fails, stop here: the build must not be used.** |
 | **S4 Heartbeat every 10 s** | Read the server log for one minute: `POST /api/vr/heartbeat` for this session. | 5 to 7 lines, about 10 seconds apart. |
 | **S5 Commands every 2 s** | Read the log for 20 seconds: `GET /api/vr/commands`. Then send an easing change from the page. | 9 to 11 lines. The change is visible in the headset within 3 seconds, and the page shows "Applied". **Send 20 easing changes and write down how many showed "not confirmed" first:** more than one means the 12 seconds or the Wi-Fi need a look. |

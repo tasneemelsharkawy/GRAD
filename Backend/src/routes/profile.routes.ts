@@ -144,7 +144,7 @@ router.post("/therapist/documents", authorize("THERAPIST"), uploadLimiter, async
   const document = await saveTherapistDocument(profile.id, input);
   if (renewal) {
     await audit(prisma, actorOf(req), { action: "verification.license_renewed", entityType: "TherapistProfile", entityId: profile.id });
-    for (const id of await adminIds()) await notify(id, "license.renewed", "New licence to check", "A therapist uploaded a new licence. Compare it and enter until when it is valid.", `/admin/therapists/${req.user!.sub}`);
+    for (const id of await adminIds()) await notify(id, "license.renewed", "New license to check", "A therapist uploaded a new license. Compare it and enter until when it is valid.", `/admin/therapists/${req.user!.sub}`);
   }
   res.status(201).json({ document });
 });

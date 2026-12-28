@@ -25,7 +25,7 @@ export async function remindLicenses() {
     const { count } = await prisma.therapistProfile.updateMany({ where: { id: p.id, licenseRemindedAt: null }, data: { licenseRemindedAt: new Date() } });
     if (!count) continue; // another API instance was faster
     const at = isoDay(p.licenseExpiresAt)!, name = `${p.user.firstName} ${p.user.lastName}`;
-    await notify(p.userId, "license.expiring", "Your licence runs out", `Your licence is valid until ${at}. Upload the new one under Verification. Without it you can't plan or start sessions after that day.`, "/therapist/verification", { day: at });
-    for (const admin of await adminIds()) await notify(admin, "license.expiring_admin", "A licence runs out", `The licence of ${name} is valid until ${at}.`, `/admin/therapists/${p.userId}`, { name, day: at });
+    await notify(p.userId, "license.expiring", "Your license runs out", `Your license is valid until ${at}. Upload the new one under Verification. Without it you can't plan or start sessions after that day.`, "/therapist/verification", { day: at });
+    for (const admin of await adminIds()) await notify(admin, "license.expiring_admin", "A license runs out", `The license of ${name} is valid until ${at}.`, `/admin/therapists/${p.userId}`, { name, day: at });
   }
 }

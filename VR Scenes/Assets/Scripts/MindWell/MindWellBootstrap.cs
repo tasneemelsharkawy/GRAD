@@ -12,6 +12,7 @@ namespace MindWell
         static void CreateServices()
         {
             if (SessionCommandRouter.Instance != null) return;
+            LocalRecords.DeleteOld(Application.persistentDataPath, System.DateTime.UtcNow);
             var go = new GameObject("MindWell Services");
             go.AddComponent<SessionCommandRouter>();
             go.AddComponent<GradLink>();

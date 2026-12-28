@@ -12,6 +12,8 @@ Permissions are defined in one place, `Backend/src/lib/permissions.ts`:
 | `patients:read`, `progress:read`, `telemetry:read` | Therapist | A patient's profile, sessions, progress and headset events |
 | `gate:manage`, `recommendations:decide`, `reports:manage`, `homework:assign` | Therapist | Clinical decisions |
 | `homework:perform`, `feedback:give` | Patient | Their own homework and session feedback |
+| `data:own` | Patient | Taking a copy of their own data and sending requests about it |
+| `therapists:manage`, `data-requests:handle` | Administrator | Licences and suspension of therapists, and answering patients' requests (by patient code) |
 | `audit:read`, `retention:manage`, `flags:manage`, `two-factor:reset` | Administrator | The audit trail, the retention job, the feature switches and letting somebody back in who lost their phone, never clinical content |
 | `sessions:kill`, `headset:revoke` | Therapist, administrator | Emergency stop and blocking a headset |
 | `consent:withdraw` | Patient, therapist | Ends a session at once |
@@ -21,7 +23,8 @@ A permission is only the first check. Every route that touches patient data also
 
 - the record belongs to the caller (a patient sees only their own records), and
 - a therapist still has **active access** to that patient (`services/access.ts`). When a patient removes a therapist,
-  that therapist's open pages receive `access.revoked` and stop working at once.
+  or a therapist removes a patient, a running session ends first and its headset goes to the calm state. Then the therapist's open
+  pages receive `access.revoked` and stop working at once.
 
 What patients never receive: therapist notes, session goals, observations, VR details, recommendations and
 unapproved report drafts. Administrators see who did what and when, but not notes, reasons or patient names (patients
@@ -52,7 +55,11 @@ Administrators read the trail at **Administration → Audit** (`/admin/audit`), 
   the headset has 15 minutes to upload events it could not send; then its token stops working. A stop request clears
   any earlier permission for higher levels.
 - **On the headset:** events that could not be sent yet are kept in the app's private storage together with that
-  session's token, until the server has them and for at most five hours. The files hold no name.
+  session's token, until the server has them and for at most five hours. The files hold no name, but they are not encrypted by the app.
+- **No other session files on the headset.** The session log and the ratings are no longer written there. The app asks for no
+  participant code and no free text. How much in control the patient felt and what was hardest go to the server with the last rating.
+  Files that earlier versions left are deleted when the app starts, seven days after their last change. **Copy what a study
+  still needs before you install the new version.** In the Unity Editor the files are still written, for developers, and also kept seven days.
 - **Reports** are drafted only from telemetry and the session's recorded results, never from the therapist's private
   notes, and are saved only after the therapist approves them.
 
@@ -66,6 +73,7 @@ A retention job runs once a day and can be started by an administrator ("Run now
 | Notifications | 180 days | `RETENTION_NOTIFICATION_DAYS` | Deleted. |
 | Audit entries | 2190 days (6 years), minimum 180 | `RETENTION_AUDIT_DAYS` | Deleted. |
 | Expired sign-up and reset links | 7 days after expiry | `RETENTION_TOKEN_DAYS` | Deleted. |
+| Session files of earlier app versions on a headset | 7 days after the last change | in the app (`LocalRecords.cs`) | Deleted when the app starts. |
 
 Clinical records (sessions, results, notes, reports, homework, decisions) are **never deleted automatically**: how long
 they must be kept depends on local law and the clinic's policy.
@@ -104,14 +112,14 @@ the table above. The other answers may need work, so ask early.
 | 1 | How long may the raw headset events be kept? | 365 days after the session | | |
 | 2 | How long must or may the audit log be kept? | 6 years | | |
 | 3 | How long must clinical records be kept in Egypt? Is it longer for children? | Never deleted by themselves | | |
-| 4 | What must be deleted when a patient withdraws consent or asks for it, and how fast? | The session ends; nothing is deleted | | |
-| 5 | May an audit entry about a deleted patient stay? | It stays, with the patient's code | | |
+| 4 | What must be deleted when a patient withdraws consent or asks for it, and how fast? | Withdrawing consent in a session ends that session. On request an administrator deletes everything about the patient; the answer is due after 6 working days |  | |
+| 5 | May an audit entry about a deleted patient stay? | It stays, with a number (id) instead of a name or code. The register keeps the patient code and the answer | | |
 | 6 | Deleted data stays in the backups for up to 14 days, longer in copies kept elsewhere. Is that acceptable? | See [BACKUPS.md](BACKUPS.md) | | |
 | 7 | May the data, the backups and the emails be stored or sent outside Egypt? Which licence or permit is needed? | Depends on the hosting and the mail provider the clinic chooses | | |
 | 8 | Is a contract needed with the hosting company and the mail provider? | None exists | | |
 | 9 | Are the texts at `/privacy` and `/terms` correct and complete in both languages? What belongs in the brackets? | Drafts by the developers | | |
 | 10 | Does a ticked box on the website count as the written, explicit consent that health data needs? | A box of its own; version, language and time are stored | | |
-| 11 | From which age may somebody agree themselves, and how does a guardian agree? | The terms say 18; the sign-up doesn't check the age of patients | | |
+| 11 | From which age may somebody agree themselves, and how does a guardian agree? | Nobody under 18 can create an account, and there is no way for a guardian yet. Accounts from before this check aren't checked again | | |
 | 12 | Google (typefaces), OpenStreetMap and Komoot (map search) receive IP addresses. Is naming them in the policy enough? | Named in the policy | | |
 
 The same rows can go to the data protection officer. Whoever signs row 1 and 2 also signs the settings of the live server.
@@ -137,8 +145,6 @@ in [square brackets] and are highlighted on the page.
 - **What is stored.** The table `Consent`: who, what, which version, which language, when. Agreeing also goes into the audit trail.
 - **Older accounts.** They ticked boxes when there was no text to read. The website asks them the next time they sign in and shows
   nothing else until they agree. This is a step on the website: the API itself doesn't refuse an older account.
-- **Not built.** Copying or deleting somebody's data, and taking back the consent to all use of health data. The policy sends people to the
-  Support page, so somebody has to read **Administration → Messages** and answer within the promised 6 working days.
 - **This isn't the consent to the treatment.** The therapist still gets that in writing before the first VR session.
 
 **To change a text:** change both languages. If the meaning changes, raise `LEGAL_VERSION` in `Frontend/Frontend/src/legal/version.ts` and
@@ -146,6 +152,39 @@ in [square brackets] and are highlighted on the page.
 
 **When the lawyer has approved:** fill every bracket and give a version without `-draft`. The draft notices then disappear, and
 everybody who agreed to the draft is asked again. A test refuses a final version that still has brackets.
+
+## Patients' requests about their data
+
+Patients find this under **Settings → Your data** (`/patient/data`), administrators under **Administration → Data requests**.
+
+- **A copy.** The patient enters their password and downloads one JSON file: profile, consents, therapists, sessions with results
+  and headset events, exercises, notifications, messages and who opened their record. What the therapist wrote (notes, goals,
+  observations, fear profile, recommendations, reports) is named in the file as missing. They can ask for it, and a person decides.
+- **Requests.** Copy of the rest, correction, deletion, restriction or objection. The register keeps the kind, the patient code, what
+  they wrote, the day by which an answer is due (6 working days, Friday and Saturday don't count, public holidays aren't known) and the
+  answer. A request that comes by email or phone is entered by an administrator.
+- **Restriction and correction are done by hand.** MindWell has no switch that freezes a record. Write in the answer what was done.
+- **Deletion.** An administrator confirms it with their password and an answer. It removes the account, sessions, headset events,
+  reports, notes, exercises, fear profiles, recommendations, flags, messages, and the notifications of therapists that name the
+  patient. It can't be undone, and it is refused during a session and for 15 minutes afterwards. The patient is told by email.
+  **What stays:** the audit entries (ids, no name, for `RETENTION_AUDIT_DAYS`), the request itself, and the backups until they are
+  replaced. After restoring a backup, delete the patients again whose deletion requests were completed since it was made.
+- **Before the first deletion**, get the lawyer's answers to questions 3 to 5 above. MindWell doesn't know which records the law makes a clinic keep.
+- **Therapists** still write to the Support page; there is no export or deletion for them.
+
+## Therapists: licence and suspension
+
+- **A licence is required.** A degree certificate no longer counts. When approving, the administrator enters the last day that the
+  document shows, or says that it shows none. A therapist who must work under supervision can name the supervisor; the
+  administrator checks this, the server doesn't require it.
+- **When it runs out.** Therapist and administrators are told 30 days before. From the day after, the therapist can't take on
+  patients, plan or start sessions, or give homework. A running session can be eased, ended and written up. They upload the new
+  licence under Verification (from 60 days before), and an administrator enters its date.
+- **Approved before this rule.** They keep working. Their page says "Not checked yet", and they can upload a licence. Look through
+  **Administration → Verification → Approved** once.
+- **Suspension.** On the therapist's page, with a reason and the administrator's own password. The therapist is signed out everywhere, running
+  sessions end with the headset in its calm state, planned ones are cancelled, and the patients are told without the reason.
+  Lifting it gives the access back; cancelled sessions stay cancelled.
 
 ## Running more than one API instance
 
@@ -205,7 +244,7 @@ Nobody can reset their own. **Have at least two administrators.** With only one,
 
 ## Emails
 
-MindWell sends three: confirm the address, reset the password, and "your two-step sign-in was reset". They say nothing about
+MindWell sends five: confirm the address, reset the password, "your two-step sign-in was reset", "your account is paused" (therapists) and "your account was deleted". They say nothing about
 therapy and don't repeat a name. The links work once: 24 hours for the address, one hour for the password. If an email gets lost, the
 person can ask for a new link; the older one then stops working. A failed email is a log line with `"alert":true`, without the address.
 The mail provider sees the address and that the person has a MindWell account. For a patient that alone is sensitive.

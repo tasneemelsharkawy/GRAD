@@ -22,7 +22,7 @@ export const requireVerifiedTherapist = async (req: AuthRequest, res: Response, 
 export const requireValidLicense = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const profile = await prisma.therapistProfile.findUnique({ where: { userId: req.user!.sub }, select: { licenseExpiresAt: true } });
   if (profile && licenseExpired(profile)) {
-    return res.status(403).json({ message: "Your licence has expired. Upload the new one under Settings, Verification.", code: "LICENSE_EXPIRED" });
+    return res.status(403).json({ message: "Your license has expired. Upload the new one under Settings, Verification.", code: "LICENSE_EXPIRED" });
   }
   return next();
 };

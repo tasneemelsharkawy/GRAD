@@ -56,6 +56,7 @@ nobody can add a private field to an answer by accident.
 | `limits.test.ts` | Too many requests are refused, and never stand in the way of the emergency stop |
 | `backup.test.ts` | Makes a backup, restores it and compares it; wrong key, damaged file |
 | `documents.test.ts` | Uploaded documents: encrypted on the disk, opened only by the right people, changed files refused |
+| `legal.test.ts` | Adults only, licence with its last day, suspension, a session that ends with the access, the patient's copy, the register of requests, and a deletion that leaves nothing in any table |
 | `consent.test.ts` | No account without consent, version and language stored, asked again after a change, both languages of the legal texts match |
 | `secrets.test.ts` | The secret check finds secrets and leaves ordinary code alone |
 | `fuzz.test.ts` | Made-up input against every route and the clinical rules |

@@ -868,7 +868,7 @@
   },
   "/api/auth/register": {
    "post": {
-    "summary": "Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.",
+    "summary": "Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers with the date of birth. Everybody must be 18 or older. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -980,8 +980,25 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 60
+           },
+           "licenseExpiresAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+           },
+           "supervisorName": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+           },
+           "supervisorLicenseNumber": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60
            }
           },
+          "required": [
+           "dateOfBirth"
+          ],
           "additionalProperties": false
          }
         },
@@ -991,7 +1008,8 @@
          "email",
          "password",
          "role",
-         "consent"
+         "consent",
+         "profile"
         ],
         "additionalProperties": false
        }
@@ -1093,7 +1111,7 @@
   },
   "/api/auth/signup-documents": {
    "post": {
-    "summary": "During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.",
+    "summary": "During sign-up only: a new therapist sends the license and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.",
     "x-access": "public",
     "security": [],
     "parameters": [],
@@ -4195,6 +4213,24 @@
                 "type": "null"
                }
               ]
+             },
+             "licenseExpiresAt": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "licenseCheckedAt": {
+              "anyOf": [
+               {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+               },
+               {
+                "type": "null"
+               }
+              ]
              }
             },
             "required": [
@@ -4205,7 +4241,9 @@
              "professionalTitle",
              "specialization",
              "verificationStatus",
-             "submittedAt"
+             "submittedAt",
+             "licenseExpiresAt",
+             "licenseCheckedAt"
             ],
             "additionalProperties": false
            }
@@ -4379,7 +4417,7 @@
   },
   "/api/admin/therapists/{userId}/review": {
    "post": {
-    "summary": "Approve or send back; sending back needs a reason.",
+    "summary": "Approve or send back; sending back needs a reason. Approving needs a license document and `licenseExpiresAt`: its last day, or null when it shows none.",
     "x-access": "admin",
     "security": [
      {
@@ -4413,6 +4451,17 @@
          "reason": {
           "type": "string",
           "maxLength": 1000
+         },
+         "licenseExpiresAt": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
          }
         },
         "required": [
@@ -4484,7 +4533,999 @@
       }
      },
      "409": {
+      "description": "INVALID_STATUS, LICENSE_MISSING",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/therapists/{userId}/license": {
+   "post": {
+    "summary": "Enter until when the license of an approved therapist is valid, after a renewal. The day after it, they can't take on patients or plan and start sessions.",
+    "x-access": "admin",
+    "x-permission": "therapists:manage",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "licenseExpiresAt": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "licenseExpiresAt"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean",
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "INVALID_STATUS, LICENSE_MISSING",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/therapists/{userId}/suspend": {
+   "post": {
+    "summary": "Signs a therapist out everywhere, ends their running sessions, cancels the planned ones and tells the patients. Needs the own password and a reason.",
+    "x-access": "admin",
+    "x-permission": "therapists:manage",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+         },
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "reason",
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "endedSessions": {
+           "type": "number"
+          },
+          "cancelledSessions": {
+           "type": "number"
+          },
+          "headsetSilent": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "endedSessions",
+          "cancelledSessions",
+          "headsetSilent"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
       "description": "INVALID_STATUS",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/therapists/{userId}/reinstate": {
+   "post": {
+    "summary": "Lifts a suspension. Cancelled sessions stay cancelled.",
+    "x-access": "admin",
+    "x-permission": "therapists:manage",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+         },
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "reason",
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean",
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "INVALID_STATUS",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/data-requests": {
+   "get": {
+    "summary": "The register of patients' requests about their data: `?status=OPEN|CLOSED`. Patients appear by their code.",
+    "x-access": "admin",
+    "x-permission": "data-requests:handle",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "OPEN",
+        "CLOSED"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "requests": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             },
+             "note": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "answer": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+             },
+             "dueAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+             },
+             "closedAt": {
+              "anyOf": [
+               {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             },
+             "patientCode": {
+              "type": "string"
+             },
+             "enteredByAdmin": {
+              "type": "boolean"
+             },
+             "overdue": {
+              "type": "boolean"
+             },
+             "accountDeleted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "id",
+             "kind",
+             "status",
+             "note",
+             "answer",
+             "createdAt",
+             "dueAt",
+             "closedAt",
+             "patientCode",
+             "enteredByAdmin",
+             "overdue",
+             "accountDeleted"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "requests"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Enter a request that came by email, by phone or in person.",
+    "x-access": "admin",
+    "x-permission": "data-requests:handle",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "patientCode": {
+          "type": "string",
+          "pattern": "^\\d{9}$"
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "COPY",
+           "CORRECTION",
+           "DELETION",
+           "RESTRICTION"
+          ]
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 2000
+         }
+        },
+        "required": [
+         "patientCode",
+         "kind"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "dueAt": {
+           "type": "string",
+           "format": "date-time",
+           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+         },
+         "required": [
+          "id",
+          "dueAt"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "ALREADY_REQUESTED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/admin/data-requests/{id}/decision": {
+   "post": {
+    "summary": "Close a request with an answer for the patient. Needs the own password. Completing a deletion deletes the patient and all their records for good; not within 15 minutes of a session.",
+    "x-access": "admin",
+    "x-permission": "data-requests:handle",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "decision": {
+          "type": "string",
+          "enum": [
+           "COMPLETED",
+           "REFUSED"
+          ]
+         },
+         "answer": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+         },
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "decision",
+         "answer",
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean",
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "INVALID_STATUS, SESSION_RUNNING",
       "content": {
        "application/json": {
         "schema": {
@@ -6248,6 +7289,42 @@
               }
              ]
             },
+            "licenseExpiresAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "licenseCheckedAt": {
+             "anyOf": [
+              {
+               "type": "string",
+               "format": "date-time",
+               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "licenseExpired": {
+             "type": "boolean"
+            },
+            "canRenewLicense": {
+             "type": "boolean"
+            },
+            "supervisorName": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "supervisorLicenseNumber": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
             "documents": {
              "type": "array",
              "items": {
@@ -6296,6 +7373,12 @@
             "verificationStatus",
             "submittedAt",
             "approvedAt",
+            "licenseExpiresAt",
+            "licenseCheckedAt",
+            "licenseExpired",
+            "canRenewLicense",
+            "supervisorName",
+            "supervisorLicenseNumber",
             "documents",
             "latestReview"
            ],
@@ -6415,15 +7498,8 @@
             ]
            },
            "dateOfBirth": {
-            "anyOf": [
-             {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-             },
-             {
-              "type": "null"
-             }
-            ]
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
            },
            "supportPreferences": {
             "maxItems": 3,
@@ -6516,15 +7592,8 @@
             ]
            },
            "dateOfBirth": {
-            "anyOf": [
-             {
-              "type": "string",
-              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-             },
-             {
-              "type": "null"
-             }
-            ]
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
            },
            "professionalTitle": {
             "anyOf": [
@@ -6581,6 +7650,39 @@
              {
               "type": "string",
               "minLength": 3,
+              "maxLength": 60
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "licenseExpiresAt": {
+            "anyOf": [
+             {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "supervisorName": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 120
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "supervisorLicenseNumber": {
+            "anyOf": [
+             {
+              "type": "string",
               "maxLength": 60
              },
              {
@@ -6811,6 +7913,42 @@
               }
              ]
             },
+            "licenseExpiresAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "licenseCheckedAt": {
+             "anyOf": [
+              {
+               "type": "string",
+               "format": "date-time",
+               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "licenseExpired": {
+             "type": "boolean"
+            },
+            "canRenewLicense": {
+             "type": "boolean"
+            },
+            "supervisorName": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "supervisorLicenseNumber": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
             "documents": {
              "type": "array",
              "items": {
@@ -6859,6 +7997,12 @@
             "verificationStatus",
             "submittedAt",
             "approvedAt",
+            "licenseExpiresAt",
+            "licenseCheckedAt",
+            "licenseExpired",
+            "canRenewLicense",
+            "supervisorName",
+            "supervisorLicenseNumber",
             "documents",
             "latestReview"
            ],
@@ -6958,7 +8102,7 @@
   },
   "/api/therapist/documents": {
    "post": {
-    "summary": "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited.",
+    "summary": "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. An approved therapist can send a new license when the old one runs out within 60 days or was never checked.",
     "x-access": "therapist",
     "security": [
      {
@@ -7345,7 +8489,7 @@
   },
   "/api/therapist/verification/submit": {
    "post": {
-    "summary": "Ask for review. Needs title, specialization, license number and a license or degree document.",
+    "summary": "Ask for review. Needs title, specialization, license number and a license document. A degree is not enough.",
     "x-access": "therapist",
     "security": [
      {
@@ -7541,6 +8685,42 @@
               }
              ]
             },
+            "licenseExpiresAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "licenseCheckedAt": {
+             "anyOf": [
+              {
+               "type": "string",
+               "format": "date-time",
+               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "licenseExpired": {
+             "type": "boolean"
+            },
+            "canRenewLicense": {
+             "type": "boolean"
+            },
+            "supervisorName": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "supervisorLicenseNumber": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
             "documents": {
              "type": "array",
              "items": {
@@ -7589,6 +8769,12 @@
             "verificationStatus",
             "submittedAt",
             "approvedAt",
+            "licenseExpiresAt",
+            "licenseCheckedAt",
+            "licenseExpired",
+            "canRenewLicense",
+            "supervisorName",
+            "supervisorLicenseNumber",
             "documents",
             "latestReview"
            ],
@@ -7844,7 +9030,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -8286,7 +9473,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -8728,7 +9916,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -9205,7 +10394,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -9434,7 +10624,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -9758,7 +10949,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -10197,7 +11389,8 @@
                   "type": "string",
                   "enum": [
                    "KILL_SWITCH",
-                   "CONSENT_WITHDRAWN"
+                   "CONSENT_WITHDRAWN",
+                   "ACCESS_ENDED"
                   ]
                  },
                  {
@@ -10573,7 +11766,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -10971,7 +12165,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, PATIENT_NOT_LINKED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, LICENSE_EXPIRED, PATIENT_NOT_LINKED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -11144,7 +12338,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -11583,7 +12778,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -12079,7 +13275,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -12683,7 +13880,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -13056,7 +14254,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -13454,7 +14653,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, LICENSE_EXPIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -13718,7 +14917,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -14305,7 +15505,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -14744,7 +15945,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -15066,7 +16268,8 @@
              "type": "string",
              "enum": [
               "KILL_SWITCH",
-              "CONSENT_WITHDRAWN"
+              "CONSENT_WITHDRAWN",
+              "ACCESS_ENDED"
              ]
             },
             {
@@ -15153,7 +16356,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -15592,7 +16796,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -15903,7 +17108,8 @@
              "type": "string",
              "enum": [
               "KILL_SWITCH",
-              "CONSENT_WITHDRAWN"
+              "CONSENT_WITHDRAWN",
+              "ACCESS_ENDED"
              ]
             },
             {
@@ -15990,7 +17196,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -16429,7 +17636,8 @@
                  "type": "string",
                  "enum": [
                   "KILL_SWITCH",
-                  "CONSENT_WITHDRAWN"
+                  "CONSENT_WITHDRAWN",
+                  "ACCESS_ENDED"
                  ]
                 },
                 {
@@ -17097,7 +18305,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -17668,7 +18877,8 @@
                "type": "string",
                "enum": [
                 "KILL_SWITCH",
-                "CONSENT_WITHDRAWN"
+                "CONSENT_WITHDRAWN",
+                "ACCESS_ENDED"
                ]
               },
               {
@@ -20008,7 +21218,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, LICENSE_EXPIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -20535,7 +21745,8 @@
                 "type": "string",
                 "enum": [
                  "KILL_SWITCH",
-                 "CONSENT_WITHDRAWN"
+                 "CONSENT_WITHDRAWN",
+                 "ACCESS_ENDED"
                 ]
                },
                {
@@ -20977,7 +22188,7 @@
     }
    },
    "delete": {
-    "summary": "End the relationship. Cancels the sessions that are planned.",
+    "summary": "End the relationship. Ends a running session, whose headset goes to its calm state, and cancels planned ones. `headsetSilent`: the headset didn't answer, so somebody in the room must take it off.",
     "x-access": "therapist",
     "security": [
      {
@@ -21005,10 +22216,18 @@
          "properties": {
           "message": {
            "type": "string"
+          },
+          "sessionEnded": {
+           "type": "boolean"
+          },
+          "headsetSilent": {
+           "type": "boolean"
           }
          },
          "required": [
-          "message"
+          "message",
+          "sessionEnded",
+          "headsetSilent"
          ],
          "additionalProperties": false
         }
@@ -25596,7 +26815,7 @@
       }
      },
      "403": {
-      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, LICENSE_EXPIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
       "content": {
        "application/json": {
         "schema": {
@@ -27568,6 +28787,587 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean",
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/patient/data/export": {
+   "post": {
+    "summary": "A copy of the patient's data as JSON. Needs the password. What the therapist wrote is named in it but not included.",
+    "x-access": "patient",
+    "x-permission": "data:own",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {},
+         "additionalProperties": {}
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR, WRONG_PASSWORD",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/patient/data/requests": {
+   "get": {
+    "summary": "Own requests and their answers.",
+    "x-access": "patient",
+    "x-permission": "data:own",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "requests": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string"
+             },
+             "note": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "answer": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+             },
+             "dueAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+             },
+             "closedAt": {
+              "anyOf": [
+               {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+               },
+               {
+                "type": "null"
+               }
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "kind",
+             "status",
+             "note",
+             "answer",
+             "createdAt",
+             "dueAt",
+             "closedAt"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "requests"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Ask for a copy of what the export leaves out, a correction, the deletion of everything, or a restriction. One open request of each kind. The answer is due after 6 working days.",
+    "x-access": "patient",
+    "x-permission": "data:own",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "COPY",
+           "CORRECTION",
+           "DELETION",
+           "RESTRICTION"
+          ]
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 2000
+         }
+        },
+        "required": [
+         "kind"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "request": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "kind": {
+             "type": "string"
+            },
+            "status": {
+             "type": "string"
+            },
+            "note": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "answer": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "createdAt": {
+             "type": "string",
+             "format": "date-time",
+             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "dueAt": {
+             "type": "string",
+             "format": "date-time",
+             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "closedAt": {
+             "anyOf": [
+              {
+               "type": "string",
+               "format": "date-time",
+               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            }
+           },
+           "required": [
+            "id",
+            "kind",
+            "status",
+            "note",
+            "answer",
+            "createdAt",
+            "dueAt",
+            "closedAt"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "request"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "ALREADY_REQUESTED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/patient/data/requests/{id}/cancel": {
+   "post": {
+    "summary": "Take an open request back.",
+    "x-access": "patient",
+    "x-permission": "data:own",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Success",

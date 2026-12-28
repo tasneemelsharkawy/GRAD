@@ -18,7 +18,7 @@ import { DevConfirmLink } from "../pages/Auth";
 
 /* ------------------------------------------------------------------ navigation */
 
-export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "approvals" | "practice" | "audit" | "live" | "features" | "none";
+export type Tab = "settings" | "home" | "patients" | "sessions" | "vr" | "therapists" | "review" | "messages" | "approvals" | "practice" | "audit" | "live" | "features" | "requests" | "none";
 type NavItem = { id: Tab; label: string; href: string; icon: ReactNode };
 const NAV: Record<Role, NavItem[]> = {
   THERAPIST: [
@@ -40,6 +40,7 @@ const NAV: Record<Role, NavItem[]> = {
     { id: "review", label: "Verification", href: "/admin", icon: <ShieldIcon /> },
     { id: "live", label: "Live", href: "/admin/live", icon: <VrIcon /> },
     { id: "features", label: "Features", href: "/admin/features", icon: <CheckCircleIcon /> },
+    { id: "requests", label: "Data requests", href: "/admin/requests", icon: <PatientsIcon /> },
     { id: "messages", label: "Messages", href: "/admin/messages", icon: <BellIcon /> },
     { id: "audit", label: "Audit", href: "/admin/audit", icon: <CheckCircleIcon /> },
     { id: "settings", label: "Settings", href: "/admin/settings", icon: <SettingsIcon /> },

@@ -14,7 +14,7 @@ import { audit, type Actor } from "./audit.js";
  * meaning: everybody is then asked again. tests/consent.test.ts fails when a text changes and the version doesn't.
  * "draft" stays in it until a lawyer has approved the texts, so nobody's consent to a draft counts for the final ones.
  */
-export const LEGAL_VERSION = "2026-12-27-draft";
+export const LEGAL_VERSION = "2026-12-28-draft";
 
 export const consentSchema = z.object({
   version: z.string().max(40),

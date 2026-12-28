@@ -15,6 +15,7 @@ import { FearProfileCard, SceneSuggestions } from "../components/SceneSuggestion
 import { EmergencyStop, RevokeHeadset, StopNotice, TwoStepForm, WithdrawConsent } from "../components/Safety";
 import type { Stopped } from "../components/Safety";
 import { SafetyFlags, SessionReplay } from "../components/Review";
+import { licenseState } from "../components/TherapistAccount";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { FEEDBACK_PACE, OBSERVATIONS, REASSURANCE } from "../lib/clinical";
 import type { ExposurePreferences, Gate, Recommendation } from "../lib/clinical";
@@ -142,6 +143,7 @@ type TherapistProfileData = {
   therapist: {
     professionalTitle: string | null; specialization: string | null; licenseNumber: string | null; bio: string | null; gender: string | null;
     dateOfBirth: string | null; hasVrHeadset: boolean | null; clinicAddress: string | null; verificationStatus: Verification; submittedAt: string | null;
+    licenseExpiresAt: string | null; licenseCheckedAt: string | null; licenseExpired: boolean; canRenewLicense: boolean; supervisorName: string | null; supervisorLicenseNumber: string | null;
     documents: { id: string; documentType: string; fileName: string; sizeBytes: number | null; reviewStatus: string; uploadedAt: string }[];
     latestReview: { decision: string; rejectionReason: string | null; reviewedAt: string } | null;
   };
@@ -161,6 +163,7 @@ function VerificationPage({ user }: { user: SessionUser }) {
   const [busy, setBusy] = useState(""); const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const status = data?.therapist.verificationStatus;
   const editable = status === "INCOMPLETE" || status === "REJECTED";
+  const renewing = !editable && Boolean(data?.therapist.canRenewLicense);
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -171,8 +174,8 @@ function VerificationPage({ user }: { user: SessionUser }) {
     setBusy("upload");
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
-      await api("/therapist/documents", { body: { documentType: docType, fileName: file.name, mimeType: file.type, data: dataUrl.split(",")[1] } });
-      setMessage({ kind: "success", text: tr("{0} uploaded.", [file.name]) }); await reload();
+      await api("/therapist/documents", { body: { documentType: renewing ? "LICENSE" : docType, fileName: file.name, mimeType: file.type, data: dataUrl.split(",")[1] } });
+      setMessage({ kind: "success", text: renewing ? tr("Uploaded. An administrator checks it and enters until when it is valid.") : tr("{0} uploaded.", [file.name]) }); await reload();
     } catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(""); }
   }
   async function remove(id: string) {
@@ -189,7 +192,7 @@ function VerificationPage({ user }: { user: SessionUser }) {
     { ok: Boolean(t.professionalTitle), label: tr("Professional title") },
     { ok: Boolean(t.specialization), label: tr("Specialization") },
     { ok: Boolean(t.licenseNumber), label: tr("License number") },
-    { ok: t.documents.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE"), label: tr("License or degree certificate uploaded") },
+    { ok: t.documents.some((d) => d.documentType === "LICENSE"), label: tr("License uploaded (a degree is not enough)") },
   ] : [];
   return (
     <Shell user={user} tab="settings" back="/therapist/settings">
@@ -201,9 +204,10 @@ function VerificationPage({ user }: { user: SessionUser }) {
           <>
             <div className={`th-verify-state is-${t.verificationStatus.toLowerCase()}`}>
               <strong>{{ INCOMPLETE: tr("Not submitted yet"), PENDING_REVIEW: tr("Waiting for review"), APPROVED: tr("Verified"), REJECTED: tr("Needs attention") }[t.verificationStatus]}</strong>
-              <span>{t.verificationStatus === "PENDING_REVIEW" && t.submittedAt ? tr("Submitted {0}. Documents can't be changed during the review.", [formatDate(t.submittedAt)]) : t.verificationStatus === "APPROVED" ? tr("You can add patients and schedule sessions.") : tr("Complete the checklist below and submit.")}</span>
+              <span>{t.verificationStatus === "PENDING_REVIEW" && t.submittedAt ? tr("Submitted {0}. Documents can't be changed during the review.", [formatDate(t.submittedAt)]) : t.verificationStatus === "APPROVED" ? (t.licenseExpired ? tr("Your license has expired. Until a new one is checked, you can't take on patients or plan and start sessions.") : tr("You can add patients and schedule sessions.")) : tr("Complete the checklist below and submit.")}</span>
               {t.verificationStatus === "REJECTED" && t.latestReview?.rejectionReason && <p className="th-review-note"><strong>{tr("Reviewer's note:")}</strong> {t.latestReview.rejectionReason}</p>}
             </div>
+            {t.verificationStatus === "APPROVED" && <Notice kind={t.licenseExpired ? "error" : "info"}>{tr("License:")} {licenseState(t)}{renewing ? `. ${tr("Upload your current license below.")}` : ""}</Notice>}
             <section className="th-card">
               <h2 className="th-section-label">{tr("CHECKLIST")}</h2>
               <ul className="th-checklist">{checks.map((c) => <li key={c.label} className={c.ok ? "is-done" : ""}>{c.ok ? <CheckIcon /> : <span className="th-check-empty" />}{c.label}</li>)}</ul>
@@ -221,11 +225,11 @@ function VerificationPage({ user }: { user: SessionUser }) {
                   </li>
                 ))}
               </ul>
-              {editable && (
+              {(editable || renewing) && (
                 <div className="th-upload-row">
-                  <label className="th-field"><span>{tr("Document type")}</span>
+                  {editable && <label className="th-field"><span>{tr("Document type")}</span>
                     <select className="th-select" value={docType} onChange={(e) => setDocType(e.target.value)}>{DOC_TYPES.map((d) => <option key={d.value} value={d.value}>{tr(d.label)}</option>)}</select>
-                  </label>
+                  </label>}
                   <label className={`th-button th-button--light th-file-button${busy === "upload" ? " is-busy" : ""}`}>
                     {busy === "upload" ? tr("Uploading…") : tr("Upload file")}
                     <input className="th-sr" type="file" accept="application/pdf,image/png,image/jpeg" onChange={upload} disabled={busy === "upload"} />
@@ -286,7 +290,7 @@ function EditProfile({ user }: { user: SessionUser }) {
   useEffect(() => {
     if (!data) return;
     const t = data.therapist;
-    setForm({ firstName: data.user.firstName, lastName: data.user.lastName, phone: data.user.phone ?? "", professionalTitle: t.professionalTitle ?? "", specialization: t.specialization ?? "", licenseNumber: t.licenseNumber ?? "", bio: t.bio ?? "", clinicAddress: t.clinicAddress ?? "", hasVrHeadset: t.hasVrHeadset == null ? "" : t.hasVrHeadset ? "yes" : "no" });
+    setForm({ firstName: data.user.firstName, lastName: data.user.lastName, phone: data.user.phone ?? "", professionalTitle: t.professionalTitle ?? "", specialization: t.specialization ?? "", licenseNumber: t.licenseNumber ?? "", licenseExpiresAt: t.licenseExpiresAt ?? "", supervisorName: t.supervisorName ?? "", supervisorLicenseNumber: t.supervisorLicenseNumber ?? "", bio: t.bio ?? "", clinicAddress: t.clinicAddress ?? "", hasVrHeadset: t.hasVrHeadset == null ? "" : t.hasVrHeadset ? "yes" : "no" });
   }, [data]);
   const licenseLocked = data ? !["INCOMPLETE", "REJECTED"].includes(data.therapist.verificationStatus) : false;
   const field = (key: string, label: string, props: Record<string, unknown> = {}) => (
@@ -302,7 +306,7 @@ function EditProfile({ user }: { user: SessionUser }) {
           firstName: form.firstName?.trim(), lastName: form.lastName?.trim(), phone: nullable(form.phone),
           professionalTitle: nullable(form.professionalTitle), specialization: nullable(form.specialization), bio: nullable(form.bio), clinicAddress: nullable(form.clinicAddress),
           hasVrHeadset: form.hasVrHeadset === "" ? null : form.hasVrHeadset === "yes",
-          ...(licenseLocked ? {} : { licenseNumber: nullable(form.licenseNumber) }),
+          ...(licenseLocked ? {} : { licenseNumber: nullable(form.licenseNumber), licenseExpiresAt: nullable(form.licenseExpiresAt), supervisorName: nullable(form.supervisorName), supervisorLicenseNumber: nullable(form.supervisorLicenseNumber) }),
         },
       });
       await refresh(); await reload(); setMessage({ kind: "success", text: tr("Your profile was saved.") });
@@ -326,7 +330,12 @@ function EditProfile({ user }: { user: SessionUser }) {
           {field("professionalTitle", tr("Professional title"), { placeholder: tr("e.g. Clinical psychologist") })}
           {field("specialization", tr("Specialization"), { placeholder: tr("e.g. Anxiety and phobias") })}
           {field("licenseNumber", tr("License number"), { readOnly: licenseLocked, "aria-describedby": licenseLocked ? "license-note" : undefined })}
-          {licenseLocked && <p id="license-note" className="th-fineprint">{tr("Your license number is locked during and after verification.")}</p>}
+          {field("licenseExpiresAt", tr("License valid until"), { type: "date", readOnly: licenseLocked })}
+          <div className="th-form-grid">
+            {field("supervisorName", tr("Supervisor's name (only if you must work under supervision)"), { readOnly: licenseLocked, maxLength: 120 })}
+            {field("supervisorLicenseNumber", tr("Supervisor's license number"), { readOnly: licenseLocked, maxLength: 60 })}
+          </div>
+          {licenseLocked && <p id="license-note" className="th-fineprint">{tr("Your license and supervisor are locked during and after verification.")}</p>}
           {field("clinicAddress", tr("Clinic address"), { autoComplete: "street-address" })}
           <label className="th-field"><span>{tr("About you")}</span><textarea className="th-textarea" rows={4} value={form.bio ?? ""} maxLength={1500} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder={tr("Your approach and experience, shown to your patients.")} /></label>
           <label className="th-field"><span>{tr("Do you have a VR headset?")}</span>
@@ -404,6 +413,8 @@ function Patients({ user, search }: { user: SessionUser; search: URLSearchParams
         <Heading kicker={tr("PATIENTS")} title={tr("Your patients")}>{tr("Organize the people you support. Their privacy stays in their hands.")}</Heading>
         {search.get("cancelled") === "1" && <Notice kind="success">{tr("Request cancelled. The patient won't see it anymore.")}</Notice>}
         {search.get("removed") === "1" && <Notice kind="success">{tr("Patient removed. Their upcoming sessions with you were cancelled.")}</Notice>}
+        {search.get("removed") === "ended" && <Notice kind="success">{tr("The patient was removed and the running session ended. If they are wearing the headset, help them take it off.")}</Notice>}
+        {search.get("removed") === "silent" && <Notice kind="error">{tr("The patient was removed, but the headset didn't answer. Take the headset off the patient now.")}</Notice>}
         <div className="th-columns">
           <section className="th-panel" aria-label={tr("Patient list")}>
             <label className="th-search"><SearchIcon /><span className="th-sr">{tr("Search patients")}</span><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Search by name or patient code")} /></label>
@@ -504,7 +515,7 @@ function PatientPage({ user, patientId }: { user: SessionUser; patientId: string
   const measured = completed.filter((s) => s.anxietyBefore != null && s.anxietyAfter != null);
   async function remove() {
     setBusy(true);
-    try { await api(`/therapist/patients/${patientId}`, { method: "DELETE" }); navigate("/therapist/patients?removed=1"); }
+    try { const r = await api<{ sessionEnded: boolean; headsetSilent: boolean }>(`/therapist/patients/${patientId}`, { method: "DELETE" }); navigate(`/therapist/patients?removed=${r.headsetSilent ? "silent" : r.sessionEnded ? "ended" : "1"}`); }
     catch (err) { setActionError(errorMessage(err)); setConfirming(false); } finally { setBusy(false); }
   }
   return (
@@ -568,7 +579,7 @@ function PatientPage({ user, patientId }: { user: SessionUser; patientId: string
         </div>
       )}
       {confirming && (
-        <ConfirmDialog title={tr("Remove this patient?")} confirmLabel={tr("Yes, remove")} busy={busy} onCancel={() => setConfirming(false)} onConfirm={remove}>{tr("You'll lose access to their data and their upcoming sessions with you will be cancelled. To work together again, you'll need to send a new request.")}</ConfirmDialog>
+        <ConfirmDialog title={tr("Remove this patient?")} confirmLabel={tr("Yes, remove")} busy={busy} onCancel={() => setConfirming(false)} onConfirm={remove}>{tr("You'll lose access to their data and their upcoming sessions with you will be cancelled. A session that is running ends now, and the headset goes to its calm state. To work together again, you'll need to send a new request.")}</ConfirmDialog>
       )}
     </Shell>
   );
@@ -744,7 +755,7 @@ const EVENT_TEXT: Record<string, string> = {
   "vr.suds.reported": "Patient rated distress", "vr.stage.changed": "Exposure stage changed", "vr.stage.summary": "Stage finished",
   "vr.cybersickness.reported": "Patient reported how their body feels", "vr.patient.interaction": "Patient interacted with the water",
   "vr.briefing.completed": "Breathing briefing completed", "vr.consent.confirmed": "Patient confirmed they are ready", "vr.safe_state.entered": "Headset went to its calm state",
-  "session.killed": "Emergency stop", "consent.withdrawn": "Consent withdrawn", "vr.key_revoked": "Headset blocked", "command.expired": "Scene change expired",
+  "session.killed": "Emergency stop", "consent.withdrawn": "Consent withdrawn", "session.access_ended": "Session ended with the access", "vr.key_revoked": "Headset blocked", "command.expired": "Scene change expired",
   "therapist.disconnected": "Your page lost its connection", "therapist.reconnected": "Your page is connected again",
 };
 const INTERACTION_TEXT: Record<string, string> = { touched_water: "touched the water", held_float: "took hold of the float", released_float: "let go of the float", entered_water: "stepped into the water", sat_at_edge: "sat at the edge" };
@@ -824,7 +835,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
       source.addEventListener("session.event", () => void events.reload());
       source.addEventListener("command.updated", () => { void commands.reload(); void reload(); });
       source.addEventListener("session.updated", () => void reload());
-      source.addEventListener("access.revoked", () => { stopped = true; window.clearTimeout(silence); source?.close(); setRevoked(true); }); // the patient removed this therapist
+      source.addEventListener("access.revoked", () => { stopped = true; window.clearTimeout(silence); source?.close(); setRevoked(true); }); // the access ended, whoever ended it
       source.addEventListener("hub.resync", refresh); // updates may have been missed
       for (const type of ["ping", "vr.status", "session.event", "command.updated", "session.updated"]) source.addEventListener(type, heard);
       // Tells the server that somebody is really watching. Without it, harder changes wait and the patient is told.
@@ -858,7 +869,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
   const onStopped = (hadHeadset: boolean) => (result: Stopped) => { setStopped({ result, hadHeadset }); setConfirm(null); setPairing(null); setVrLive(null); if (result.session) setData({ session: result.session }); void events.reload(); void commands.reload(); };
   const patch = (body: Record<string, unknown>, success?: string) => act("patch", async () => { const r = await guard((overrideReason) => api<{ session: TherapySession }>(`/sessions/${sessionId}`, { method: "PATCH", body: { ...body, ...(overrideReason ? { overrideReason } : {}) } })); setData(r); }, success);
 
-  if (revoked) return <Shell user={user} tab="sessions"><div className="th-result"><h1>{tr("Access removed")}</h1><p>{tr("The patient removed your access to their data, so this session is closed.")}</p><Link className="th-button th-button--light" href="/therapist/patients">{tr("Back to patients")}</Link></div></Shell>;
+  if (revoked) return <Shell user={user} tab="sessions"><div className="th-result"><h1>{tr("Access removed")}</h1><p>{tr("You no longer have access to this patient's data, so this session has ended. If the patient is wearing the headset, help them take it off.")}</p><Link className="th-button th-button--light" href="/therapist/patients">{tr("Back to patients")}</Link></div></Shell>;
 
   if (loading) return <Shell user={user} tab="sessions"><div className="th-narrow"><Loading /></div></Shell>;
   if (error || !s) return <Shell user={user} tab="sessions"><div className="th-narrow"><ErrorState error={error} onRetry={reload} /></div></Shell>;
@@ -884,6 +895,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
         {stopped && <StopNotice result={stopped.result} hadHeadset={stopped.hadHeadset} />}
         {s.endReason === "KILL_SWITCH" && <Notice kind="info">{tr("This session was ended with the emergency stop.")}</Notice>}
         {s.endReason === "CONSENT_WITHDRAWN" && <Notice kind="info">{tr("This session ended because the patient withdrew consent.")}</Notice>}
+        {s.endReason === "ACCESS_ENDED" && <Notice kind="info">{tr("This session ended because your access to the patient ended.")}</Notice>}
         {(s.status === "IN_PROGRESS" || (s.status === "SCHEDULED" && vrStatus === "CONNECTED")) && (
           <div className="cl-stop-bar"><p>{tr("Ends the session at once and sends the headset to its calm state.")}</p><EmergencyStop sessionId={sessionId} onStopped={onStopped(Boolean(vr?.connectedAt))} /></div>
         )}

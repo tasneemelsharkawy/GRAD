@@ -146,7 +146,8 @@ namespace Aquaphobia
             Telemetry.Send("suds.reported", new Dictionary<string, object>
             {
                 { "suds", fb.overallDiscomfort * 10 }, { "stage", stage }, { "context", "post" },
-                { "scale", "post-session form 0-10, multiplied by 10" }, { "rawRating", fb.overallDiscomfort }
+                { "scale", "post-session form 0-10, multiplied by 10" }, { "rawRating", fb.overallDiscomfort },
+                { "senseOfControl", fb.senseOfControl }, { "hardest", string.Join(", ", fb.hardestAspects) }
             });
         }
 

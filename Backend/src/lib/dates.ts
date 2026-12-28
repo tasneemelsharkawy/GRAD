@@ -17,7 +17,7 @@ export const adultBirthDate = day
   .refine((v) => isAdult(new Date(v)), "You must be at least 18 years old to use MindWell.");
 
 /** The last day on which a licence is valid. */
-export const licenseDate = day.refine((v) => real(v) && new Date(v) >= today() && new Date(v).getUTCFullYear() <= new Date().getUTCFullYear() + 50, "Enter a date from today on. An expired licence can't be used.");
+export const licenseDate = day.refine((v) => real(v) && new Date(v) >= today() && new Date(v).getUTCFullYear() <= new Date().getUTCFullYear() + 50, "Enter a date from today on. An expired license can't be used.");
 
 /** Working days in Egypt: Friday and Saturday are the weekend. Public holidays are not known here, so the real limit is never earlier. */
 export function addWorkingDays(from: Date, days: number) {

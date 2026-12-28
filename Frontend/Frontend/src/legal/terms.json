@@ -11,7 +11,7 @@
         "Nobody watches MindWell around the clock. If you or somebody else is in danger, call your local emergency number, in Egypt 123 for an ambulance or 122 for the police. The Support page shows where to find a crisis line."
       ] },
       { "id": "who", "title": "3. Who may use it", "body": [
-        ["Patients aged 18 or over who work with a therapist on MindWell. For younger people, a parent or guardian must contact us first.", "Therapists aged 18 or over with a valid licence, after we have checked it."],
+        ["Patients aged 18 or over who work with a therapist on MindWell. It isn't open to younger people.", "Therapists aged 18 or over with a valid licence, after we have checked it."],
         "[For the lawyer: confirm the age, and which licences therapists need.]"
       ] },
       { "id": "account", "title": "4. Your account", "body": [
@@ -53,7 +53,7 @@
         "لا أحد يتابع MindWell على مدار الساعة. إذا كنت أنت أو أي شخص آخر في خطر، فاتصل برقم الطوارئ المحلي، وفي مصر 123 للإسعاف أو 122 للشرطة. وتوضح صفحة الدعم أين تجد خطًا للمساعدة في الأزمات."
       ] },
       { "id": "who", "title": "3. من يمكنه استخدامه", "body": [
-        ["المرضى من سن 18 عامًا فأكثر الذين يعملون مع معالج على MindWell. ولمن هم أصغر، يجب أن يتواصل معنا أحد الوالدين أو ولي الأمر أولًا.", "المعالجون من سن 18 عامًا فأكثر الحاصلون على ترخيص سارٍ، بعد أن نتحقق منه."],
+        ["المرضى من سن 18 عامًا فأكثر الذين يعملون مع معالج على MindWell. وهو غير متاح لمن هم أصغر.", "المعالجون من سن 18 عامًا فأكثر الحاصلون على ترخيص سارٍ، بعد أن نتحقق منه."],
         "[للمحامي: تأكيد السن، والتراخيص المطلوبة من المعالجين.]"
       ] },
       { "id": "account", "title": "4. حسابك", "body": [

@@ -100,7 +100,7 @@ export type VrStatus = "NOT_CONNECTED" | "WAITING" | "CONNECTED" | "DISCONNECTED
 export type SessionStatus = "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type TherapySession = {
   id: string; status: SessionStatus; scheduledAt: string; plannedMinutes: number; startedAt: string | null; endedAt: string | null;
-  cancelledAt: string | null; cancelReason: string | null; endReason?: "KILL_SWITCH" | "CONSENT_WITHDRAWN" | null;
+  cancelledAt: string | null; cancelReason: string | null; endReason?: "KILL_SWITCH" | "CONSENT_WITHDRAWN" | "ACCESS_ENDED" | null;
   scene: { id: string; slug: string; name: string; category: string } | null;
   therapist: { id: string; name: string; professionalTitle: string | null };
   feedback?: { pace: FeedbackPace; note: string | null; at: string } | null;

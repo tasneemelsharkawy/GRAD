@@ -62,12 +62,10 @@ namespace Aquaphobia
         readonly List<Image> ratingButtons = new List<Image>();
         Slider psDiscomfort, psControl;
         readonly List<Toggle> psToggles = new List<Toggle>();
-        InputField psComments;
 
         UIState settingsReturn = UIState.MainMenu;
         UIState ratingReturn = UIState.Playing;
         bool settingsOpen;
-        string participantCode = "";
         int selectedRating = -1;
         string ratingSource = "participant";
         float toastUntil, hudTimer, fpsTimer;
@@ -202,7 +200,6 @@ namespace Aquaphobia
         {
             if (feedback != null)
             {
-                feedback.participantCode = participantCode;
                 feedback.BeginSession();
             }
             if (environment != null) environment.BeginScenario();
@@ -390,14 +387,13 @@ namespace Aquaphobia
                 fb.senseOfControl = Mathf.RoundToInt(psControl.value);
                 foreach (var t in psToggles)
                     if (t.isOn) fb.hardestAspects.Add(t.GetComponentInChildren<Text>().text);
-                fb.comments = psComments.text;
             }
             if (feedback != null) path = feedback.SubmitPostSession(fb);
             PostSessionSubmitted?.Invoke(fb);
 
             State = UIState.ThankYou;
-            thanksText.text = "Thank you. Your session has ended.\n\n" +
-                (string.IsNullOrEmpty(path) ? "The session could not be saved." : "Saved to:\n" + path);
+            // a path exists only in the Unity Editor (LocalRecords)
+            thanksText.text = "Thank you. Your session has ended." + (string.IsNullOrEmpty(path) ? "" : "\n\nSaved to:\n" + path);
             ShowOnly(thanksScreen, false);
         }
 
@@ -626,8 +622,6 @@ namespace Aquaphobia
             NewText(p, "You are always in control. Press Esc (in a headset: the left controller's menu button) to pause. " +
                        "Hold it for one second to leave the exercise straight away. The water may look real, and some " +
                        "anxiety is expected, but nothing here can harm you. You can stop whenever you want.", 22, TextAnchor.MiddleCenter, 110, MutedText);
-            var input = NewInput(p, "Participant code (optional)", 52, false);
-            input.onValueChanged.AddListener(v => participantCode = v);
             NewButton(p, "Start experience", StartExperience, 64);
             NewButton(p, "Settings", OpenSettings, 56);
             NewButton(p, "Quit", QuitApp, 56);
@@ -731,7 +725,6 @@ namespace Aquaphobia
             psToggles.Clear();
             foreach (var a in Aspects) psToggles.Add(NewToggle(grid.transform, a, false, null, 36));
 
-            psComments = NewInput(p, "Anything else you'd like to say?", 110, true);
             NewButton(p, "Submit feedback", () => SubmitPostSession(false), 58);
             NewButton(p, "Skip feedback", () => SubmitPostSession(true), 52);
         }
@@ -741,7 +734,6 @@ namespace Aquaphobia
             if (psDiscomfort != null) psDiscomfort.value = 0;
             if (psControl != null) psControl.value = 10;
             foreach (var t in psToggles) t.isOn = false;
-            if (psComments != null) psComments.text = "";
         }
 
         void BuildThanks()
@@ -941,27 +933,6 @@ namespace Aquaphobia
             tog.isOn = value;
             if (onChange != null) tog.onValueChanged.AddListener(onChange);
             return tog;
-        }
-
-        InputField NewInput(Transform parent, string placeholder, float height, bool multiline)
-        {
-            var go = new GameObject("Input", typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
-            go.transform.SetParent(parent, false);
-            go.GetComponent<Image>().color = SliderBg;
-            go.GetComponent<LayoutElement>().preferredHeight = height;
-
-            var text = NewText(go.transform, "", 24, multiline ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft, height);
-            Stretch((RectTransform)text.transform, 12, 6, 12, 6);
-            text.supportRichText = false;
-            var ph = NewText(go.transform, placeholder, 24, multiline ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft, height, MutedText, FontStyle.Italic);
-            Stretch((RectTransform)ph.transform, 12, 6, 12, 6);
-
-            var input = go.GetComponent<InputField>();
-            input.textComponent = text;
-            input.placeholder = ph;
-            input.lineType = multiline ? InputField.LineType.MultiLineNewline : InputField.LineType.SingleLine;
-            input.targetGraphic = go.GetComponent<Image>();
-            return input;
         }
 
         static void Stretch(RectTransform rt, float left, float bottom, float right, float top)

@@ -4,6 +4,9 @@ import { API_BASE, api, errorMessage, formatDate, formatDateTime, useApi } from 
 import type { SessionUser } from "../lib/api";
 import { FeatureFlags } from "../components/Review";
 import { LiveSessions, TwoStepForm, TwoStepReset } from "../components/Safety";
+import { DataRequests } from "../components/DataRights";
+import { LicenseDate, LicenseForm, SuspendForm, answered, licenseBody, licenseState } from "../components/TherapistAccount";
+import type { LicenseAnswer } from "../components/TherapistAccount";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole, Shell, useSignOut } from "../components/AppShell";
 import { tr } from "../lib/i18n";
@@ -11,12 +14,13 @@ import "../styles/clinical.css";
 
 type Status = "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "INCOMPLETE";
 const STATUS_LABEL: Record<Status, string> = { PENDING_REVIEW: "Waiting for review", APPROVED: "Approved", REJECTED: "Needs changes", INCOMPLETE: "Not submitted" };
-type Row = { userId: string; name: string; email: string; professionalTitle: string | null; specialization: string | null; verificationStatus: Status; submittedAt: string | null };
+type Row = { userId: string; name: string; email: string; professionalTitle: string | null; specialization: string | null; verificationStatus: Status; submittedAt: string | null; accountStatus: string; licenseExpiresAt: string | null; licenseCheckedAt: string | null };
 type Detail = {
   therapist: {
     professionalTitle: string | null; specialization: string | null; licenseNumber: string | null; bio: string | null; clinicAddress: string | null; gender: string | null;
     dateOfBirth: string | null; hasVrHeadset: boolean | null; verificationStatus: Status; submittedAt: string | null;
-    user: { firstName: string; lastName: string; email: string; phone: string | null; createdAt: string };
+    licenseExpiresAt: string | null; licenseCheckedAt: string | null; supervisorName: string | null; supervisorLicenseNumber: string | null;
+    user: { firstName: string; lastName: string; email: string; phone: string | null; createdAt: string; accountStatus: string };
     documents: { id: string; documentType: string; fileName: string; sizeBytes: number | null; uploadedAt: string }[];
     reviews: { decision: string; rejectionReason: string | null; reviewedAt: string; submissionNumber: number }[];
   };
@@ -39,7 +43,8 @@ function Queue({ user, search }: { user: SessionUser; search: URLSearchParams })
           <section className="th-panel th-panel--auto"><ul className="th-rows">
             {data.therapists.map((t) => (
               <li key={t.userId}><Link className="th-row th-row--link" href={`/admin/therapists/${t.userId}`}>
-                <div><strong>{t.name}</strong><span>{[t.professionalTitle, t.specialization].filter(Boolean).join(" · ") || t.email}{t.submittedAt ? tr(" · submitted {0}", [formatDate(t.submittedAt)]) : ""}</span></div>
+                <div><strong>{t.name}</strong><span>{[t.professionalTitle, t.specialization].filter(Boolean).join(" · ") || t.email}{t.submittedAt ? tr(" · submitted {0}", [formatDate(t.submittedAt)]) : ""}{t.verificationStatus === "APPROVED" ? ` · ${tr("License:")} ${licenseState(t)}` : ""}</span></div>
+                {t.accountStatus === "SUSPENDED" && <span className="th-tag">{tr("Suspended")}</span>}
                 <span className="th-chip">{tr("Open")}</span>
               </Link></li>
             ))}
@@ -53,10 +58,11 @@ function Queue({ user, search }: { user: SessionUser; search: URLSearchParams })
 function Review({ user, userId }: { user: SessionUser; userId: string }) {
   const { data, error, loading, reload } = useApi<Detail>(`/admin/therapists/${userId}`);
   const [reason, setReason] = useState(""); const [busy, setBusy] = useState(""); const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const [license, setLicense] = useState<LicenseAnswer>({ day: "", none: false });
   const t = data?.therapist;
   async function decide(decision: "APPROVED" | "REJECTED") {
     setBusy(decision); setMessage(null);
-    try { await api(`/admin/therapists/${userId}/review`, { body: { decision, ...(reason.trim() ? { reason: reason.trim() } : {}) } }); setMessage({ kind: "success", text: decision === "APPROVED" ? tr("Therapist approved. They were notified.") : tr("Changes requested. The therapist was notified.") }); setReason(""); await reload(); }
+    try { await api(`/admin/therapists/${userId}/review`, { body: { decision, ...(decision === "APPROVED" ? licenseBody(license) : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) } }); setMessage({ kind: "success", text: decision === "APPROVED" ? tr("Therapist approved. They were notified.") : tr("Changes requested. The therapist was notified.") }); setReason(""); await reload(); }
     catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(""); }
   }
   return (
@@ -66,12 +72,14 @@ function Review({ user, userId }: { user: SessionUser; userId: string }) {
         {error && <ErrorState error={error} onRetry={reload} />}
         {t && (
           <>
-            <Heading kicker={tr("VERIFICATION REVIEW")} title={`${t.user.firstName} ${t.user.lastName}`} actions={<span className="th-tag">{tr(STATUS_LABEL[t.verificationStatus])}</span>} />
+            <Heading kicker={tr("VERIFICATION REVIEW")} title={`${t.user.firstName} ${t.user.lastName}`} actions={<><span className="th-tag">{tr(STATUS_LABEL[t.verificationStatus])}</span>{t.user.accountStatus === "SUSPENDED" && <span className="th-tag">{tr("Suspended")}</span>}</>} />
             <dl className="th-card th-details">
               <div><dt>{tr("EMAIL")}</dt><dd className="th-break">{t.user.email}</dd></div>
               <div><dt>{tr("PROFESSIONAL TITLE")}</dt><dd>{t.professionalTitle ?? "—"}</dd></div>
               <div><dt>{tr("SPECIALIZATION")}</dt><dd>{t.specialization ?? "—"}</dd></div>
               <div><dt>{tr("LICENSE NUMBER")}</dt><dd>{t.licenseNumber ?? "—"}</dd></div>
+              <div><dt>{tr("LICENSE VALID UNTIL")}</dt><dd>{t.licenseCheckedAt || !t.licenseExpiresAt ? licenseState(t) : tr("{0} (entered by the therapist, not checked)", [formatDate(t.licenseExpiresAt)])}</dd></div>
+              <div><dt>{tr("SUPERVISOR")}</dt><dd>{[t.supervisorName, t.supervisorLicenseNumber].filter(Boolean).join(" · ") || "—"}</dd></div>
               <div><dt>{tr("CLINIC")}</dt><dd>{t.clinicAddress ?? "—"}</dd></div>
               <div><dt>{tr("REGISTERED")}</dt><dd>{formatDate(t.user.createdAt)}{t.submittedAt ? tr(" · submitted {0}", [formatDateTime(t.submittedAt)]) : ""}</dd></div>
             </dl>
@@ -92,13 +100,17 @@ function Review({ user, userId }: { user: SessionUser; userId: string }) {
             {t.verificationStatus === "PENDING_REVIEW" && (
               <section className="th-panel th-panel--auto">
                 <h2>{tr("Decision")}</h2>
+                <p className="th-fineprint">{tr("Check that the license is a license to practise, that name and number match, and that a therapist who needs supervision named a supervisor.")}</p>
+                <LicenseDate value={license} onChange={setLicense} />
                 <label className="th-field"><span>{tr("Note for the therapist (required when requesting changes)")}</span><textarea className="th-textarea" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("e.g. The license document is unreadable. Please upload a clearer scan.")} /></label>
                 <div className="th-actions">
-                  <button type="button" className="th-button th-button--primary th-button--small" disabled={Boolean(busy)} onClick={() => decide("APPROVED")}>{busy === "APPROVED" ? tr("Approving…") : tr("Approve")}</button>
+                  <button type="button" className="th-button th-button--primary th-button--small" disabled={Boolean(busy) || !answered(license)} onClick={() => decide("APPROVED")}>{busy === "APPROVED" ? tr("Approving…") : tr("Approve")}</button>
                   <button type="button" className="th-button th-button--outline th-button--small" disabled={Boolean(busy) || reason.trim().length < 5} onClick={() => decide("REJECTED")}>{busy === "REJECTED" ? tr("Sending…") : tr("Request changes")}</button>
                 </div>
               </section>
             )}
+            {t.verificationStatus === "APPROVED" && <LicenseForm userId={userId} onDone={() => reload()} />}
+            {["ACTIVE", "SUSPENDED"].includes(t.user.accountStatus) && <SuspendForm userId={userId} suspended={t.user.accountStatus === "SUSPENDED"} onDone={() => reload()} />}
           </>
         )}
       </div>
@@ -131,9 +143,11 @@ function Messages({ user }: { user: SessionUser }) {
 type AuditEntry = { id: string; actorRole: string | null; actorName: string | null; action: string; entityType: string; patientCode: string | null; ip: string | null; createdAt: string; hasReason: boolean };
 const AUDIT_GROUPS: { id: string; label: string }[] = [
   { id: "", label: "Everything" }, { id: "auth", label: "Sign-in" }, { id: "patient", label: "Records opened" }, { id: "session", label: "Sessions" }, { id: "consent", label: "Consent" }, { id: "safety", label: "Safety review" }, { id: "crisis", label: "Help shown" }, { id: "flag", label: "Features" }, { id: "telemetry", label: "Headset data" }, { id: "gate", label: "Level criteria" },
-  { id: "recommendation", label: "Recommendations" }, { id: "suggestion", label: "Scene suggestions" }, { id: "command", label: "Scene changes" }, { id: "report", label: "Reports" }, { id: "homework", label: "Homework" }, { id: "access", label: "Access" }, { id: "verification", label: "Verification" },
+  { id: "recommendation", label: "Recommendations" }, { id: "suggestion", label: "Scene suggestions" }, { id: "command", label: "Scene changes" }, { id: "report", label: "Reports" }, { id: "homework", label: "Homework" }, { id: "access", label: "Access" }, { id: "verification", label: "Verification" }, { id: "account", label: "Suspensions" }, { id: "data", label: "Data requests" },
 ];
 const AUDIT_ACTION: Record<string, string> = {
+  "account.suspended": "Suspended a therapist", "account.reinstated": "Lifted a suspension", "verification.license_renewed": "Uploaded a new license", "verification.license_checked": "Checked a license", "session.access_ended": "Ended a session with the access",
+  "data.requested": "Request about a patient's data", "data.cancelled": "Took back a request about data", "data.completed": "Carried out a request about data", "data.refused": "Refused a request about data", "data.exported": "Took a copy of their data", "data.erased": "Deleted a patient's data",
   "access.requested": "Asked for access to a patient", "access.granted": "Gave a therapist access", "access.denied": "Refused an access request", "access.ended": "Ended access to a patient", "access.revoked": "Removed a therapist's access",
   "auth.login": "Signed in", "auth.login_failed": "Failed sign-in", "auth.logout": "Signed out", "auth.password_changed": "Changed the password", "auth.password_reset": "Reset the password", "auth.registered": "Created an account", "auth.second_step_failed": "Wrong second-step code", "auth.two_factor_on": "Turned on two-step sign-in", "auth.two_factor_off": "Turned off two-step sign-in", "auth.recovery_codes_renewed": "Created new recovery codes", "auth.two_factor_reset": "Reset somebody's two-step sign-in",
   "command.proposed": "Assistant proposed a scene change", "command.sent": "Sent a scene change to the headset", "command.approved": "Approved the assistant's scene change", "command.modified": "Adjusted and approved the assistant's scene change", "command.rejected": "Rejected the assistant's scene change",
@@ -237,6 +251,7 @@ export default function Admin() {
         if (route === "/admin") return <Queue user={user} search={new URLSearchParams(query)} />;
         if (route === "/admin/features") return <FeatureFlags user={user} />;
         if (route === "/admin/live") return <LiveSessions user={user} />;
+        if (route === "/admin/requests") return <DataRequests user={user} search={new URLSearchParams(query)} />;
         if (route === "/admin/messages") return <Messages user={user} />;
         if (route === "/admin/audit") return <Audit user={user} search={new URLSearchParams(query)} />;
         if (route === "/admin/settings") return <AdminSettings user={user} />;

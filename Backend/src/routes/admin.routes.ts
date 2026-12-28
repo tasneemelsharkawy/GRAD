@@ -91,7 +91,7 @@ router.post("/therapists/:userId/license", requirePermission("therapists:manage"
     await tx.therapistDocument.updateMany({ where: { id: { in: profile.documents.map((d) => d.id) } }, data: { reviewStatus: "APPROVED" } });
     await audit(tx, actorOf(req), { action: "verification.license_checked", entityType: "User", entityId: profile.userId, metadata: { licenseExpiresAt } });
   });
-  await notify(profile.userId, "license.checked", "Licence checked", "An administrator checked your licence.", "/therapist/verification");
+  await notify(profile.userId, "license.checked", "License checked", "An administrator checked your license.", "/therapist/verification");
   res.json({ ok: true });
 });
 
