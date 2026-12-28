@@ -1,6 +1,7 @@
 /* The secret check: finds what must not be in Git, and leaves ordinary code alone. The samples are made up and put together here, so the check doesn't find them in this file. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 // @ts-expect-error A plain script without types.
 const { findSecrets } = await import("../scripts/check-secrets.mjs") as { findSecrets: (name: string, text: string) => { line: number; what: string }[] };
@@ -18,6 +19,11 @@ test("secrets are found, with their line and without their value", () => {
     ["JWT_SECRET=" + random, "a password or key"], ["DOCUMENT_KEY: \"" + randomBytes(32).toString("hex") + "\"", "a password or key"], ["const apiKey = '" + random + "';", "a password or key"],
   ] as const) assert.deepEqual(found(text), [`2 ${what}`], what);
   for (const name of [".env", "Backend/.env", "a/.env.production", "certs/server.pem", "id_rsa", "VR Scenes/user.keystore"]) assert.equal(findSecrets(name, "").length, 1, name);
+});
+
+test("no file with secrets is in Git", () => {
+  const tracked = execFileSync("git", ["ls-files"], { cwd: new URL("../..", import.meta.url), maxBuffer: 2 ** 28 }).toString().split("\n");
+  assert.deepEqual(tracked.filter((f) => /(^|\/)\.env(\.|$)/.test(f) && !f.endsWith(".env.example")), []);
 });
 
 test("ordinary code and examples are left alone", () => {

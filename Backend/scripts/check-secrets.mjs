@@ -8,11 +8,6 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-/** Files that are already known, in exactly this version (its Git hash). Any change to one of them is reported again. */
-const KNOWN = {
-  "Backend/.env": { blob: "096f3383666ac41661a82ebd38ba980087c7d41d", note: "still holds the database password and JWT_SECRET: change both and take it out of Git" },
-};
-
 const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$|template$)[\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|p12|pfx|jks|keystore|ppk))$/i;
 const RULES = [
   ["a private key", /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/],
@@ -72,9 +67,7 @@ function main() {
     at = end + 1 + size + 1;
   }
   let problems = 0;
-  for (const { name, blob } of files) {
-    const known = KNOWN[name];
-    if (known?.blob === blob) { console.log(`Known, not fixed yet: ${name} ${known.note}.`); if (process.env.GITHUB_ACTIONS) console.log(`::warning file=${name}::${name} ${known.note}`); continue; }
+  for (const { name } of files) {
     for (const { line, what } of findSecrets(name, texts.get(name) ?? "")) {
       problems++;
       console.error(`${name}:${line}: ${what}`);

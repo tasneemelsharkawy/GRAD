@@ -81,7 +81,8 @@ the key, and an administrator can open every document; the audit trail shows it.
 Whatever is pushed to GitHub is known from then on, also after it is deleted. `npm run check:secrets` runs on every pull request and
 stops at private keys, tokens, addresses with a password and `.env` files. **What remains:** it looks at the current files, not at
 older commits, and can't recognise every secret. A pull request is checked after the push, so a secret it finds must still be changed.
-`Backend/.env` is in Git: the check names it every time, but lets exactly this version pass until it is taken out and its values are changed.
+`Backend/.env` was in Git until December 2026. It is out of the current files, and the server refuses to start with the `JWT_SECRET` that stood in it.
+Older commits, copies and forks can still hold the file, so the database password in it must be changed too, wherever it is used.
 
 ## Input nobody thought of
 `tests/fuzz.test.ts` sends thousands of made-up requests to every route and made-up measurements to the clinical rules
