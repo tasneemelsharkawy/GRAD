@@ -13,7 +13,7 @@ const TEXTS = { version: "2026-12-27-draft", sha256: "a0cebf1066c99120fb6818c020
 before(setUp);
 after(tearDown);
 
-const register = (role: string, body: object) => call("POST", "/api/auth/register", { body: { email: `${role}-new@example.com`.toLowerCase(), password: PASSWORD, firstName: "Sara", lastName: "Mahmoud", role, ...body } });
+const register = (role: string, body: object) => call("POST", "/api/auth/register", { body: { email: `${role}-new@example.com`.toLowerCase(), password: PASSWORD, firstName: "Sara", lastName: "Mahmoud", role, profile: { dateOfBirth: "1990-01-01" }, ...body } });
 const kinds = async (userId: string) => (await prisma.consent.findMany({ where: { userId, version: LEGAL_VERSION }, orderBy: { kind: "asc" } })).map((c) => `${c.kind} ${c.language}`);
 
 test("a changed text needs a new version, on the website and on the server", () => {

@@ -52,7 +52,7 @@ const SIGNUP_AUDIENCE = "mindwell-signup-documents";
 
 /**
  * The account is created on the last sign-up step and can't be used before the email is confirmed, so the page gets
- * this short pass to send the certificate and the national ID right after creating it. It opens nothing else.
+ * this short pass to send the licence and the national ID right after creating it. It opens nothing else.
  */
 export const issueSignupDocumentsTicket = (userId: string) =>
   jwt.sign({}, JWT_SECRET_VALUE, { subject: userId, audience: SIGNUP_AUDIENCE, expiresIn: "30m", algorithm: "HS256" });
@@ -74,7 +74,7 @@ export const signupDocumentSchema = z.object({
 
 const closed = () => forbidden("Sign in and upload your documents under Verification.", "SIGNUP_DOCUMENTS_CLOSED");
 
-/** Saves one sign-up document. Once the certificate and the national ID are both there, the profile goes to review. */
+/** Saves one sign-up document. Once the licence and the national ID are both there, the profile goes to review. */
 export async function saveSignupDocument(req: Request) {
   const { ticket, ...input } = parse(signupDocumentSchema, req.body);
   const userId = readSignupDocumentsTicket(ticket);
@@ -86,9 +86,9 @@ export async function saveSignupDocument(req: Request) {
 
   const document = await saveTherapistDocument(profile.id, input);
   const current = await prisma.therapistDocument.findMany({ where: { therapistProfileId: profile.id, isCurrent: true }, select: { documentType: true } });
-  const hasCertificate = current.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE");
+  const hasLicense = current.some((d) => d.documentType === "LICENSE");
   const hasId = current.some((d) => d.documentType === "NATIONAL_ID");
-  const submitted = hasCertificate && hasId && Boolean(profile.licenseNumber);
+  const submitted = hasLicense && hasId && Boolean(profile.licenseNumber);
   if (submitted) {
     await prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: "PENDING_REVIEW", submittedAt: new Date() } });
     await audit(prisma, { id: user.id, role: "THERAPIST", ip: req.ip }, { action: "verification.submitted", entityType: "TherapistProfile", entityId: profile.id });

@@ -1,19 +1,13 @@
 
 import { z } from "zod";
+import { adultBirthDate, licenseDate } from "../lib/dates.js";
 import { consentSchema } from "../services/consent.js";
-
-const isoDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD")
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date <= new Date() && date.getUTCFullYear() >= 1900;
-  }, "Enter a valid date of birth");
 
 export const registerProfileSchema = z
   .object({
     gender: z.enum(["Male", "Female"]).optional(),
-    dateOfBirth: isoDate.optional(),
+    // Required, because MindWell is for adults only.
+    dateOfBirth: adultBirthDate,
     // Patient
     supportPreferences: z.array(z.enum(["Phobias", "Anxiety", "Other"])).max(3).optional(),
     shareDataWithTherapist: z.boolean().optional(),
@@ -21,6 +15,9 @@ export const registerProfileSchema = z
     hasVrHeadset: z.boolean().optional(),
     clinicAddress: z.string().trim().min(3).max(300).optional(),
     licenseNumber: z.string().trim().min(3).max(60).optional(),
+    licenseExpiresAt: licenseDate.optional(),
+    supervisorName: z.string().trim().min(3).max(120).optional(),
+    supervisorLicenseNumber: z.string().trim().min(3).max(60).optional(),
   })
   .strict();
 
@@ -57,8 +54,8 @@ export const registerSchema = z
     // Without it there is no account.
     consent: consentSchema,
 
-    // Answers from the sign-up steps. Optional so older API clients keep working.
-    profile: registerProfileSchema.optional(),
+    // Answers from the sign-up steps. Only the date of birth is required.
+    profile: registerProfileSchema,
   })
   .strict();
 

@@ -85,3 +85,16 @@ export const sendTwoFactorResetEmail = (email: string) => deliver(email, {
   en: ["Hello,", "An administrator reset the two-step sign-in of your MindWell account and signed you out everywhere. Sign in with your password and set it up again now.", "If you didn't ask for this, change your password and tell your administrator at once."],
   ar: ["مرحبًا،", "أعاد أحد المسؤولين ضبط تسجيل الدخول بخطوتين لحسابك في MindWell وأنهى جلساتك على كل الأجهزة. سجّل الدخول بكلمة مرورك وأعد إعداده الآن.", "إذا لم تطلب ذلك، فغيّر كلمة مرورك وأبلغ المسؤول فورًا."],
 });
+
+export const sendAccountPausedEmail = (email: string) => deliver(email, {
+  kind: "account_paused", subject: "MindWell: your account is paused / تم إيقاف حسابك مؤقتًا",
+  en: ["Hello,", "An administrator has paused your MindWell account. You can't sign in at the moment.", "To find out why and what you can do, write to us on the Support page."],
+  ar: ["مرحبًا،", "أوقف أحد المسؤولين حسابك في MindWell مؤقتًا. لا يمكنك تسجيل الدخول في الوقت الحالي.", "لمعرفة السبب وما يمكنك فعله، راسلنا من صفحة الدعم."],
+  link: { url: `${FRONTEND_URL()}/support`, en: "Contact support", ar: "تواصل مع الدعم" },
+});
+
+export const sendDataDeletedEmail = (email: string) => deliver(email, {
+  kind: "data_deleted", subject: "MindWell: your account was deleted / تم حذف حسابك",
+  en: ["Hello,", "As you asked, your MindWell account and the data in it were deleted. This can't be undone.", "Copies in our encrypted backups disappear when the backups are replaced."],
+  ar: ["مرحبًا،", "بناءً على طلبك، تم حذف حسابك في MindWell والبيانات الموجودة فيه. لا يمكن التراجع عن ذلك.", "تختفي النسخ الموجودة في نسخنا الاحتياطية المشفرة عند استبدال تلك النسخ."],
+});

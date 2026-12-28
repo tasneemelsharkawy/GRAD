@@ -13,18 +13,13 @@ import { REASSURANCE_KEYS } from "../services/adaptive.js";
 import { json } from "../services/clinical.js";
 import { saveTherapistDocument } from "../services/therapistDocuments.js";
 import { readDocument } from "../services/documentStore.js";
+import { adultBirthDate, isoDay, licenseDate, toDate } from "../lib/dates.js";
+import { adminIds, licenseExpired, mayRenewLicense } from "../services/license.js";
 
 const router = Router();
 router.use(authenticate);
 
-
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD").refine((v) => {
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d <= new Date() && d.getUTCFullYear() >= 1900;
-}, "Enter a valid date");
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
-const toDate = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(`${v}T00:00:00Z`));
-const isoDay = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 const commonFields = {
   firstName: z.string().trim().min(2).max(50).optional(),
@@ -34,7 +29,8 @@ const commonFields = {
 export const patientUpdate = z.object({
   ...commonFields,
   gender: z.enum(["Male", "Female"]).nullable().optional(),
-  dateOfBirth: dateOnly.nullable().optional(),
+  // It can be corrected but not removed.
+  dateOfBirth: adultBirthDate.optional(),
   supportPreferences: z.array(z.enum(["Phobias", "Anxiety", "Other"])).max(3).optional(),
   shareDataWithTherapist: z.boolean().optional(),
   // How the patient prefers to practise; the recommendations for the therapist take it into account.
@@ -43,13 +39,16 @@ export const patientUpdate = z.object({
 export const therapistUpdate = z.object({
   ...commonFields,
   gender: z.enum(["Male", "Female"]).nullable().optional(),
-  dateOfBirth: dateOnly.nullable().optional(),
+  dateOfBirth: adultBirthDate.optional(),
   professionalTitle: optionalText(100),
   specialization: optionalText(150),
   bio: optionalText(1500),
   clinicAddress: optionalText(300),
   hasVrHeadset: z.boolean().nullable().optional(),
   licenseNumber: z.string().trim().min(3).max(60).nullable().optional(),
+  licenseExpiresAt: licenseDate.nullable().optional(),
+  supervisorName: optionalText(120),
+  supervisorLicenseNumber: optionalText(60),
 }).strict();
 
 const userSelect = { id: true, email: true, firstName: true, lastName: true, phone: true, role: true, createdAt: true } as const;
@@ -75,6 +74,8 @@ async function loadProfile(userId: string, role: string) {
         professionalTitle: t.professionalTitle, specialization: t.specialization, licenseNumber: t.licenseNumber, bio: t.bio,
         gender: t.gender, dateOfBirth: isoDay(t.dateOfBirth), hasVrHeadset: t.hasVrHeadset, clinicAddress: t.clinicAddress,
         verificationStatus: t.verificationStatus, submittedAt: t.submittedAt, approvedAt: t.approvedAt,
+        licenseExpiresAt: isoDay(t.licenseExpiresAt), licenseCheckedAt: t.licenseCheckedAt, licenseExpired: licenseExpired(t), canRenewLicense: mayRenewLicense(t),
+        supervisorName: t.supervisorName, supervisorLicenseNumber: t.supervisorLicenseNumber,
         documents: t.documents, latestReview: t.reviews[0] ?? null,
       },
     };
@@ -97,10 +98,14 @@ router.patch("/profile", async (req: AuthRequest, res) => {
       prisma.patientProfile.update({ where: { userId }, data: { ...defined({ ...rest, dateOfBirth: toDate(dateOfBirth) }), ...(exposurePreferences ? { exposurePreferences: json(exposurePreferences) } : {}) } }),
     ]);
   } else if (role === "THERAPIST") {
-    const { firstName, lastName, phone, dateOfBirth, licenseNumber, ...rest } = parse(therapistUpdate, req.body);
+    const { firstName, lastName, phone, dateOfBirth, licenseNumber, licenseExpiresAt, ...rest } = parse(therapistUpdate, req.body);
     const current = await prisma.therapistProfile.upsert({ where: { userId }, create: { userId }, update: {} });
-    if (licenseNumber !== undefined && licenseNumber !== current.licenseNumber && !["INCOMPLETE", "REJECTED"].includes(current.verificationStatus)) {
-      throw forbidden("Your license number can't be changed while your profile is under review or approved. Contact support.", "LICENSE_LOCKED");
+    // What an administrator checks can't change under their eyes or afterwards.
+    const checked = { licenseNumber, licenseExpiresAt, supervisorName: rest.supervisorName, supervisorLicenseNumber: rest.supervisorLicenseNumber };
+    const saved: typeof checked = { licenseNumber: current.licenseNumber, licenseExpiresAt: isoDay(current.licenseExpiresAt), supervisorName: current.supervisorName, supervisorLicenseNumber: current.supervisorLicenseNumber };
+    const changed = (Object.keys(checked) as (keyof typeof checked)[]).some((k) => checked[k] !== undefined && (checked[k] || null) !== saved[k]);
+    if (changed && !editableStatuses.includes(current.verificationStatus)) {
+      throw forbidden("Your license and supervisor can't be changed while your profile is under review or approved. Contact support.", "LICENSE_LOCKED");
     }
     if (licenseNumber) {
       const taken = await prisma.therapistProfile.findFirst({ where: { licenseNumber, NOT: { userId } }, select: { id: true } });
@@ -108,7 +113,7 @@ router.patch("/profile", async (req: AuthRequest, res) => {
     }
     await prisma.$transaction([
       prisma.user.update({ where: { id: userId }, data: { ...(firstName ? { firstName } : {}), ...(lastName ? { lastName } : {}), ...(phone !== undefined ? { phone } : {}) } }),
-      prisma.therapistProfile.update({ where: { userId }, data: defined({ ...rest, licenseNumber, dateOfBirth: toDate(dateOfBirth) }) }),
+      prisma.therapistProfile.update({ where: { userId }, data: defined({ ...rest, licenseNumber, licenseExpiresAt: toDate(licenseExpiresAt), dateOfBirth: toDate(dateOfBirth) }) }),
     ]);
   } else {
     const { firstName, lastName, phone } = parse(patchProfileBody, req.body);
@@ -132,10 +137,15 @@ const editableStatuses = ["INCOMPLETE", "REJECTED"];
 router.post("/therapist/documents", authorize("THERAPIST"), uploadLimiter, async (req: AuthRequest, res) => {
   const input = parse(uploadSchema, req.body);
   const profile = await prisma.therapistProfile.upsert({ where: { userId: req.user!.sub }, create: { userId: req.user!.sub }, update: {} });
-  if (!editableStatuses.includes(profile.verificationStatus)) {
+  const renewal = input.documentType === "LICENSE" && mayRenewLicense(profile);
+  if (!renewal && !editableStatuses.includes(profile.verificationStatus)) {
     throw forbidden("Documents can't be changed while your profile is under review or approved.", "DOCUMENTS_LOCKED");
   }
   const document = await saveTherapistDocument(profile.id, input);
+  if (renewal) {
+    await audit(prisma, actorOf(req), { action: "verification.license_renewed", entityType: "TherapistProfile", entityId: profile.id });
+    for (const id of await adminIds()) await notify(id, "license.renewed", "New licence to check", "A therapist uploaded a new licence. Compare it and enter until when it is valid.", `/admin/therapists/${req.user!.sub}`);
+  }
   res.status(201).json({ document });
 });
 
@@ -163,12 +173,11 @@ router.post("/therapist/verification/submit", authorize("THERAPIST"), async (req
   if (!profile.professionalTitle) missing.push("professional title");
   if (!profile.specialization) missing.push("specialization");
   if (!profile.licenseNumber) missing.push("license number");
-  if (!profile.documents.some((d) => d.documentType === "LICENSE" || d.documentType === "DEGREE_CERTIFICATE")) missing.push("a license or degree certificate document");
+  if (!profile.documents.some((d) => d.documentType === "LICENSE")) missing.push("a license document"); // a degree doesn't show that somebody may practise
   if (missing.length) throw new HttpError(400, `Add your ${missing.join(", ")} before submitting.`, "PROFILE_INCOMPLETE", missing);
   await prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: "PENDING_REVIEW", submittedAt: new Date() } });
   await audit(prisma, actorOf(req), { action: "verification.submitted", entityType: "TherapistProfile", entityId: profile.id });
-  const admins = await prisma.user.findMany({ where: { role: "ADMIN", accountStatus: "ACTIVE" }, select: { id: true } });
-  await Promise.all(admins.map((admin) => notify(admin.id, "verification.submitted", "Therapist profile submitted", "A therapist submitted their profile for verification.", `/admin/therapists/${req.user!.sub}`)));
+  await Promise.all((await adminIds()).map((id) => notify(id, "verification.submitted", "Therapist profile submitted", "A therapist submitted their profile for verification.", `/admin/therapists/${req.user!.sub}`)));
   res.json(await loadProfile(req.user!.sub, "THERAPIST"));
 });
 

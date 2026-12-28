@@ -12,6 +12,7 @@ import adminRoutes from "./routes/admin.routes.js";
 import clinicalRoutes from "./routes/clinical.routes.js";
 import safetyRoutes from "./routes/safety.routes.js";
 import homeworkRoutes from "./routes/homework.routes.js";
+import dataRequestsRoutes from "./routes/dataRequests.routes.js";
 import twoFactorRoutes from "./routes/twoFactor.routes.js";
 import { errorHandler, rejectUnstorableText } from "./lib/http.js";
 import { log, requestLogger } from "./lib/logger.js";
@@ -63,7 +64,7 @@ app.get("/ready", async (_req, res) => {
 export const MOUNTS = [
   ["/api/auth/2fa", twoFactorRoutes], ["/api/auth", authRoutes], ["/api/scenes", scenesRoutes], ["/api/vr", vrRoutes], ["/api/contact", contactRoutes],
   ["/api/admin", adminRoutes], ["/api/notifications", notificationsRoutes],
-  ["/api", profileRoutes], ["/api", sessionsRoutes], ["/api", linksRoutes], ["/api", clinicalRoutes], ["/api", homeworkRoutes], ["/api", safetyRoutes],
+  ["/api", profileRoutes], ["/api", sessionsRoutes], ["/api", linksRoutes], ["/api", clinicalRoutes], ["/api", homeworkRoutes], ["/api", safetyRoutes], ["/api", dataRequestsRoutes],
 ] as const;
 for (const [path, router] of MOUNTS) app.use(path, router);
 

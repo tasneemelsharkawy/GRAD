@@ -103,6 +103,7 @@ model User {
   safetyFlagsAsTherapist     SafetyFlag[]              @relation("SafetyFlagTherapist")
   safetyFlagsAsPatient       SafetyFlag[]              @relation("SafetyFlagPatient")
   crisisNotices              CrisisNotice[]
+  dataRequests               DataRequest[]
   consents                   Consent[]
 }
 
@@ -156,6 +157,15 @@ model TherapistProfile {
 
   submittedAt DateTime?
   approvedAt  DateTime?
+
+  // The last day of the licence. Empty when the licence shows none, or when nobody has checked it yet (licenseCheckedAt).
+  licenseExpiresAt        DateTime? @db.Date
+  // When an administrator compared the number and the date with the document.
+  licenseCheckedAt        DateTime?
+  licenseRemindedAt       DateTime?
+  // For therapists who may only work under supervision.
+  supervisorName          String?
+  supervisorLicenseNumber String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -333,6 +343,8 @@ enum SessionStatus {
 enum SessionEndReason {
   KILL_SWITCH
   CONSENT_WITHDRAWN
+  // The therapist removed the patient, or was suspended.
+  ACCESS_ENDED
 }
 
 enum VrConnectionStatus {
@@ -728,6 +740,46 @@ model HomeworkTask {
 
   @@index([patientId, status])
   @@index([therapistId, status])
+}
+
+enum DataRequestKind {
+  COPY
+  CORRECTION
+  DELETION
+  RESTRICTION // limit or stop a use, or take back the consent to all use of health data
+}
+
+enum DataRequestStatus {
+  OPEN
+  COMPLETED
+  REFUSED
+  CANCELLED
+}
+
+// The register of what patients asked for about their data (services/dataRequests.ts). It outlives the account: after a
+// deletion only the patient code, the kind, the dates and the answer remain.
+model DataRequest {
+  id           String            @id @default(uuid()) @db.Uuid
+  userId       String?           @db.Uuid
+  patientCode  String
+  kind         DataRequestKind
+  status       DataRequestStatus @default(OPEN)
+  // In the patient's words.
+  note         String?
+  // The administrator who entered a request that came by email, by phone or in person.
+  receivedById String?           @db.Uuid
+  dueAt        DateTime
+  answer       String?
+  closedAt     DateTime?
+  closedById   String?           @db.Uuid
+  // The patient and the kind while the request is open, so that there is never a second one.
+  openKey      String?           @unique
+  createdAt    DateTime          @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueAt])
+  @@index([userId, createdAt])
 }
 
 // Append-only trail (a database trigger refuses changes). Ids are plain values so that entries outlive their subjects.

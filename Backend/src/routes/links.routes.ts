@@ -4,12 +4,15 @@ import { prisma } from "../lib/prisma.js";
 import { HttpError, conflict, notFound, param, parse } from "../lib/http.js";
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
 import { authorize } from "../middleware/authorize.middleware.js";
-import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
+import { requireValidLicense, requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
 import { notify } from "../services/notify.js";
 import { requireActiveLink } from "../services/access.js";
-import { actorOf, audit, auditView } from "../services/audit.js";
+import { actorOf, audit, auditView, type Actor } from "../services/audit.js";
+import type { SessionEndReason } from "../generated/prisma/client.js";
+import { isoDay } from "../lib/dates.js";
 import { publish } from "../services/sessionHub.js";
-import { endSessionNow } from "../services/endSession.js";
+import { cancelPlannedSessions, endRunningSessions } from "../services/endSession.js";
+import { maySeePatients } from "../services/license.js";
 import { serializeSession, sessionInclude } from "./sessions.routes.js";
 
 /*
@@ -20,7 +23,6 @@ const router = Router();
 router.use(authenticate);
 
 const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`;
-const isoDay = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 /* ---------------------------- therapist side ---------------------------- */
 
@@ -61,7 +63,7 @@ therapist.get("/patients", async (req: AuthRequest, res) => {
 });
 
 export const postPatientsRequestsBody = z.object({ patientCode: z.string().trim().regex(/^\d{9}$/, "Patient codes have 9 digits") }).strict();
-therapist.post("/patients/requests", requireVerifiedTherapist, async (req: AuthRequest, res) => {
+therapist.post("/patients/requests", requireVerifiedTherapist, requireValidLicense, async (req: AuthRequest, res) => {
   const { patientCode } = parse(postPatientsRequestsBody, req.body);
   const profile = await prisma.patientProfile.findUnique({ where: { patientCode }, include: { user: { select: { id: true, accountStatus: true } } } });
   if (!profile || profile.user.accountStatus !== "ACTIVE") throw new HttpError(404, "No active patient has this code. Check the code with your patient.", "PATIENT_NOT_FOUND");
@@ -126,9 +128,14 @@ therapist.get("/patients/:patientId", async (req: AuthRequest, res) => {
 therapist.delete("/patients/:patientId", async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   const link = await requireActiveLink(req.user!.sub, patientId);
-  await endLink(link.id, req.user!.sub, patientId, "Removed by therapist");
+  const { running, headsetSilent } = await endLink(link, actorOf(req), "Removed by therapist", "ACCESS_ENDED");
   await audit(prisma, actorOf(req), { action: "access.ended", entityType: "TherapistPatientLink", entityId: link.id, patientId });
-  res.json({ message: "Patient removed from your list" });
+  if (running) {
+    const me = await prisma.user.findUniqueOrThrow({ where: { id: link.therapistId }, select: { firstName: true, lastName: true } });
+    await notify(patientId, "session.access_ended", "Session ended", `Your session ended because ${fullName(me)} is no longer your therapist on MindWell.`, "/patient/sessions", { name: fullName(me) });
+  }
+  // The page tells the therapist when the headset didn't answer: then only somebody in the room can end the scene.
+  res.json({ message: "Patient removed from your list", sessionEnded: running > 0, headsetSilent });
 });
 
 /* ----------------------------- patient side ----------------------------- */
@@ -140,7 +147,7 @@ patient.get("/therapists", async (req: AuthRequest, res) => {
   const links = await prisma.therapistPatientLink.findMany({
     where: { patientId: req.user!.sub, status: { in: ["PENDING", "ACTIVE"] } },
     orderBy: [{ status: "desc" }, { requestedAt: "desc" }],
-    include: { therapist: { select: { id: true, firstName: true, lastName: true, therapistProfile: { select: { professionalTitle: true, specialization: true, clinicAddress: true, verificationStatus: true } } } } },
+    include: { therapist: { select: { id: true, firstName: true, lastName: true, therapistProfile: { select: { professionalTitle: true, specialization: true, clinicAddress: true, verificationStatus: true, licenseExpiresAt: true } } } } },
   });
   res.json({
     therapists: links.map((link) => ({
@@ -150,7 +157,7 @@ patient.get("/therapists", async (req: AuthRequest, res) => {
         professionalTitle: link.therapist.therapistProfile?.professionalTitle ?? null,
         specialization: link.therapist.therapistProfile?.specialization ?? null,
         clinicAddress: link.therapist.therapistProfile?.clinicAddress ?? null,
-        verified: link.therapist.therapistProfile?.verificationStatus === "APPROVED",
+        verified: maySeePatients(link.therapist.therapistProfile),
       },
     })),
   });
@@ -178,28 +185,31 @@ patient.delete("/therapists/:linkId", async (req: AuthRequest, res) => {
   const link = await prisma.therapistPatientLink.findFirst({ where: { id: param(req, "linkId"), patientId: req.user!.sub, status: "ACTIVE" } });
   if (!link) throw notFound("Therapist");
   // Taking the access away in the middle of a session also withdraws the consent for it.
-  const running = await prisma.therapySession.findMany({ where: { therapistId: link.therapistId, patientId: link.patientId, status: "IN_PROGRESS" }, select: { id: true } });
-  for (const session of running) await endSessionNow(session.id, "CONSENT_WITHDRAWN", actorOf(req));
-  await endLink(link.id, link.therapistId, req.user!.sub, "Access removed by patient", running.map((s) => s.id));
+  await endLink(link, actorOf(req), "Access removed by patient", "CONSENT_WITHDRAWN");
   await audit(prisma, actorOf(req), { action: "access.revoked", entityType: "TherapistPatientLink", entityId: link.id, patientId: req.user!.sub });
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { firstName: true, lastName: true } });
   await notify(link.therapistId, "access.revoked", "Access removed", `${fullName(me)} removed your access to their data. Their upcoming sessions were cancelled.`, "/therapist/patients", { name: fullName(me) });
   res.json({ message: "Access removed" });
 });
 
-/** Ends a relationship: cancels upcoming sessions and open practice tasks, and closes live views of the patient's sessions. */
-async function endLink(linkId: string, therapistId: string, patientId: string, reason: string, ended: string[] = []) {
-  const open = await prisma.therapySession.findMany({ where: { therapistId, patientId, status: { in: ["SCHEDULED", "IN_PROGRESS"] } }, select: { id: true } });
-  await prisma.$transaction([
-    prisma.therapistPatientLink.update({ where: { id: linkId }, data: { status: "REVOKED", endedAt: new Date() } }),
-    prisma.therapySession.updateMany({
-      where: { therapistId, patientId, status: "SCHEDULED" },
-      data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason, vrPairingCodeHash: null, vrPairingExpiresAt: null, vrStatus: "NOT_CONNECTED", vrTokenVersion: { increment: 1 } },
-    }),
-    prisma.homeworkTask.updateMany({ where: { therapistId, patientId, status: { in: ["ASSIGNED", "IN_PROGRESS"] } }, data: { status: "CANCELLED", cancelledAt: new Date() } }),
-    prisma.exposureRecommendation.updateMany({ where: { therapistId, patientId, status: "PENDING" }, data: { status: "SUPERSEDED" } }),
-  ]);
-  for (const id of [...ended, ...open.map((s) => s.id)]) publish(id, { type: "access.revoked" });
+/**
+ * Ends a relationship, whoever ends it: first a running session, whose headset goes to its calm state, then the access. Also
+ * cancels planned sessions and open practice tasks, and closes live views of the patient's sessions.
+ */
+async function endLink(link: { id: string; therapistId: string; patientId: string }, actor: Actor, cancelReason: string, endReason: SessionEndReason) {
+  const both = { therapistId: link.therapistId, patientId: link.patientId };
+  const first = await endRunningSessions(both, endReason, actor);
+  const cancelled = await prisma.$transaction(async (tx) => {
+    await tx.therapistPatientLink.update({ where: { id: link.id }, data: { status: "REVOKED", endedAt: new Date() } });
+    await tx.homeworkTask.updateMany({ where: { ...both, status: { in: ["ASSIGNED", "IN_PROGRESS"] } }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    await tx.exposureRecommendation.updateMany({ where: { ...both, status: "PENDING" }, data: { status: "SUPERSEDED" } });
+    return cancelPlannedSessions(both, cancelReason, tx);
+  });
+  // A session that was started at the same moment. From here on no other can be.
+  const late = await endRunningSessions(both, endReason, actor);
+  const ended = [...first.sessions, ...late.sessions];
+  for (const s of [...ended, ...cancelled]) publish(s.id, { type: "access.revoked" });
+  return { running: ended.length, headsetSilent: first.headsetSilent || late.headsetSilent };
 }
 
 router.use("/therapist", therapist);

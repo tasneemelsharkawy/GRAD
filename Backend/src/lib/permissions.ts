@@ -24,12 +24,16 @@ export const PERMISSIONS = {
   "consent:withdraw": ["PATIENT", "THERAPIST"],
   "safety:review": ["THERAPIST"],
   "crisis:see": ["PATIENT"],
+  // Taking away a copy of their data, and asking for a correction, deletion or restriction.
+  "data:own": ["PATIENT"],
   "two-factor:use": ["THERAPIST", "ADMIN"],
   // Administrators run the platform. They never see clinical content.
   "audit:read": ["ADMIN"],
   "retention:manage": ["ADMIN"],
   "flags:manage": ["ADMIN"],
   "two-factor:reset": ["ADMIN"],
+  "therapists:manage": ["ADMIN"],
+  "data-requests:handle": ["ADMIN"],
 } as const satisfies Record<string, readonly ("ADMIN" | "THERAPIST" | "PATIENT")[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

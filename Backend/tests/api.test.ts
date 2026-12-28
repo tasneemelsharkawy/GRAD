@@ -69,7 +69,7 @@ test("registration stores profiles; login requires email verification", async ()
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await call("POST", "/api/auth/register", { body: { email: "kid@example.com", password: "Passw0rd!", firstName: "Too", lastName: "Young", role: "THERAPIST", consent, profile: { dateOfBirth: "2015-01-01" } } });
   assert.equal(r.status, 400);
-  r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Again", role: "PATIENT", consent } });
+  r = await call("POST", "/api/auth/register", { body: { email: "pat@example.com", password: "Passw0rd!", firstName: "Sara", lastName: "Again", role: "PATIENT", consent, profile: { dateOfBirth: "1995-04-02" } } });
   assert.equal(r.status, 409);
   // Before confirming, signing in works, but the account reaches only its own session until the link is opened.
   r = await call("POST", "/api/auth/login", { body: { email: "pat@example.com", password: "Passw0rd!" } });
@@ -145,7 +145,7 @@ test("therapist verification: profile, documents, submit, admin approval", async
   assert.equal(r.body.startsWith("%PDF"), true);
   r = await call("POST", `/api/admin/therapists/${state.therapistId}/review`, { cookie: state.admin, body: { decision: "REJECTED" } });
   assert.equal(r.status, 400, "a rejection needs a reason");
-  r = await call("POST", `/api/admin/therapists/${state.therapistId}/review`, { cookie: state.admin, body: { decision: "APPROVED" } });
+  r = await call("POST", `/api/admin/therapists/${state.therapistId}/review`, { cookie: state.admin, body: { decision: "APPROVED", licenseExpiresAt: null } });
   assert.equal(r.status, 200);
   const me = await call("GET", "/api/auth/me", { cookie: state.therapist });
   assert.equal(me.body.user.therapistVerificationStatus, "APPROVED");
