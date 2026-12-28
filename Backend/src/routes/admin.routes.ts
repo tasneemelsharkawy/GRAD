@@ -13,8 +13,11 @@ import { resetTwoFactor } from "../services/twoFactor.js";
 import { codeLimiter, confirmPassword } from "./twoFactor.routes.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { therapistAway } from "../services/presence.js";
+import { isoDay, licenseDate, toDate } from "../lib/dates.js";
+import { reinstateTherapist, suspendTherapist } from "../services/suspension.js";
+import { DATA_REQUEST_KINDS, closeDataRequest, openDataRequest } from "../services/dataRequests.js";
 
-// Administrator: therapist verification review and contact messages.
+// Administrator: therapist verification, licences and suspension, patients' requests about their data, contact messages.
 const router = Router();
 router.use(authenticate, authorize("ADMIN"));
 
@@ -29,6 +32,7 @@ router.get("/therapists", async (req, res) => {
     therapists: profiles.map((p) => ({
       userId: p.user.id, name: `${p.user.firstName} ${p.user.lastName}`, email: p.user.email, accountStatus: p.user.accountStatus,
       professionalTitle: p.professionalTitle, specialization: p.specialization, verificationStatus: p.verificationStatus, submittedAt: p.submittedAt,
+      licenseExpiresAt: isoDay(p.licenseExpiresAt), licenseCheckedAt: p.licenseCheckedAt,
     })),
   });
 });
@@ -44,20 +48,26 @@ router.get("/therapists/:userId", async (req, res) => {
   });
   if (!profile) throw notFound("Therapist");
   const { user, documents, reviews, ...rest } = profile;
-  res.json({ therapist: { ...rest, dateOfBirth: rest.dateOfBirth?.toISOString().slice(0, 10) ?? null, user, documents, reviews } });
+  res.json({ therapist: { ...rest, dateOfBirth: isoDay(rest.dateOfBirth), licenseExpiresAt: isoDay(rest.licenseExpiresAt), user, documents, reviews } });
 });
 
-export const postTherapistsReviewBody = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional() }).strict()
+export const postTherapistsReviewBody = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), reason: z.string().trim().max(1000).optional(),
+  // Read from the document by the administrator. null: the licence shows no last day.
+  licenseExpiresAt: licenseDate.nullable().optional() }).strict()
+  .refine((v) => v.decision === "REJECTED" || v.licenseExpiresAt !== undefined, { message: "Enter until when the license is valid, or say that it shows no date", path: ["licenseExpiresAt"] })
   .refine((v) => v.decision === "APPROVED" || (v.reason && v.reason.length >= 5), { message: "Explain what the therapist needs to fix", path: ["reason"] });
 router.post("/therapists/:userId/review", async (req: AuthRequest, res) => {
-  const { decision, reason } = parse(postTherapistsReviewBody, req.body);
+  const { decision, reason, licenseExpiresAt } = parse(postTherapistsReviewBody, req.body);
   const profile = await prisma.therapistProfile.findUnique({ where: { userId: param(req, "userId") } });
   if (!profile) throw notFound("Therapist");
   if (profile.verificationStatus !== "PENDING_REVIEW") throw conflict("This profile is not waiting for review.", "INVALID_STATUS");
+  if (decision === "APPROVED" && !(await prisma.therapistDocument.count({ where: { therapistProfileId: profile.id, documentType: "LICENSE", isCurrent: true } }))) {
+    throw conflict("This therapist hasn't uploaded a license. A degree is not enough: request changes.", "LICENSE_MISSING");
+  }
   const submissionNumber = (await prisma.therapistProfileReview.count({ where: { therapistProfileId: profile.id } })) + 1;
   await prisma.$transaction([
     prisma.therapistProfileReview.create({ data: { therapistProfileId: profile.id, reviewedByAdminId: req.user!.sub, decision, submissionNumber, ...(reason ? { rejectionReason: reason } : {}) } }),
-    prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: decision, ...(decision === "APPROVED" ? { approvedAt: new Date() } : {}) } }),
+    prisma.therapistProfile.update({ where: { id: profile.id }, data: { verificationStatus: decision, ...(decision === "APPROVED" ? { approvedAt: new Date(), licenseExpiresAt: toDate(licenseExpiresAt)!, licenseCheckedAt: new Date(), licenseRemindedAt: null } : {}) } }),
     prisma.therapistDocument.updateMany({ where: { therapistProfileId: profile.id, isCurrent: true }, data: { reviewStatus: decision, ...(decision === "REJECTED" ? { rejectionReason: reason ?? null } : {}) } }),
   ]);
   await audit(prisma, actorOf(req), { action: decision === "APPROVED" ? "verification.approved" : "verification.rejected", entityType: "User", entityId: profile.userId, reason: reason ?? null });
@@ -66,6 +76,68 @@ router.post("/therapists/:userId/review", async (req: AuthRequest, res) => {
     decision === "APPROVED" ? "Your therapist profile has been approved. You can now add patients and schedule sessions." : `Your profile needs changes: ${reason}`,
     "/therapist/verification", reason ? { reason } : undefined);
   res.json({ message: decision === "APPROVED" ? "Therapist approved" : "Changes requested" });
+});
+
+export const postTherapistsLicenseBody = z.object({ licenseExpiresAt: licenseDate.nullable() }).strict();
+/* A renewed licence, or one from before dates were asked for. The therapist stays approved the whole time. */
+router.post("/therapists/:userId/license", requirePermission("therapists:manage"), async (req: AuthRequest, res) => {
+  const { licenseExpiresAt } = parse(postTherapistsLicenseBody, req.body);
+  const profile = await prisma.therapistProfile.findUnique({ where: { userId: param(req, "userId") }, include: { documents: { where: { documentType: "LICENSE", isCurrent: true }, select: { id: true } } } });
+  if (!profile) throw notFound("Therapist");
+  if (profile.verificationStatus !== "APPROVED") throw conflict("Only for a therapist who is approved.", "INVALID_STATUS");
+  if (!profile.documents.length) throw conflict("This therapist hasn't uploaded a license yet. They can do it under Verification.", "LICENSE_MISSING");
+  await prisma.$transaction(async (tx) => {
+    await tx.therapistProfile.update({ where: { id: profile.id }, data: { licenseExpiresAt: toDate(licenseExpiresAt)!, licenseCheckedAt: new Date(), licenseRemindedAt: null } });
+    await tx.therapistDocument.updateMany({ where: { id: { in: profile.documents.map((d) => d.id) } }, data: { reviewStatus: "APPROVED" } });
+    await audit(tx, actorOf(req), { action: "verification.license_checked", entityType: "User", entityId: profile.userId, metadata: { licenseExpiresAt } });
+  });
+  await notify(profile.userId, "license.checked", "License checked", "An administrator checked your license.", "/therapist/verification");
+  res.json({ ok: true });
+});
+
+const ownPassword = z.string().min(1, "Enter your current password").max(200);
+const writtenReason = z.string().trim().min(10, "Explain the reason in at least 10 characters").max(500);
+export const postTherapistsSuspendBody = z.object({ reason: writtenReason, password: ownPassword }).strict();
+/* A withdrawn licence or a serious complaint. Signs the therapist out, ends running sessions and cancels planned ones. */
+router.post("/therapists/:userId/suspend", requirePermission("therapists:manage"), codeLimiter, async (req: AuthRequest, res) => {
+  const { reason, password } = parse(postTherapistsSuspendBody, req.body);
+  await confirmPassword(req, password);
+  res.json(await suspendTherapist(actorOf(req), param(req, "userId"), reason));
+});
+export const postTherapistsReinstateBody = postTherapistsSuspendBody;
+router.post("/therapists/:userId/reinstate", requirePermission("therapists:manage"), codeLimiter, async (req: AuthRequest, res) => {
+  const { reason, password } = parse(postTherapistsReinstateBody, req.body);
+  await confirmPassword(req, password);
+  await reinstateTherapist(actorOf(req), param(req, "userId"), reason);
+  res.json({ ok: true });
+});
+
+/* The register of patients' requests about their data. Patients appear by their code. */
+export const getDataRequestsQuery = z.object({ status: z.enum(["OPEN", "CLOSED"]).optional() });
+router.get("/data-requests", requirePermission("data-requests:handle"), async (req, res) => {
+  const { status = "OPEN" } = parse(getDataRequestsQuery, req.query);
+  const rows = await prisma.dataRequest.findMany({ where: { status: status === "OPEN" ? "OPEN" : { not: "OPEN" } }, orderBy: status === "OPEN" ? { dueAt: "asc" } : { closedAt: "desc" }, take: 200 });
+  res.json({ requests: rows.map((r) => ({
+    id: r.id, patientCode: r.patientCode, kind: r.kind, status: r.status, note: r.note, answer: r.answer, createdAt: r.createdAt, dueAt: r.dueAt, closedAt: r.closedAt,
+    enteredByAdmin: r.receivedById != null, overdue: r.status === "OPEN" && r.dueAt < new Date(), accountDeleted: r.userId == null,
+  })) });
+});
+export const postDataRequestsBody = z.object({ patientCode: z.string().trim().regex(/^\d{9}$/, "Patient codes have 9 digits"), kind: z.enum(DATA_REQUEST_KINDS), note: z.string().trim().max(2000).optional() }).strict();
+/* A request that came by email, by phone or in person belongs in the register too. */
+router.post("/data-requests", requirePermission("data-requests:handle"), async (req: AuthRequest, res) => {
+  const { patientCode, kind, note } = parse(postDataRequestsBody, req.body);
+  const profile = await prisma.patientProfile.findUnique({ where: { patientCode }, select: { userId: true, patientCode: true } });
+  if (!profile) throw notFound("Patient");
+  const request = await openDataRequest(actorOf(req), profile, kind, note);
+  res.status(201).json({ id: request.id, dueAt: request.dueAt });
+});
+export const postDataRequestsDecisionBody = z.object({ decision: z.enum(["COMPLETED", "REFUSED"]), answer: z.string().trim().min(10, "Write an answer of at least 10 characters").max(2000), password: ownPassword }).strict();
+/* Closes a request with an answer for the patient. Completing a deletion deletes the patient, for good. */
+router.post("/data-requests/:id/decision", requirePermission("data-requests:handle"), codeLimiter, async (req: AuthRequest, res) => {
+  const { decision, answer, password } = parse(postDataRequestsDecisionBody, req.body);
+  await confirmPassword(req, password);
+  await closeDataRequest(actorOf(req), param(req, "id"), decision, answer);
+  res.json({ ok: true });
 });
 
 /* Sessions running now, so that an administrator can use the emergency stop or block a lost headset. No clinical content. */

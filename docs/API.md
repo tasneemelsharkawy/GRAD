@@ -34,8 +34,8 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | POST | `/api/auth/2fa/disable` | therapist, admin | `two-factor:use` | Turns it off, where it isn't required. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400, `TWO_FACTOR_REQUIRED` 409 |
 | POST | `/api/auth/2fa/recovery-codes` | therapist, admin | `two-factor:use` | New recovery codes. The old ones stop working. | `password`, `code` | `WRONG_CODE` 400, `WRONG_PASSWORD` 400 |
 | GET | `/api/auth` | public |  | Says that the module is there. |  |  |
-| POST | `/api/auth/register` | public |  | Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents. | `firstName`, `lastName`, `email`, `password`, `role`, `consent`, `profile?` | `EMAIL_EXISTS` 409, `LICENSE_EXISTS` 409, `CONSENT_OUTDATED` 409, `CONSENT_REQUIRED` 400 |
-| POST | `/api/auth/signup-documents` | public |  | During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review. | `ticket`, `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `SIGNUP_DOCUMENTS_CLOSED` 403 |
+| POST | `/api/auth/register` | public |  | Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers with the date of birth. Everybody must be 18 or older. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents. | `firstName`, `lastName`, `email`, `password`, `role`, `consent`, `profile` | `EMAIL_EXISTS` 409, `LICENSE_EXISTS` 409, `CONSENT_OUTDATED` 409, `CONSENT_REQUIRED` 400 |
+| POST | `/api/auth/signup-documents` | public |  | During sign-up only: a new therapist sends the license and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review. | `ticket`, `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `SIGNUP_DOCUMENTS_CLOSED` 403 |
 | POST | `/api/auth/email-available` | public |  | Tells the first sign-up screen whether an account exists. | `email` |  |
 | GET | `/api/auth/verify-email` | public |  | Activate the account with the link from the email. | query: `token` |  |
 | POST | `/api/auth/resend-verification` | public |  | Sends the verification link again. The answer is the same whether or not the address has an account. In development without SMTP_URL it also carries `devVerificationUrl` for a waiting account. | `email` |  |
@@ -79,7 +79,13 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 |---|---|---|---|---|---|---|
 | GET | `/api/admin/therapists` | admin |  | Therapists by `?status=PENDING_REVIEW\|APPROVED\|REJECTED\|INCOMPLETE`. |  |  |
 | GET | `/api/admin/therapists/:userId` | admin |  | The profile, documents and earlier reviews of a therapist. |  |  |
-| POST | `/api/admin/therapists/:userId/review` | admin |  | Approve or send back; sending back needs a reason. | `decision`, `reason?` | `INVALID_STATUS` 409 |
+| POST | `/api/admin/therapists/:userId/review` | admin |  | Approve or send back; sending back needs a reason. Approving needs a license document and `licenseExpiresAt`: its last day, or null when it shows none. | `decision`, `reason?`, `licenseExpiresAt?` | `INVALID_STATUS` 409, `LICENSE_MISSING` 409 |
+| POST | `/api/admin/therapists/:userId/license` | admin | `therapists:manage` | Enter until when the license of an approved therapist is valid, after a renewal. The day after it, they can't take on patients or plan and start sessions. | `licenseExpiresAt` | `INVALID_STATUS` 409, `LICENSE_MISSING` 409 |
+| POST | `/api/admin/therapists/:userId/suspend` | admin | `therapists:manage` | Signs a therapist out everywhere, ends their running sessions, cancels the planned ones and tells the patients. Needs the own password and a reason. | `reason`, `password` | `INVALID_STATUS` 409, `WRONG_PASSWORD` 400 |
+| POST | `/api/admin/therapists/:userId/reinstate` | admin | `therapists:manage` | Lifts a suspension. Cancelled sessions stay cancelled. | `reason`, `password` | `INVALID_STATUS` 409, `WRONG_PASSWORD` 400 |
+| GET | `/api/admin/data-requests` | admin | `data-requests:handle` | The register of patients' requests about their data: `?status=OPEN\|CLOSED`. Patients appear by their code. | query: `status?` | `VALIDATION_ERROR` 400 |
+| POST | `/api/admin/data-requests` | admin | `data-requests:handle` | Enter a request that came by email, by phone or in person. | `patientCode`, `kind`, `note?` | `NOT_FOUND` 404, `ALREADY_REQUESTED` 409 |
+| POST | `/api/admin/data-requests/:id/decision` | admin | `data-requests:handle` | Close a request with an answer for the patient. Needs the own password. Completing a deletion deletes the patient and all their records for good; not within 15 minutes of a session. | `decision`, `answer`, `password` | `INVALID_STATUS` 409, `WRONG_PASSWORD` 400, `SESSION_RUNNING` 409 |
 | GET | `/api/admin/live-sessions` | therapist, admin | `sessions:kill` | Sessions running now, for the emergency stop and lost headsets. No clinical content. |  |  |
 | GET | `/api/admin/flags` | admin | `flags:manage` | The feature switches. |  |  |
 | PUT | `/api/admin/flags/:key` | admin | `flags:manage` | Switch a scene or feature on or off, with a reason. What isn't built can't be switched on. | `enabled`, `reason` | `FEATURE_NOT_READY` 409 |
@@ -94,10 +100,10 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 |---|---|---|---|---|---|---|
 | GET | `/api/profile` | signed in |  | The user with the patient profile (and patient code) or the therapist profile (and documents, verification status, latest review). |  |  |
 | PATCH | `/api/profile` | signed in |  | Edit name, phone and the fields of the role. The email address can't be changed yet. |  | `LICENSE_EXISTS` 409, `LICENSE_LOCKED` 403 |
-| POST | `/api/therapist/documents` | therapist |  | Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. | `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `DOCUMENTS_LOCKED` 403 |
+| POST | `/api/therapist/documents` | therapist |  | Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. An approved therapist can send a new license when the old one runs out within 60 days or was never checked. | `documentType`, `fileName`, `mimeType`, `data` | `UNSUPPORTED_FILE` 400, `EMPTY_FILE` 400, `DOCUMENTS_LOCKED` 403 |
 | GET | `/api/therapist/documents/:id/file` | therapist, admin |  | Download a document: the owner or an administrator. |  |  |
 | DELETE | `/api/therapist/documents/:id` | therapist |  | Remove a document while the profile can be edited. |  | `DOCUMENTS_LOCKED` 409 |
-| POST | `/api/therapist/verification/submit` | therapist |  | Ask for review. Needs title, specialization, license number and a license or degree document. |  | `PROFILE_INCOMPLETE` 400, `ALREADY_SUBMITTED` 409 |
+| POST | `/api/therapist/verification/submit` | therapist |  | Ask for review. Needs title, specialization, license number and a license document. A degree is not enough. |  | `PROFILE_INCOMPLETE` 400, `ALREADY_SUBMITTED` 409 |
 
 ## Sessions
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
@@ -105,10 +111,10 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | GET | `/api/dashboard` | signed in |  | The overview of the signed-in therapist or patient. `?dayStart=` gives the start of their day. |  | `FORBIDDEN` 403 |
 | GET | `/api/sessions` | therapist, patient |  | Own sessions. `?scope=upcoming\|past\|cancelled\|all`, `&patientId=`, `&limit=`. Patients never get notes, goals or headset details. |  |  |
 | GET | `/api/sessions/:id` | therapist, patient |  | One session, as the caller may see it. |  |  |
-| POST | `/api/sessions` | verified therapist |  | Plan a session with a patient who gives access. Neither of the two can have another open session at that time. `suggestionsShown` records the choice next to the suggestions. | `patientId`, `sceneId?`, `scheduledAt`, `plannedMinutes?`, `goal?`, `sceneConfig?`, `recommendationId?`, `suggestionsShown?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `PATIENT_NOT_LINKED` 403, `NOT_FOUND` 404, `NOT_APPROVED` 409, `ALREADY_APPLIED` 409, `TIME_TAKEN` 409 |
+| POST | `/api/sessions` | verified therapist |  | Plan a session with a patient who gives access. Neither of the two can have another open session at that time. `suggestionsShown` records the choice next to the suggestions. | `patientId`, `sceneId?`, `scheduledAt`, `plannedMinutes?`, `goal?`, `sceneConfig?`, `recommendationId?`, `suggestionsShown?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `LICENSE_EXPIRED` 403, `PATIENT_NOT_LINKED` 403, `NOT_FOUND` 404, `NOT_APPROVED` 409, `ALREADY_APPLIED` 409, `TIME_TAKEN` 409 |
 | PATCH | `/api/sessions/:id` | verified therapist |  | The plan before the start, the checklist and first rating before the end, results after the start. | `scheduledAt?`, `plannedMinutes?`, `goal?`, `sceneId?`, `sceneConfig?`, `checklist?`, `anxietyBefore?`, `anxietyPeak?`, `anxietyAfter?`, `notes?`, `realWaterTest?`, `nextStep?`, `summaryShared?`, `observation?`, `overrideReason?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `VR_ALREADY_CONNECTED` 409, `CONSENT_IN_USE` 409, `TIME_TAKEN` 409 |
 | POST | `/api/sessions/:id/feedback` | patient | `feedback:give` | How the pace was, after a completed session. | `pace`, `note?` | `INVALID_STATUS` 409 |
-| POST | `/api/sessions/:id/start` | verified therapist |  | Needs a scene and the safety checklist. A level that isn't open yet answers `STAGE_GATE_BLOCKED` with the missing criteria; send it again with a reason of 10 or more characters, which is logged. | `overrideReason?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `CHECKLIST_INCOMPLETE` 400, `STAGE_GATE_BLOCKED` 409 |
+| POST | `/api/sessions/:id/start` | verified therapist |  | Needs a scene and the safety checklist. A level that isn't open yet answers `STAGE_GATE_BLOCKED` with the missing criteria; send it again with a reason of 10 or more characters, which is logged. | `overrideReason?` | `NO_SCENE` 400, `INVALID_SCENE_CONFIG` 400, `SCENE_NOT_IN_HEADSET` 409, `INVALID_STATUS` 409, `LICENSE_EXPIRED` 403, `CHECKLIST_INCOMPLETE` 400, `STAGE_GATE_BLOCKED` 409 |
 | POST | `/api/sessions/:id/complete` | verified therapist |  | Ends the session and the headset's key, and prepares results, report draft and recommendation. | `anxietyPeak?`, `anxietyAfter?`, `notes?`, `realWaterTest?`, `nextStep?`, `summaryShared?`, `observation?` | `INVALID_STATUS` 409 |
 | POST | `/api/sessions/:id/cancel` | therapist, patient |  | Cancel a planned session. The other side is notified. | `reason?` | `INVALID_STATUS` 409 |
 | GET | `/api/sessions/:id/events` | therapist | `telemetry:read` | The latest activity of the session. |  |  |
@@ -138,11 +144,11 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
 | GET | `/api/therapist/patients` | therapist |  | Pending and active patients. Names only after the patient accepted. |  |  |
-| POST | `/api/therapist/patients/requests` | verified therapist |  | Ask a patient for access with their 9-digit code. The patient is notified. | `patientCode` | `PATIENT_NOT_FOUND` 404, `ALREADY_LINKED` 409, `ALREADY_REQUESTED` 409 |
+| POST | `/api/therapist/patients/requests` | verified therapist |  | Ask a patient for access with their 9-digit code. The patient is notified. | `patientCode` | `LICENSE_EXPIRED` 403, `PATIENT_NOT_FOUND` 404, `ALREADY_LINKED` 409, `ALREADY_REQUESTED` 409 |
 | GET | `/api/therapist/patients/requests/:linkId` | therapist |  | What became of a request. |  |  |
 | DELETE | `/api/therapist/patients/requests/:linkId` | therapist |  | Cancel a pending request. |  |  |
 | GET | `/api/therapist/patients/:patientId` | therapist |  | The patient and their sessions. Profile details only when the patient shares them. |  |  |
-| DELETE | `/api/therapist/patients/:patientId` | therapist |  | End the relationship. Cancels the sessions that are planned. |  |  |
+| DELETE | `/api/therapist/patients/:patientId` | therapist |  | End the relationship. Ends a running session, whose headset goes to its calm state, and cancels planned ones. `headsetSilent`: the headset didn't answer, so somebody in the room must take it off. |  |  |
 | GET | `/api/patient/therapists` | patient |  | Requests waiting for an answer, and therapists with access. |  |  |
 | POST | `/api/patient/requests/:linkId/respond` | patient |  | Accept or decline a request. | `accept` |  |
 | DELETE | `/api/patient/therapists/:linkId` | patient |  | Take a therapist's access away. Cancels planned sessions and ends a running one. |  |  |
@@ -174,7 +180,7 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 ## Homework
 | Method | Path | Who | Permission | Purpose | Sends | Own errors |
 |---|---|---|---|---|---|---|
-| POST | `/api/therapist/patients/:patientId/homework` | verified therapist | `homework:assign` | Give a task: real world, breathing or grounding. | `category`, `title`, `instructions`, `dueAt?`, `sessionId?` |  |
+| POST | `/api/therapist/patients/:patientId/homework` | verified therapist | `homework:assign` | Give a task: real world, breathing or grounding. | `category`, `title`, `instructions`, `dueAt?`, `sessionId?` | `LICENSE_EXPIRED` 403 |
 | PATCH | `/api/therapist/homework/:id` | verified therapist | `homework:assign` | Change it before the patient starts. | `category?`, `title?`, `instructions?`, `dueAt?` | `INVALID_STATUS` 409 |
 | POST | `/api/therapist/homework/:id/cancel` | verified therapist | `homework:assign` | Take an open task back. |  | `INVALID_STATUS` 409 |
 | GET | `/api/patient/homework` | patient | `homework:perform` | Own tasks. |  |  |
@@ -189,3 +195,11 @@ it doesn't, the answer is 404, so nobody can find out that a record exists.
 | POST | `/api/therapist/safety-flags/:id/acknowledge` | therapist | `safety:review` | The therapist looked at it. The note is optional and stays private. | `note?` |  |
 | GET | `/api/patient/crisis` | patient | `crisis:see` | Whether to show where to get help now. Never says a number or a verdict. |  |  |
 | POST | `/api/patient/crisis/:id/dismiss` | patient | `crisis:see` | The patient closes the help card. |  |  |
+
+## The patient's own data
+| Method | Path | Who | Permission | Purpose | Sends | Own errors |
+|---|---|---|---|---|---|---|
+| POST | `/api/patient/data/export` | patient | `data:own` | A copy of the patient's data as JSON. Needs the password. What the therapist wrote is named in it but not included. | `password` | `WRONG_PASSWORD` 400 |
+| GET | `/api/patient/data/requests` | patient | `data:own` | Own requests and their answers. |  |  |
+| POST | `/api/patient/data/requests` | patient | `data:own` | Ask for a copy of what the export leaves out, a correction, the deletion of everything, or a restriction. One open request of each kind. The answer is due after 6 working days. | `kind`, `note?` | `ALREADY_REQUESTED` 409 |
+| POST | `/api/patient/data/requests/:id/cancel` | patient | `data:own` | Take an open request back. |  |  |

@@ -14,7 +14,7 @@
         "About patients. This includes health data, which the law protects specially:",
         ["What brings you here, and what helps you in a VR session.", "Your sessions: the plan, the scene and its settings, how long it lasted and the results.", "Your distress and anxiety ratings, requests to stop, and any dizziness or nausea you report.", "What the VR headset reports during a session, for example which level you were at and for how long.", "Your exercises, your feedback, and the notes and reports your therapist writes."],
         "About therapists:",
-        ["Your title, licence number and clinic address.", "Your certificate and a photo of your national ID, to check who you are."],
+        ["Your title, licence number, the last day of your licence and your clinic address, and your supervisor's name and licence number if you have one.", "Your licence and a photo of your national ID, to check who you are and that you may practise."],
         "For security: when somebody signs in, who opened or changed a record, and the internet address (IP) used.",
         "MindWell doesn't record your voice or video."
       ] },
@@ -24,7 +24,7 @@
         "[For the lawyer: confirm the legal basis for each of the other purposes.]"
       ] },
       { "id": "access", "title": "4. Who can see it", "body": [
-        ["Therapists whose request you accepted see your name, email address and patient code, what helps you in a session, and the records of their work with you. They see your gender, date of birth and what brings you here only if you choose to share them.", "Our administrators see accounts, therapists' documents, support messages and the security log. They also see which sessions are running, with your patient code instead of your name, so that they can stop one in an emergency. They don't see ratings, notes or reports.", "Nobody else, unless the law requires it."],
+        ["Therapists whose request you accepted see your name, email address and patient code, what helps you in a session, and the records of their work with you. They see your gender, date of birth and what brings you here only if you choose to share them.", "Our administrators see accounts, therapists' documents, support messages, requests about your data and the security log. They also see which sessions are running, with your patient code instead of your name, so that they can stop one in an emergency. They don't see ratings, notes or reports.", "Nobody else, unless the law requires it."],
         "You can remove a therapist's access at any time on the Therapists page. Everything they open in a patient's record is logged."
       ] },
       { "id": "others", "title": "5. Other companies and countries", "body": [
@@ -44,12 +44,13 @@
       { "id": "rights", "title": "9. Your rights", "body": [
         "You can ask us to:",
         ["tell you what we store about you, and give you a copy", "correct something that is wrong", "delete your data or limit how we use it", "stop a use you object to"],
-        "You can take back your consent at any time, without giving a reason. During a session, use “Withdraw consent and stop”: this ends that session. To take back your consent to all use of your health data, write to us. We then stop using it, so sessions with MindWell can't continue. What happened before stays lawful.",
-        "There is no button for these requests yet. Write to us on the Support page, topic “Privacy”, and we will do it by hand. We will check that it is really you and answer within 6 working days. Some records may have to be kept by law. If so, we will tell you which and why.",
+        "You can take back your consent at any time, without giving a reason. During a session, use “Withdraw consent and stop”: this ends that session. To take back your consent to all use of your health data, send us a request. We then stop using it, so sessions with MindWell can't continue. What happened before stays lawful.",
+        "Patients find this under Settings, “Your data”. You can download a copy yourself at any time, except for what your therapist wrote about you. For that, and for everything else, send a request there: a person reads it and answers within 6 working days. Therapists, and people who can't sign in, write to us on the Support page, topic “Privacy”. We then check that it is really you. Some records may have to be kept by law. If so, we will tell you which and why.",
+          "When we delete a patient's data, the account, sessions, results, notes and reports are gone. What stays is the security log, which has a number instead of your name, the request itself with your patient code, and the backups until they are replaced.",
         "If you are not satisfied, you can complain to the Personal Data Protection Centre in Egypt."
       ] },
       { "id": "children", "title": "10. Children", "body": [
-        "If you are under 18, don't create an account yourself. A parent or guardian must contact us first.",
+        "MindWell is only for people aged 18 or over. When you sign up we ask for your date of birth, and we don't create an account for anybody younger.",
         "[For the lawyer: confirm the age, and how a guardian gives consent.]"
       ] },
       { "id": "cookies", "title": "11. Cookies", "body": [
@@ -75,7 +76,7 @@
         "عن المرضى. ويشمل ذلك بيانات صحية يحميها القانون حماية خاصة:",
         ["سبب حضورك، وما يساعدك أثناء جلسة الواقع الافتراضي.", "جلساتك: الخطة والمشهد وإعداداته ومدة الجلسة ونتائجها.", "تقييماتك للضيق والقلق، وطلبات التوقف، وما تبلّغ عنه من دوار أو غثيان.", "ما ترسله نظارة الواقع الافتراضي أثناء الجلسة، مثل المستوى الذي كنت فيه ومدته.", "تمارينك وملاحظاتك، وما يكتبه معالجك من ملاحظات وتقارير."],
         "عن المعالجين:",
-        ["مسماك المهني ورقم ترخيصك وعنوان عيادتك.", "شهادتك وصورة بطاقتك الشخصية، للتحقق من هويتك."],
+        ["مسماك المهني ورقم ترخيصك وآخر يوم لسريانه وعنوان عيادتك، واسم مشرفك ورقم ترخيصه إن وُجد.", "ترخيصك وصورة بطاقتك الشخصية، للتحقق من هويتك ومن أنه يحق لك مزاولة المهنة."],
         "لأغراض الأمان: وقت تسجيل الدخول، ومن فتح سجلًا أو عدّله، وعنوان الإنترنت (IP) المستخدم.",
         "لا يسجل MindWell صوتك ولا صورتك بالفيديو."
       ] },
@@ -85,7 +86,7 @@
         "[للمحامي: تأكيد الأساس القانوني لكل غرض من الأغراض الأخرى.]"
       ] },
       { "id": "access", "title": "4. من يمكنه الاطلاع عليها", "body": [
-        ["المعالجون الذين قبلت طلباتهم يرون اسمك وبريدك الإلكتروني ورمز المريض وما يساعدك أثناء الجلسة وسجلات عملهم معك. ولا يرون نوعك وتاريخ ميلادك وسبب حضورك إلا إذا اخترت مشاركتها.", "يرى مسؤولو النظام لدينا الحسابات ومستندات المعالجين ورسائل الدعم وسجل الأمان. ويرون أيضًا الجلسات الجارية، برمز المريض بدلًا من اسمك، حتى يتمكنوا من إيقاف الجلسة في حالة الطوارئ. ولا يرون التقييمات أو الملاحظات أو التقارير.", "لا أحد غيرهم، إلا إذا ألزمنا القانون بذلك."],
+        ["المعالجون الذين قبلت طلباتهم يرون اسمك وبريدك الإلكتروني ورمز المريض وما يساعدك أثناء الجلسة وسجلات عملهم معك. ولا يرون نوعك وتاريخ ميلادك وسبب حضورك إلا إذا اخترت مشاركتها.", "يرى مسؤولو النظام لدينا الحسابات ومستندات المعالجين ورسائل الدعم والطلبات المتعلقة ببياناتك وسجل الأمان. ويرون أيضًا الجلسات الجارية، برمز المريض بدلًا من اسمك، حتى يتمكنوا من إيقاف الجلسة في حالة الطوارئ. ولا يرون التقييمات أو الملاحظات أو التقارير.", "لا أحد غيرهم، إلا إذا ألزمنا القانون بذلك."],
         "يمكنك إلغاء وصول أي معالج في أي وقت من صفحة المعالجين. ويُسجَّل كل ما يفتحه المعالج في سجل المريض."
       ] },
       { "id": "others", "title": "5. شركات ودول أخرى", "body": [
@@ -105,12 +106,13 @@
       { "id": "rights", "title": "9. حقوقك", "body": [
         "يمكنك أن تطلب منا:",
         ["أن نخبرك بما نحفظه عنك ونعطيك نسخة منه", "تصحيح أي معلومة خاطئة", "حذف بياناتك أو تقييد استخدامنا لها", "إيقاف أي استخدام تعترض عليه"],
-        "يمكنك سحب موافقتك في أي وقت دون ذكر سبب. أثناء الجلسة استخدم «سحب الموافقة والتوقف»، وهذا ينهي تلك الجلسة. ولسحب موافقتك على كل استخدام لبياناتك الصحية، راسلنا. عندها نتوقف عن استخدامها، ولذلك لا يمكن أن تستمر الجلسات مع MindWell. ويبقى ما تم قبل ذلك قانونيًا.",
-        "لا يوجد زر لهذه الطلبات بعد. راسلنا من صفحة الدعم، موضوع «الخصوصية»، وسننفذ الطلب يدويًا. سنتأكد من أنك صاحب الطلب ونرد خلال 6 أيام عمل. قد يلزمنا القانون بالاحتفاظ ببعض السجلات، وفي هذه الحالة سنخبرك بها وبالسبب.",
+        "يمكنك سحب موافقتك في أي وقت دون ذكر سبب. أثناء الجلسة استخدم «سحب الموافقة والتوقف»، وهذا ينهي تلك الجلسة. ولسحب موافقتك على كل استخدام لبياناتك الصحية، أرسل إلينا طلبًا. عندها نتوقف عن استخدامها، ولذلك لا يمكن أن تستمر الجلسات مع MindWell. ويبقى ما تم قبل ذلك قانونيًا.",
+        "يجد المرضى ذلك في الإعدادات، تحت «بياناتك». يمكنك تنزيل نسخة بنفسك في أي وقت، باستثناء ما كتبه معالجك عنك. ولهذا ولأي شيء آخر أرسل طلبًا من هناك: يقرؤه شخص ويرد خلال 6 أيام عمل. أما المعالجون ومن لا يمكنهم تسجيل الدخول فيراسلوننا من صفحة الدعم، موضوع «الخصوصية»، وعندها نتأكد من هوية صاحب الطلب. قد يلزمنا القانون بالاحتفاظ ببعض السجلات، وفي هذه الحالة سنخبرك بها وبالسبب.",
+          "عندما نحذف بيانات مريض، يُحذف الحساب والجلسات والنتائج والملاحظات والتقارير. ويبقى سجل الأمان، وفيه رقم بدلًا من اسمك، والطلب نفسه مع رمز المريض، والنسخ الاحتياطية حتى يتم استبدالها.",
         "إذا لم تكن راضيًا، يمكنك تقديم شكوى إلى مركز حماية البيانات الشخصية في مصر."
       ] },
       { "id": "children", "title": "10. الأطفال", "body": [
-        "إذا كان عمرك أقل من 18 عامًا فلا تنشئ حسابًا بنفسك. يجب أن يتواصل معنا أحد والديك أو ولي أمرك أولًا.",
+        "MindWell مخصص لمن بلغوا 18 عامًا فأكثر. نسألك عن تاريخ ميلادك عند التسجيل، ولا ننشئ حسابًا لمن هم أصغر.",
         "[للمحامي: تأكيد السن، وكيف يعطي ولي الأمر موافقته.]"
       ] },
       { "id": "cookies", "title": "11. ملفات تعريف الارتباط", "body": [

@@ -76,7 +76,7 @@ npm run dev               # http://localhost:5173
 1. **Patient:** sign up at `/sign-up`, choose Patient and finish the steps. Without a mail server (`SMTP_URL`) the
    backend terminal prints the verification link; open it, then sign in. Your dashboard shows your 9-digit patient code.
 2. **Therapist:** sign up as Therapist (second browser or private window), verify, sign in, open **Verification**,
-   add your professional details, upload a license or degree certificate (PDF/PNG/JPG) and submit.
+   add your professional details, upload your license (PDF/PNG/JPG; a degree is not enough) and submit.
 3. **Administrator:** sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, open the therapist and approve.
 4. **Therapist:** add the patient with their code. **Patient:** accept the request under Therapists.
 5. **Therapist:** create a session, choose a scene and its starting settings, confirm the safety

@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as admin from "../routes/admin.routes.js";
 import * as clinical from "../routes/clinical.routes.js";
 import * as contact from "../routes/contact.routes.js";
+import * as dataRequests from "../routes/dataRequests.routes.js";
 import * as homework from "../routes/homework.routes.js";
 import * as links from "../routes/links.routes.js";
 import * as profile from "../routes/profile.routes.js";
@@ -52,7 +53,7 @@ const verification = z.enum(["INCOMPLETE", "PENDING_REVIEW", "APPROVED", "REJECT
 const role = z.enum(["PATIENT", "THERAPIST", "ADMIN"]);
 const vrStatus = z.enum(["NOT_CONNECTED", "WAITING", "CONNECTED", "DISCONNECTED"]);
 const sessionStatus = z.enum(["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]);
-const endReason = z.enum(["KILL_SWITCH", "CONSENT_WITHDRAWN"]).nullable();
+const endReason = z.enum(["KILL_SWITCH", "CONSENT_WITHDRAWN", "ACCESS_ENDED"]).nullable();
 
 const user = obj({
   id, email: text, firstName: text, lastName: text, phone: textOrNull, role, accountStatus: text, createdAt: time,
@@ -96,13 +97,14 @@ const oneTask = obj({ task });
 const gateRule = obj({ maxEndSuds: num, maxPeakSuds: num, minStageSeconds: num, minSuccessfulVisits: num, maxStopRequests: num, maxLevelJump: num, levelCeiling: numOrNull, isDefault: flag });
 const document = z.looseObject({ id, documentType: text, fileName: text });
 const suggestions = obj({ engine: text, profile: details.nullable(), basis: z.unknown(), suggestions: list(details), heldBack: list(details) });
+const dataRequest = obj({ id, kind: text, status: text, note: textOrNull, answer: textOrNull, createdAt: time, dueAt: time, closedAt: timeOrNull });
 const linkStatus = z.enum(["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "ENDED"]);
 const ownProfile = obj({
   user: obj({ id, email: text, firstName: text, lastName: text, phone: textOrNull, role, createdAt: time }),
   patient: obj({ patientCode: text, gender: textOrNull, dateOfBirth: textOrNull, supportPreferences: list(text), shareDataWithTherapist: flag, exposurePreferences: details.nullable() }).optional(),
   therapist: obj({
     professionalTitle: textOrNull, specialization: textOrNull, licenseNumber: textOrNull, bio: textOrNull, gender: textOrNull, dateOfBirth: textOrNull, hasVrHeadset: flag.nullable(), clinicAddress: textOrNull,
-    verificationStatus: verification, submittedAt: timeOrNull, approvedAt: timeOrNull, documents: list(document), latestReview: details.nullable(),
+    verificationStatus: verification, submittedAt: timeOrNull, approvedAt: timeOrNull, licenseExpiresAt: textOrNull, licenseCheckedAt: timeOrNull, licenseExpired: flag, canRenewLicense: flag, supervisorName: textOrNull, supervisorLicenseNumber: textOrNull, documents: list(document), latestReview: details.nullable(),
   }).optional(),
 });
 const vrSession = z.looseObject({ sessionId: id, status: sessionStatus, plannedMinutes: num });
@@ -130,11 +132,11 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   }),
   ...inGroup("Signing in", {
     "GET /api/auth": { summary: "Says that the module is there.", answer: details },
-    "POST /api/auth/register": { summary: "Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.", body: registerSchema, status: 201, answer: z.looseObject({ message: text }), errors: { EMAIL_EXISTS: "409", LICENSE_EXISTS: "409", CONSENT_OUTDATED: "409", CONSENT_REQUIRED: "400" } },
+    "POST /api/auth/register": { summary: "Create a patient or therapist account and send a verification link. `consent` holds what the person agreed to, `profile` the sign-up answers with the date of birth. Everybody must be 18 or older. In development without SMTP_URL the answer also carries `devVerificationUrl`; for a therapist it carries `documentsTicket` for POST /api/auth/signup-documents.", body: registerSchema, status: 201, answer: z.looseObject({ message: text }), errors: { EMAIL_EXISTS: "409", LICENSE_EXISTS: "409", CONSENT_OUTDATED: "409", CONSENT_REQUIRED: "400" } },
     "POST /api/auth/consent": { summary: "Agree to the current terms and privacy policy, and as a patient to the use of health data. The website asks when `consentNeeded` is true: for accounts from before, and after the texts changed.", body: consentSchema, answer: obj({ consentNeeded: flag }), errors: { CONSENT_OUTDATED: "409", CONSENT_REQUIRED: "400" } },
     "POST /api/auth/email-available": { summary: "Tells the first sign-up screen whether an account exists.", body: forgotPasswordSchema, answer: obj({ available: flag }) },
     "GET /api/auth/verify-email": { summary: "Activate the account with the link from the email.", query: verifyEmailSchema, answer: z.looseObject({ message: text }) },
-    "POST /api/auth/signup-documents": { summary: "During sign-up only: a new therapist sends the certificate (license or degree) and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.", body: signupDocumentSchema, status: 201, answer: obj({ document, submitted: z.boolean() }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", SIGNUP_DOCUMENTS_CLOSED: "403" } },
+    "POST /api/auth/signup-documents": { summary: "During sign-up only: a new therapist sends the license and the national ID as base64 PDF, PNG or JPG up to 5 MB, with the `documentsTicket` from the register answer. With both, and a license number, the profile goes to review.", body: signupDocumentSchema, status: 201, answer: obj({ document, submitted: z.boolean() }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", SIGNUP_DOCUMENTS_CLOSED: "403" } },
     "POST /api/auth/resend-verification": { summary: "Sends the verification link again. The answer is the same whether or not the address has an account. In development without SMTP_URL it also carries `devVerificationUrl` for a waiting account.", body: forgotPasswordSchema, answer: obj({ message: text, devVerificationUrl: text.optional() }) },
     "POST /api/auth/login": { summary: "Sets the session cookie. With two-step sign-in on, answers `twoFactorRequired` and a ticket instead, and sets nothing. 5 failed attempts per 15 minutes for one account at one address, and 50 for one address.", body: loginSchema, answer: z.union([obj({ twoFactorRequired: z.literal(true), ticket: text }), z.looseObject({ message: text, user: details })]), errors: { ACCOUNT_SUSPENDED: "403", EMAIL_NOT_VERIFIED: "403" } },
     "POST /api/auth/logout": { summary: "Clears the cookie and ends every session of this user.", answer: message },
@@ -153,18 +155,18 @@ export const ENDPOINTS: Record<string, Endpoint> = {
   ...inGroup("Profiles", {
     "GET /api/profile": { summary: "The user with the patient profile (and patient code) or the therapist profile (and documents, verification status, latest review).", answer: ownProfile },
     "PATCH /api/profile": { summary: "Edit name, phone and the fields of the role. The email address can't be changed yet.", body: z.union([profile.patientUpdate, profile.therapistUpdate, profile.patchProfileBody]), answer: ownProfile, errors: { LICENSE_EXISTS: "409", LICENSE_LOCKED: "403" } },
-    "POST /api/therapist/documents": { summary: "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited.", body: profile.uploadSchema, status: 201, answer: obj({ document }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", DOCUMENTS_LOCKED: "403" } },
+    "POST /api/therapist/documents": { summary: "Upload a PDF, PNG or JPG up to 5 MB as base64; the content is checked. Only while the profile can be edited. An approved therapist can send a new license when the old one runs out within 60 days or was never checked.", body: profile.uploadSchema, status: 201, answer: obj({ document }), errors: { UNSUPPORTED_FILE: "400", EMPTY_FILE: "400", DOCUMENTS_LOCKED: "403" } },
     "GET /api/therapist/documents/:id/file": { summary: "Download a document: the owner or an administrator.", answer: text, type: "application/octet-stream" },
     "DELETE /api/therapist/documents/:id": { summary: "Remove a document while the profile can be edited.", answer: message, errors: { DOCUMENTS_LOCKED: "409" } },
-    "POST /api/therapist/verification/submit": { summary: "Ask for review. Needs title, specialization, license number and a license or degree document.", answer: ownProfile, errors: { PROFILE_INCOMPLETE: "400", ALREADY_SUBMITTED: "409" } },
+    "POST /api/therapist/verification/submit": { summary: "Ask for review. Needs title, specialization, license number and a license document. A degree is not enough.", answer: ownProfile, errors: { PROFILE_INCOMPLETE: "400", ALREADY_SUBMITTED: "409" } },
   }),
   ...inGroup("Patients and therapists", {
     "GET /api/therapist/patients": { summary: "Pending and active patients. Names only after the patient accepted.", answer: obj({ patients: list(obj({ linkId: id, status: linkStatus, requestedAt: time, patientId: textOrNull, patientCode: textOrNull, name: textOrNull, nextSession: obj({ scheduledAt: time, sceneName: textOrNull }).nullable(), lastSessionAt: timeOrNull, completedSessions: num })) }) },
-    "POST /api/therapist/patients/requests": { summary: "Ask a patient for access with their 9-digit code. The patient is notified.", body: links.postPatientsRequestsBody, status: 201, answer: obj({ link: obj({ linkId: id, status: linkStatus, patientCode: text, requestedAt: time }) }), errors: { PATIENT_NOT_FOUND: "404", ALREADY_LINKED: "409", ALREADY_REQUESTED: "409" } },
+    "POST /api/therapist/patients/requests": { summary: "Ask a patient for access with their 9-digit code. The patient is notified.", body: links.postPatientsRequestsBody, status: 201, answer: obj({ link: obj({ linkId: id, status: linkStatus, patientCode: text, requestedAt: time }) }), errors: { LICENSE_EXPIRED: "403", PATIENT_NOT_FOUND: "404", ALREADY_LINKED: "409", ALREADY_REQUESTED: "409" } },
     "GET /api/therapist/patients/requests/:linkId": { summary: "What became of a request.", answer: obj({ link: obj({ linkId: id, status: linkStatus, requestedAt: time, respondedAt: timeOrNull, patientCode: textOrNull, patientId: textOrNull, name: textOrNull }) }) },
     "DELETE /api/therapist/patients/requests/:linkId": { summary: "Cancel a pending request.", answer: message },
     "GET /api/therapist/patients/:patientId": { summary: "The patient and their sessions. Profile details only when the patient shares them.", answer: obj({ patient: obj({ id, name: text, email: text, patientCode: textOrNull, linkedSince: timeOrNull, sharesProfile: flag, profile: details.nullable(), exposurePreferences: details.nullable() }), sessions: list(therapistSession) }) },
-    "DELETE /api/therapist/patients/:patientId": { summary: "End the relationship. Cancels the sessions that are planned.", answer: message },
+    "DELETE /api/therapist/patients/:patientId": { summary: "End the relationship. Ends a running session, whose headset goes to its calm state, and cancels planned ones. `headsetSilent`: the headset didn't answer, so somebody in the room must take it off.", answer: obj({ message: text, sessionEnded: flag, headsetSilent: flag }) },
     "GET /api/patient/therapists": { summary: "Requests waiting for an answer, and therapists with access.", answer: obj({ therapists: list(obj({ linkId: id, status: linkStatus, requestedAt: time, respondedAt: timeOrNull, therapist: obj({ id, name: text, professionalTitle: textOrNull, specialization: textOrNull, clinicAddress: textOrNull, verified: flag }) })) }) },
     "POST /api/patient/requests/:linkId/respond": { summary: "Accept or decline a request.", body: links.postRequestsRespondBody, answer: obj({ message: text, status: linkStatus }) },
     "DELETE /api/patient/therapists/:linkId": { summary: "Take a therapist's access away. Cancels planned sessions and ends a running one.", answer: message },
@@ -177,9 +179,9 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "GET /api/dashboard": { summary: "The overview of the signed-in therapist or patient. `?dayStart=` gives the start of their day.", answer: dashboard, errors: { FORBIDDEN: "403" } },
     "GET /api/sessions": { summary: "Own sessions. `?scope=upcoming|past|cancelled|all`, `&patientId=`, `&limit=`. Patients never get notes, goals or headset details.", answer: obj({ sessions: list(session) }) },
     "GET /api/sessions/:id": { summary: "One session, as the caller may see it.", answer: oneSession },
-    "POST /api/sessions": { summary: "Plan a session with a patient who gives access. Neither of the two can have another open session at that time. `suggestionsShown` records the choice next to the suggestions.", body: sessions.createSchema, status: 201, answer: ownSession, errors: { ...SCENE, PATIENT_NOT_LINKED: "403", NOT_FOUND: "404", NOT_APPROVED: "409", ALREADY_APPLIED: "409", TIME_TAKEN: "409" } },
+    "POST /api/sessions": { summary: "Plan a session with a patient who gives access. Neither of the two can have another open session at that time. `suggestionsShown` records the choice next to the suggestions.", body: sessions.createSchema, status: 201, answer: ownSession, errors: { ...SCENE, LICENSE_EXPIRED: "403", PATIENT_NOT_LINKED: "403", NOT_FOUND: "404", NOT_APPROVED: "409", ALREADY_APPLIED: "409", TIME_TAKEN: "409" } },
     "PATCH /api/sessions/:id": { summary: "The plan before the start, the checklist and first rating before the end, results after the start.", body: sessions.updateSchema, answer: ownSession, errors: { ...SCENE, ...STATUS, VR_ALREADY_CONNECTED: "409", CONSENT_IN_USE: "409", TIME_TAKEN: "409" } },
-    "POST /api/sessions/:id/start": { summary: "Needs a scene and the safety checklist. A level that isn't open yet answers `STAGE_GATE_BLOCKED` with the missing criteria; send it again with a reason of 10 or more characters, which is logged.", body: sessions.postSessionsStartBody, answer: ownSession, errors: { ...SCENE, ...STATUS, CHECKLIST_INCOMPLETE: "400", STAGE_GATE_BLOCKED: "409" } },
+    "POST /api/sessions/:id/start": { summary: "Needs a scene and the safety checklist. A level that isn't open yet answers `STAGE_GATE_BLOCKED` with the missing criteria; send it again with a reason of 10 or more characters, which is logged.", body: sessions.postSessionsStartBody, answer: ownSession, errors: { ...SCENE, ...STATUS, LICENSE_EXPIRED: "403", CHECKLIST_INCOMPLETE: "400", STAGE_GATE_BLOCKED: "409" } },
     "POST /api/sessions/:id/complete": { summary: "Ends the session and the headset's key, and prepares results, report draft and recommendation.", body: sessions.completeSchema, answer: ownSession, errors: STATUS },
     "POST /api/sessions/:id/cancel": { summary: "Cancel a planned session. The other side is notified.", body: sessions.postSessionsCancelBody, answer: oneSession, errors: STATUS },
     "POST /api/sessions/:id/feedback": { summary: "How the pace was, after a completed session.", body: sessions.postSessionsFeedbackBody, answer: obj({ session: patientSession }), errors: STATUS },
@@ -229,7 +231,7 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "POST /api/patient/crisis/:id/dismiss": { summary: "The patient closes the help card.", body: safety.postPatientCrisisDismissBody, answer: done },
   }),
   ...inGroup("Homework", {
-    "POST /api/therapist/patients/:patientId/homework": { summary: "Give a task: real world, breathing or grounding.", body: homework.postPatientsHomeworkBody, status: 201, answer: oneTask },
+    "POST /api/therapist/patients/:patientId/homework": { summary: "Give a task: real world, breathing or grounding.", body: homework.postPatientsHomeworkBody, status: 201, answer: oneTask, errors: { LICENSE_EXPIRED: "403" } },
     "PATCH /api/therapist/homework/:id": { summary: "Change it before the patient starts.", body: homework.patchHomeworkBody, answer: oneTask, errors: STATUS },
     "POST /api/therapist/homework/:id/cancel": { summary: "Take an open task back.", answer: done, errors: STATUS },
     "GET /api/patient/homework": { summary: "Own tasks.", answer: obj({ tasks: list(task) }) },
@@ -243,10 +245,22 @@ export const ENDPOINTS: Record<string, Endpoint> = {
     "POST /api/notifications/:id/read": { summary: "Mark one as read.", answer: message },
     "POST /api/contact": { summary: "A message to the team.", body: contact.postBody, status: 201, answer: message },
   }),
+  ...inGroup("The patient's own data", {
+    "POST /api/patient/data/export": { summary: "A copy of the patient's data as JSON. Needs the password. What the therapist wrote is named in it but not included.", body: dataRequests.postPatientDataExportBody, answer: details, errors: { WRONG_PASSWORD: "400" } },
+    "GET /api/patient/data/requests": { summary: "Own requests and their answers.", answer: obj({ requests: list(dataRequest) }) },
+    "POST /api/patient/data/requests": { summary: "Ask for a copy of what the export leaves out, a correction, the deletion of everything, or a restriction. One open request of each kind. The answer is due after 6 working days.", body: dataRequests.postPatientDataRequestsBody, status: 201, answer: obj({ request: dataRequest }), errors: { ALREADY_REQUESTED: "409" } },
+    "POST /api/patient/data/requests/:id/cancel": { summary: "Take an open request back.", answer: done },
+  }),
   ...inGroup("Administration", {
-    "GET /api/admin/therapists": { summary: "Therapists by `?status=PENDING_REVIEW|APPROVED|REJECTED|INCOMPLETE`.", answer: obj({ therapists: list(obj({ userId: id, name: text, email: text, accountStatus: text, professionalTitle: textOrNull, specialization: textOrNull, verificationStatus: verification, submittedAt: timeOrNull })) }) },
+    "GET /api/admin/therapists": { summary: "Therapists by `?status=PENDING_REVIEW|APPROVED|REJECTED|INCOMPLETE`.", answer: obj({ therapists: list(obj({ userId: id, name: text, email: text, accountStatus: text, professionalTitle: textOrNull, specialization: textOrNull, verificationStatus: verification, submittedAt: timeOrNull, licenseExpiresAt: textOrNull, licenseCheckedAt: timeOrNull })) }) },
     "GET /api/admin/therapists/:userId": { summary: "The profile, documents and earlier reviews of a therapist.", answer: obj({ therapist: details }) },
-    "POST /api/admin/therapists/:userId/review": { summary: "Approve or send back; sending back needs a reason.", body: admin.postTherapistsReviewBody, answer: message, errors: STATUS },
+    "POST /api/admin/therapists/:userId/review": { summary: "Approve or send back; sending back needs a reason. Approving needs a license document and `licenseExpiresAt`: its last day, or null when it shows none.", body: admin.postTherapistsReviewBody, answer: message, errors: { ...STATUS, LICENSE_MISSING: "409" } },
+    "POST /api/admin/therapists/:userId/license": { summary: "Enter until when the license of an approved therapist is valid, after a renewal. The day after it, they can't take on patients or plan and start sessions.", body: admin.postTherapistsLicenseBody, answer: done, errors: { ...STATUS, LICENSE_MISSING: "409" } },
+    "POST /api/admin/therapists/:userId/suspend": { summary: "Signs a therapist out everywhere, ends their running sessions, cancels the planned ones and tells the patients. Needs the own password and a reason.", body: admin.postTherapistsSuspendBody, answer: obj({ endedSessions: num, cancelledSessions: num, headsetSilent: flag }), errors: { ...STATUS, WRONG_PASSWORD: "400" } },
+    "POST /api/admin/therapists/:userId/reinstate": { summary: "Lifts a suspension. Cancelled sessions stay cancelled.", body: admin.postTherapistsReinstateBody, answer: done, errors: { ...STATUS, WRONG_PASSWORD: "400" } },
+    "GET /api/admin/data-requests": { summary: "The register of patients' requests about their data: `?status=OPEN|CLOSED`. Patients appear by their code.", query: admin.getDataRequestsQuery, answer: obj({ requests: list(obj({ ...dataRequest.shape, patientCode: text, enteredByAdmin: flag, overdue: flag, accountDeleted: flag })) }), errors: { VALIDATION_ERROR: "400" } },
+    "POST /api/admin/data-requests": { summary: "Enter a request that came by email, by phone or in person.", body: admin.postDataRequestsBody, status: 201, answer: obj({ id, dueAt: time }), errors: { NOT_FOUND: "404", ALREADY_REQUESTED: "409" } },
+    "POST /api/admin/data-requests/:id/decision": { summary: "Close a request with an answer for the patient. Needs the own password. Completing a deletion deletes the patient and all their records for good; not within 15 minutes of a session.", body: admin.postDataRequestsDecisionBody, answer: done, errors: { ...STATUS, WRONG_PASSWORD: "400", SESSION_RUNNING: "409" } },
     "GET /api/admin/live-sessions": { summary: "Sessions running now, for the emergency stop and lost headsets. No clinical content.", answer: obj({ sessions: list(obj({ id, status: sessionStatus, startedAt: timeOrNull, therapistName: text, patientCode: textOrNull, vrStatus, hadHeadset: flag, deviceName: textOrNull, therapistConnected: flag })) }) },
     "POST /api/admin/two-factor/reset": { summary: "For a therapist or administrator who lost the phone and the recovery codes: turns two-step sign-in off and signs them out everywhere. Needs the own password and a reason; the owner is told.", body: admin.postTwoFactorResetBody, answer: done, errors: { WRONG_PASSWORD: "400", NOT_FOUND: "404", OWN_ACCOUNT: "409", NOT_ON: "409" } },
     "GET /api/admin/flags": { summary: "The feature switches.", answer: flags },

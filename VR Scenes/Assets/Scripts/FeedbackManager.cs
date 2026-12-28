@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
+using MindWell;
 using UnityEngine;
 
 namespace Aquaphobia
@@ -26,14 +26,12 @@ namespace Aquaphobia
         public int overallDiscomfort = -1;   // 0-10, -1 = not answered
         public int senseOfControl = -1;      // 0-10, -1 = not answered
         public List<string> hardestAspects = new List<string>();
-        public string comments = "";
     }
 
     [Serializable]
     public class SessionRecord
     {
         public string sessionId;
-        public string participantCode;
         public string startedUtc;
         public string endedUtc;
         public float durationSeconds;
@@ -45,15 +43,15 @@ namespace Aquaphobia
     }
 
     /// <summary>
-    /// Collects the optional 0-10 discomfort ratings and the post-session feedback and saves them as JSON (one file
-    /// per session) plus a running CSV in Application.persistentDataPath/AquaphobiaSessions. Data stays on the
-    /// local machine; there is no network code. The participant code is optional and free text.
+    /// Collects the optional 0-10 discomfort ratings and the post-session feedback. ExposureTracker sends them to the
+    /// therapist when the headset is paired. A headset keeps no file of them. In the Unity Editor each session is also saved as
+    /// JSON in Application.persistentDataPath/AquaphobiaSessions for seven days (LocalRecords). Nothing here asks for a name,
+    /// a code or free text.
     /// </summary>
     public class FeedbackManager : MonoBehaviour
     {
         public static FeedbackManager Instance { get; private set; }
 
-        public string participantCode = "";
         public event Action PromptRequested;
 
         public bool SessionActive { get; private set; }
@@ -76,7 +74,6 @@ namespace Aquaphobia
             Current = new SessionRecord
             {
                 sessionId = Guid.NewGuid().ToString("N").Substring(0, 8),
-                participantCode = participantCode ?? "",
                 startedUtc = DateTime.UtcNow.ToString("o"),
                 scenarioName = cfg != null ? cfg.scenarioName : "",
                 configurationJson = cfg != null ? JsonUtility.ToJson(cfg) : ""
@@ -163,20 +160,13 @@ namespace Aquaphobia
 
         string SaveToDisk()
         {
+            if (!LocalRecords.Allowed) return null;
             try
             {
                 Directory.CreateDirectory(SaveFolder);
                 string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
                 string path = Path.Combine(SaveFolder, $"session_{stamp}_{Current.sessionId}.json");
                 File.WriteAllText(path, JsonUtility.ToJson(Current, true));
-
-                string csv = Path.Combine(SaveFolder, "discomfort_ratings.csv");
-                bool exists = File.Exists(csv);
-                var sb = new StringBuilder();
-                if (!exists) sb.AppendLine("sessionId,participantCode,sessionSeconds,rating,source,zone,inWater,waterDepthM,distanceFromWaterM");
-                foreach (var e in Current.discomfortRatings)
-                    sb.AppendLine($"{Current.sessionId},{Csv(Current.participantCode)},{e.sessionSeconds:0.0},{e.rating},{e.source},{Csv(e.zone)},{e.inWater},{e.waterDepthHereMetres:0.00},{e.distanceFromWaterMetres:0.00}");
-                File.AppendAllText(csv, sb.ToString());
 
                 LastSavedPath = path;
                 saved = true;
@@ -189,15 +179,8 @@ namespace Aquaphobia
             }
         }
 
-        static string Csv(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return "";
-            return "\"" + s.Replace("\"", "\"\"") + "\"";
-        }
-
         void OnApplicationQuit()
         {
-            // never lose a session's data if the application is closed early
             if (SessionActive) EndSession("Application closed");
             if (Current != null && !saved && Current.endedUtc != null) SaveToDisk();
         }

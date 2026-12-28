@@ -49,7 +49,7 @@ after(async () => { delete process.env.SMTP_URL; for (const s of sockets) s.dest
 
 const mailTo = async (to: string, count = 1) => { await until(() => inbox.filter((m) => m.to === to).length >= count, `email ${count} to ${to}`); return inbox.filter((m) => m.to === to)[count - 1]!; };
 const tokenIn = (mail: { text: string }) => mail.text.match(/token=([\w-]+)/)![1]!;
-const register = (email: string) => call("POST", "/api/auth/register", { body: { email, password: PASSWORD, firstName: "Click-here", lastName: "Advert", role: "PATIENT", consent } });
+const register = (email: string) => call("POST", "/api/auth/register", { body: { email, password: PASSWORD, firstName: "Click-here", lastName: "Advert", role: "PATIENT", consent, profile: { dateOfBirth: "1990-01-01" } } });
 
 test("a new account is confirmed with the link from the email, and the link can be sent again", async () => {
   ok(await register("new@example.com"), 201);
@@ -135,7 +135,7 @@ test("lost phone and recovery codes: only another administrator can reset it, wi
 
 test("a new therapist sends the certificate and the national ID while signing up, and the profile goes to review", async () => {
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-  const created = ok(await call("POST", "/api/auth/register", { body: { email: "newdoc@example.com", password: PASSWORD, firstName: "Nour", lastName: "Hassan", role: "THERAPIST", consent, profile: { licenseNumber: "EG-778899" } } }), 201);
+  const created = ok(await call("POST", "/api/auth/register", { body: { email: "newdoc@example.com", password: PASSWORD, firstName: "Nour", lastName: "Hassan", role: "THERAPIST", consent, profile: { dateOfBirth: "1980-01-01", licenseNumber: "EG-778899" } } }), 201);
   assert.ok(created.documentsTicket, "the answer carries the pass for the documents");
   const send = (documentType: string, ticket = created.documentsTicket) => call("POST", "/api/auth/signup-documents", { body: { ticket, documentType, fileName: `${documentType}.png`, mimeType: "image/png", data: png } });
 

@@ -6,9 +6,10 @@ using UnityEngine;
 namespace MindWell
 {
     /// <summary>
-    /// Local, append-only session log (JSON Lines) under Application.persistentDataPath/MindWellSessions.
-    /// Every command, result, safety event and patient action is written here first, so the record survives a lost
-    /// connection. Dashboard-relevant events are also sent as telemetry (Telemetry.Send) when the headset is paired.
+    /// What happened in this session: every command, result, safety event and patient action. The last 200 are kept in memory for
+    /// the console. Only in the Unity Editor they are also written to Application.persistentDataPath/MindWellSessions (JSON
+    /// Lines, deleted after seven days, see LocalRecords). The record is the telemetry (Telemetry.Send), which survives a lost
+    /// connection in the outbox.
     /// </summary>
     public static class SessionLog
     {
@@ -28,15 +29,15 @@ namespace MindWell
             SessionId = string.IsNullOrEmpty(sessionId) ? DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") : sessionId;
             sessionStartRealtime = Time.realtimeSinceStartup;
             Recent.Clear();
-            try
+            FilePath = null;
+            if (LocalRecords.Allowed)
             {
-                Directory.CreateDirectory(Folder);
-                FilePath = Path.Combine(Folder, "session-" + Sanitise(SessionId) + ".jsonl");
-            }
-            catch (Exception e)
-            {
-                FilePath = null;
-                Debug.LogWarning("MindWell: session log folder unavailable: " + e.Message);
+                try
+                {
+                    Directory.CreateDirectory(Folder);
+                    FilePath = Path.Combine(Folder, "session-" + Sanitise(SessionId) + ".jsonl");
+                }
+                catch (Exception e) { Debug.LogWarning("MindWell: session log folder unavailable: " + e.Message); }
             }
             Event("SessionStarted", SessionId);
         }
@@ -77,6 +78,7 @@ namespace MindWell
 
         static void Write(string line)
         {
+            if (!LocalRecords.Allowed) return;
             if (string.IsNullOrEmpty(FilePath)) BeginSessionFileOnly();
             if (string.IsNullOrEmpty(FilePath)) return;
             try { File.AppendAllText(FilePath, line + "\n"); }

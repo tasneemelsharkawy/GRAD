@@ -164,7 +164,7 @@ function SignUp() {
 
 type SignupDraft = {
   role?: "PATIENT" | "THERAPIST"; gender?: string; firstName?: string; lastName?: string; dob?: string;
-  interests?: string[]; hasVr?: string; clinic?: string; licenseNumber?: string;
+  interests?: string[]; hasVr?: string; clinic?: string; licenseNumber?: string; supervisorName?: string; supervisorLicense?: string;
   terms?: boolean; privacy?: boolean; healthData?: boolean; shareData?: boolean;
 };
 const DRAFT_KEY = "mindwell_signup_draft";
@@ -229,11 +229,11 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
         ...(draft.dob ? { dateOfBirth: draft.dob } : {}),
         ...(patient
           ? { supportPreferences: draft.interests ?? [], shareDataWithTherapist: Boolean(draft.shareData) }
-          : { hasVrHeadset: draft.hasVr === "Yes", ...(draft.clinic?.trim() ? { clinicAddress: draft.clinic.trim() } : {}), ...(draft.licenseNumber?.trim() ? { licenseNumber: draft.licenseNumber.trim() } : {}) }),
+          : { hasVrHeadset: draft.hasVr === "Yes", ...(draft.clinic?.trim() ? { clinicAddress: draft.clinic.trim() } : {}), ...(draft.licenseNumber?.trim() ? { licenseNumber: draft.licenseNumber.trim() } : {}), ...(draft.supervisorName?.trim() ? { supervisorName: draft.supervisorName.trim() } : {}), ...(draft.supervisorLicense?.trim() ? { supervisorLicenseNumber: draft.supervisorLicense.trim() } : {}) }),
       };
       const created = await request("/register", { email: pendingCredentials.email, password: pendingCredentials.password, firstName: (draft.firstName || "").trim(), lastName: (draft.lastName || "").trim(), role, consent: consentBody(patient), profile }) as { devVerificationUrl?: string; documentsTicket?: string };
       devLinkFromSignUp = created.devVerificationUrl ?? "";
-      // Therapists: send the certificate and the national ID now. If that fails, the account still exists and the
+      // Therapists: send the license and the national ID now. If that fails, the account still exists and the
       // documents can be uploaded under Verification after signing in.
       let documents = "";
       if (!patient && created.documentsTicket && pendingFiles.certificate && pendingFiles.nationalId) {
@@ -291,11 +291,13 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === 3) { title = tr("Date of birth?"); subtitle = tr("Enter your date of birth."); form = dobField; }
     if (step === 4) { title = tr("Do you have VR?"); subtitle = tr("Meta Quest or a similar headset."); form = <><div className="mw-interest-list mw-vr-options">{["Yes", "No"].map(v => <label key={v} className={draft.hasVr === v ? "selected" : ""}><input type="radio" name="vr" checked={draft.hasVr === v} onChange={() => update({ hasVr: v })}/><span>{tr(v)}</span></label>)}</div><div className="mw-vr-illustration"><img src={vrHeadset} alt={tr("Purple virtual reality headset illustration")} /></div></>; }
     if (step === 5) { title = tr("Clinic location?"); subtitle = tr("Find your clinic on the map, or type its address."); form = <div className="mw-clinic-location"><ClinicLocationPicker value={draft.clinic || ""} onChange={clinic => update({ clinic })} /></div>; }
-    if (step === 6) { title = tr("Your credentials?"); subtitle = tr("Enter your license number and add a photo of your certificate and of your national ID."); form = <div className="mw-flow-fields">
+    if (step === 6) { title = tr("Your credentials?"); subtitle = tr("Enter your license number and add a photo of your license and of your national ID."); form = <div className="mw-flow-fields">
       <label className="mw-field"><span>{tr("Professional license number")}</span><div className="mw-input"><input value={draft.licenseNumber || ""} onChange={e => update({ licenseNumber: e.target.value })} placeholder={tr("As shown on your license")} autoComplete="off" /></div></label>
-      <FilePick label={tr("Certificate")} hint={tr("Your professional license or degree certificate · PDF, PNG or JPG, up to 5 MB")} file={files.certificate} onPick={certificate => { setError(""); setFiles({ certificate }); }} onError={setError} />
+      <FilePick label={tr("Professional license")} hint={tr("Your license to practise, with its last day. A degree is not enough · PDF, PNG or JPG, up to 5 MB")} file={files.certificate} onPick={certificate => { setError(""); setFiles({ certificate }); }} onError={setError} />
       <FilePick label={tr("National ID")} hint={tr("A clear photo of the front of your national ID · PDF, PNG or JPG, up to 5 MB")} file={files.nationalId} onPick={nationalId => { setError(""); setFiles({ nationalId }); }} onError={setError} />
-      <p className="mw-form-copy">{tr("Our team reviews your certificate and ID before you can work with patients. We'll let you know when it's done.")}</p>
+      <label className="mw-field"><span>{tr("Supervisor's name (only if you must work under supervision)")}</span><div className="mw-input"><input value={draft.supervisorName || ""} maxLength={120} onChange={e => update({ supervisorName: e.target.value })} autoComplete="off" /></div></label>
+      <label className="mw-field"><span>{tr("Supervisor's license number")}</span><div className="mw-input"><input value={draft.supervisorLicense || ""} maxLength={60} onChange={e => update({ supervisorLicense: e.target.value })} autoComplete="off" /></div></label>
+      <p className="mw-form-copy">{tr("Our team reviews your license and ID before you can work with patients. We'll let you know when it's done.")}</p>
     </div>; }
     if (step === 7) { title = tr("Your data, your choice"); subtitle = tr("MindWell stores mental-health information. Please review and agree before you start."); form = consent; }
   }
@@ -305,11 +307,12 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if ((patient && step === 2 || !patient && step === 1) && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError(tr("Enter your first and last name to continue.")); return; }
     if ((patient && step === 2 || !patient && step === 1) && [draft.firstName, draft.lastName].some(n => { const len = (n || "").trim().length; return len < 2 || len > 50; })) { setError(tr("First and last name must each be 2 to 50 characters.")); return; }
     if (step === 3 && !draft.dob) { setError(dobText ? tr("Enter a real date of birth as DD/MM/YYYY (not in the future).") : tr("Please enter your date of birth.")); return; }
-    if (!patient && step === 3 && draft.dob) { const dob = new Date(`${draft.dob}T12:00:00`); const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate()); if (adult > new Date()) { setError(tr("Therapists must be at least 18 years old.")); return; } }
+    if (step === 3 && draft.dob) { const dob = new Date(`${draft.dob}T12:00:00`); const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate()); if (adult > new Date()) { setError(tr("You must be at least 18 years old to use MindWell.")); return; } }
     if (!patient && step === 4 && !draft.hasVr) { setError(tr("Please select Yes or No.")); return; }
     if (!patient && step === 5 && !draft.clinic?.trim()) { setError(tr("Please enter your clinic address.")); return; }
     if (!patient && step === 6 && (draft.licenseNumber || "").trim().length < 3) { setError(tr("Enter your license number.")); return; }
-    if (!patient && step === 6 && !files.certificate) { setError(tr("Add a photo or PDF of your certificate.")); return; }
+    if (!patient && step === 6 && !files.certificate) { setError(tr("Add a photo or PDF of your license.")); return; }
+    if (!patient && step === 6 && [draft.supervisorName, draft.supervisorLicense].some(v => v?.trim() && v.trim().length < 3)) { setError(tr("The supervisor's name and license number need at least 3 characters.")); return; }
     if (!patient && step === 6 && !files.nationalId) { setError(tr("Add a photo or PDF of your national ID.")); return; }
     if (step === total) { finish(); return; }
     go(step + 1);

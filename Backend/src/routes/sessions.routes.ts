@@ -8,7 +8,7 @@ import { HttpError, conflict, defined, forbidden, notFound, param, parse } from 
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
 import { requirePermission } from "../lib/permissions.js";
 import { authorize } from "../middleware/authorize.middleware.js";
-import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
+import { requireValidLicense, requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
 import { notify } from "../services/notify.js";
 import { getActiveScene, requireHeadsetScene, sceneParameters } from "../services/scenes.js";
 import { sceneSuggestionsFor, recordSuggestionDecision } from "../services/fearProfile.js";
@@ -20,7 +20,7 @@ import { effectiveVrStatus } from "../services/vrStatus.js";
 import { publish, subscribe } from "../services/sessionHub.js";
 import { AssistantUnavailable, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData, makesHarder } from "../services/assistant/index.js";
 import { SYSTEM_ACTOR, actorOf, audit, auditView } from "../services/audit.js";
-import { hasActiveLink } from "../services/access.js";
+import { hasActiveLink, mayWatch } from "../services/access.js";
 import { requireFreeTime } from "../services/booking.js";
 import { endSessionNow, revokeHeadsetKey } from "../services/endSession.js";
 import { therapistAway, therapistSeen } from "../services/presence.js";
@@ -55,7 +55,7 @@ export function serializeSession(s: SessionWithRelations, role: string) {
     endedAt: s.endedAt,
     cancelledAt: s.cancelledAt,
     cancelReason: s.cancelReason,
-    // Set when the session was stopped early: KILL_SWITCH or CONSENT_WITHDRAWN.
+    // Set when the session was stopped early: KILL_SWITCH, CONSENT_WITHDRAWN or ACCESS_ENDED.
     endReason: s.endReason,
     scene: s.scene ? { id: s.scene.id, slug: s.scene.slug, name: s.scene.name, category: s.scene.category } : null,
     therapist: { id: s.therapist.id, name: fullName(s.therapist), professionalTitle: s.therapist.therapistProfile?.professionalTitle ?? null },
@@ -239,7 +239,7 @@ export const createSchema = z.object({
 const DEFAULT_MINUTES = 20;
 const therapistOnly = [authorize("THERAPIST"), requireVerifiedTherapist];
 
-router.post("/sessions", ...therapistOnly, async (req: AuthRequest, res) => {
+router.post("/sessions", ...therapistOnly, requireValidLicense, async (req: AuthRequest, res) => {
   const input = parse(createSchema, req.body);
   if (input.scheduledAt.getTime() < Date.now() - 15 * 60_000) throw new HttpError(400, "Choose a time in the future", "VALIDATION_ERROR");
   const link = await prisma.therapistPatientLink.findUnique({ where: { therapistId_patientId: { therapistId: req.user!.sub, patientId: input.patientId } } });
@@ -383,7 +383,7 @@ router.post("/sessions/:id/feedback", requirePermission("feedback:give"), async 
 /* -------------------------------- lifecycle -------------------------------- */
 
 export const postSessionsStartBody = z.object({ overrideReason }).strict();
-router.post("/sessions/:id/start", ...therapistOnly, async (req: AuthRequest, res) => {
+router.post("/sessions/:id/start", ...therapistOnly, requireValidLicense, async (req: AuthRequest, res) => {
   const session = await loadAccessibleSession(req, param(req, "id"));
   requireStatus(session, ["SCHEDULED"], "start");
   if (!session.scene) throw new HttpError(400, "Choose a scene before starting the session.", "NO_SCENE");
@@ -615,10 +615,10 @@ router.get("/sessions/:id/stream", requirePermission("telemetry:read"), async (r
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(`event: vr.status\ndata: ${JSON.stringify({ type: "vr.status", vrStatus: effectiveVrStatus(session), vrLastSeenAt: session.vrLastSeenAt?.toISOString() ?? null, vrDeviceName: session.vrDeviceName, vrClientState: session.vrClientState })}\n\n`);
   const unsubscribe = subscribe(session.id, res);
-  // Each keep-alive also checks that the patient still allows access, in case the revocation message was missed.
+  // Each keep-alive also checks that the therapist still has access, in case the revocation message was missed.
   const keepAlive = setInterval(() => {
     res.write("event: ping\ndata: {}\n\n"); // the page treats silence as an interruption
-    hasActiveLink(session.therapistId, session.patientId).then((allowed) => { if (!allowed) res.end(); }, () => {});
+    mayWatch(session.therapistId, session.patientId).then((allowed) => { if (!allowed) res.end(); }, () => {});
   }, 10_000);
   req.on("close", () => { clearInterval(keepAlive); unsubscribe(); });
 });

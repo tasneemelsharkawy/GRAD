@@ -29,14 +29,17 @@ Somebody who steals a valid key can still send new events in that session until 
 
 ## Consent withdrawn in the middle of a session
 The patient (on their own page) or the therapist withdraws the consent. In one step the session ends, the headset's key
-stops working and waiting changes expire. Unlike after a normal end, late data from the headset is refused. Removing a
-therapist's access does the same for a running session. **What remains:** what was recorded before stays in the clinical
-record; whether it must be deleted is a legal question that the clinic has to answer. An offline headset still shows the
+stops working and waiting changes expire. Unlike after a normal end, late data from the headset is refused. When the
+access ends in the middle of a session, whether the patient or the therapist ends it or an administrator suspends the therapist, the
+same happens, so no scene runs on with nobody who can stop it. **What remains:** what was recorded before stays in the clinical
+record until the patient asks for its deletion and an administrator carries it out. An offline headset still shows the
 scene until it is online or taken off, so the page tells the therapist to act in the room.
 
 ## What an administrator can reach
 Administrators check therapists, read who did what, stop a session and block a headset. They never see notes, ratings,
-reasons or patient names; patients appear by their code. This is checked on the server for every route. Therapists and
+reasons or patient names; patients appear by their code. They can suspend a therapist and, after a patient's request, delete that
+patient for good. Both need their own password again and are in the audit log. **What remains:** one administrator can delete a
+patient alone, without a second person; only a backup brings the data back. This is checked on the server for every route. Therapists and
 administrators sign in with a second step, and in production they can't skip it. Audit entries can't be changed, not even
 by the program: the database refuses it. **What remains:** whoever runs the database can read everything in it and could
 remove that protection. An administrator can also stop a session without need; it is logged, and the therapist is told.
@@ -77,11 +80,22 @@ from a folder, and open only for their owner and administrators
 ([DATA_PROTECTION.md](DATA_PROTECTION.md#uploaded-documents)). **What remains:** a thief who controls the running server also reaches
 the key, and an administrator can open every document; the audit trail shows it.
 
+## Somebody takes a patient's whole record
+A patient can download their data as one file, so somebody at their open computer could too. The download needs the password again,
+wrong ones are counted (five in 15 minutes), and each download is in the audit log. **What remains:** after that the file is only as
+safe as the computer it is on; the page warns about shared computers.
+
+## A therapist without a valid licence
+Approval needs a licence document and the last day it shows; a degree is not enough. After that day the server refuses new work with
+patients. **What remains:** a forged licence, or one that the authority withdraws in between: MindWell can't ask the authority, so an
+administrator has to hear about it and suspend the account. People can also lie about their age when they sign up.
+
 ## A password or key in Git
 Whatever is pushed to GitHub is known from then on, also after it is deleted. `npm run check:secrets` runs on every pull request and
 stops at private keys, tokens, addresses with a password and `.env` files. **What remains:** it looks at the current files, not at
 older commits, and can't recognise every secret. A pull request is checked after the push, so a secret it finds must still be changed.
-`Backend/.env` is in Git: the check names it every time, but lets exactly this version pass until it is taken out and its values are changed.
+`Backend/.env` was in Git until December 2026. It is out of the current files, and the server refuses to start with the `JWT_SECRET` that stood in it.
+Older commits, copies and forks can still hold the file, so the database password in it must be changed too, wherever it is used.
 
 ## Input nobody thought of
 `tests/fuzz.test.ts` sends thousands of made-up requests to every route and made-up measurements to the clinical rules

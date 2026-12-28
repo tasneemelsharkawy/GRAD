@@ -70,8 +70,9 @@ from the catalog default and it is more cautious than the stage's value. The app
 the post-session form), `stage.changed`, `stage.summary` (time in stage, first / peak / last SUDS, gaze time),
 `cybersickness.reported`, `patient.interaction` (touched the water, float, floating in deep water, gaze target,
 accepted a stage, stood up), `briefing.completed`, `consent.confirmed`, `error`.
-Field lists: GRAD `docs/VR_INTEGRATION.md`. Every event is also written to the local session log
-(`persistentDataPath/MindWellSessions/*.jsonl`).
+Field lists: GRAD `docs/VR_INTEGRATION.md`. The post-session rating also carries
+`senseOfControl` (0-10) and `hardest` (the answers the patient ticked). A headset keeps no session files. Only in the Unity
+Editor every event is also written to `persistentDataPath/MindWellSessions/*.jsonl`, for seven days.
 
 No physiological data exists in the app. The website shows heart rate as unavailable.
 

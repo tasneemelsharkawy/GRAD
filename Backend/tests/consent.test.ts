@@ -8,12 +8,12 @@ import { PASSWORD, call, consent, ok, prisma, setUp, tearDown, u } from "./helpe
 const { LEGAL_VERSION } = await import("../src/services/consent.js");
 const legal = (file: string) => readFileSync(new URL(`../../Frontend/Frontend/src/legal/${file}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 /** The fingerprint of both texts in the current version. */
-const TEXTS = { version: "2026-12-27-draft", sha256: "a0cebf1066c99120fb6818c020605b4de9ef220d4c06826b09cc226ea09fd88b" };
+const TEXTS = { version: "2026-12-28-draft", sha256: "9836da6614b87bcad48876f8b7652d6640df6a68a4e3ae7840599d7d994835d1" };
 
 before(setUp);
 after(tearDown);
 
-const register = (role: string, body: object) => call("POST", "/api/auth/register", { body: { email: `${role}-new@example.com`.toLowerCase(), password: PASSWORD, firstName: "Sara", lastName: "Mahmoud", role, ...body } });
+const register = (role: string, body: object) => call("POST", "/api/auth/register", { body: { email: `${role}-new@example.com`.toLowerCase(), password: PASSWORD, firstName: "Sara", lastName: "Mahmoud", role, profile: { dateOfBirth: "1990-01-01" }, ...body } });
 const kinds = async (userId: string) => (await prisma.consent.findMany({ where: { userId, version: LEGAL_VERSION }, orderBy: { kind: "asc" } })).map((c) => `${c.kind} ${c.language}`);
 
 test("a changed text needs a new version, on the website and on the server", () => {

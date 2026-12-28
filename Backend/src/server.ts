@@ -11,6 +11,7 @@ import { reviewFinishedSessions } from "./services/safetyReview.js";
 import { crisisThreshold } from "./services/crisis.js";
 import { checkMailSettings } from "./utils/mailer.js";
 import { checkDocumentSettings } from "./services/documentStore.js";
+import { remindLicenses } from "./services/license.js";
 import { log, logError } from "./lib/logger.js";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -32,6 +33,8 @@ async function main() {
   every(30, reviewFinishedSessions, "safety_review.failed");
   flagUnfinishedSessions().catch(logError("unfinished.check_failed"));
   every(5 * 60, flagUnfinishedSessions, "unfinished.check_failed");
+  remindLicenses().catch(logError("license.check_failed"));
+  every(3600, remindLicenses, "license.check_failed");
   app.listen(PORT, () => {
     log("info", "server.started", { port: PORT });
   });

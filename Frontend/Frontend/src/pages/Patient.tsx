@@ -8,6 +8,7 @@ import { ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Lo
 import { BellIcon, CheckIcon, CloseIcon, GlobeIcon, HelpIcon, ShieldIcon, PatientsIcon, PersonIcon, SignOutIcon } from "../components/TherapistIcons";
 import { LanguageChoice } from "../components/LanguageToggle";
 import { WithdrawConsent } from "../components/Safety";
+import { PatientData } from "../components/DataRights";
 import { CrisisHelp } from "../components/Review";
 import { SettingsRow } from "./Therapist";
 import { BreathingPage, GroundingPage, HomeworkList, HomeworkPage, PracticePage, isOpen } from "./PatientPractice";
@@ -159,7 +160,7 @@ function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: stri
               <div><dt>{tr("THERAPIST")}</dt><dd>{s.therapist.name}{s.therapist.professionalTitle ? ` · ${s.therapist.professionalTitle}` : ""}</dd></div>
               <div><dt>{tr("EXPERIENCE")}</dt><dd>{s.scene ? `${tr(s.scene.name)} (VR)` : tr("To be decided by your therapist")}</dd></div>
               <div><dt>{tr("PLANNED LENGTH")}</dt><dd>{tr("{0} min", [s.plannedMinutes])}</dd></div>
-              {s.status === "CANCELLED" && <div><dt>{tr("CANCELLED")}</dt><dd>{s.endReason ? tr(s.endReason === "KILL_SWITCH" ? "Stopped for your safety" : "You withdrew your consent") : s.cancelReason ?? tr("Cancelled")}</dd></div>}
+              {s.status === "CANCELLED" && <div><dt>{tr("CANCELLED")}</dt><dd>{s.endReason ? s.endReason === "ACCESS_ENDED" ? tr("Your therapist is no longer available") : tr(s.endReason === "KILL_SWITCH" ? "Stopped for your safety" : "You withdrew your consent") : s.cancelReason ?? tr("Cancelled")}</dd></div>}
             </dl>
             <CrisisHelp watch={s.status} />
             {s.status === "IN_PROGRESS" && (
@@ -170,6 +171,7 @@ function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: stri
               </section>
             )}
             {s.status === "COMPLETED" && s.endReason === "CONSENT_WITHDRAWN" && <Notice kind="info">{tr("You withdrew your consent, so this session ended early.")}</Notice>}
+            {s.status === "COMPLETED" && s.endReason === "ACCESS_ENDED" && <Notice kind="info">{tr("This session ended early because your therapist is no longer available to you on MindWell.")}</Notice>}
             {s.status === "COMPLETED" && (summary ? (
               <section className="th-card">
                 <h2 className="th-section-label">{tr("HOW IT WENT")}</h2>
@@ -315,7 +317,7 @@ function Profile({ user }: { user: SessionUser }) {
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage(null);
     try {
-      await api("/profile", { method: "PATCH", body: { firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone: form.phone.trim() || null, gender: form.gender || null, dateOfBirth: form.dateOfBirth || null, supportPreferences: form.supportPreferences, shareDataWithTherapist: form.shareDataWithTherapist, exposurePreferences: form.exposure } });
+      await api("/profile", { method: "PATCH", body: { firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone: form.phone.trim() || null, gender: form.gender || null, ...(form.dateOfBirth && form.dateOfBirth !== data?.patient.dateOfBirth ? { dateOfBirth: form.dateOfBirth } : {}), supportPreferences: form.supportPreferences, shareDataWithTherapist: form.shareDataWithTherapist, exposurePreferences: form.exposure } });
       await refresh(); await reload(); setMessage({ kind: "success", text: tr("Your profile was saved.") });
     } catch (err) { setMessage({ kind: "error", text: errorMessage(err) }); } finally { setBusy(false); }
   }
@@ -368,7 +370,8 @@ function Settings({ user }: { user: SessionUser }) {
           <div>
             <section><h2 className="th-section-label">{tr("ACCOUNT")}</h2><ul className="th-settings-list">
               <SettingsRow icon={<PersonIcon />} label={tr("Personal information")} href="/patient/profile" />
-              <SettingsRow icon={<PatientsIcon />} label={tr("Privacy and data")} href="/patient/therapists" />
+              <SettingsRow icon={<PatientsIcon />} label={tr("Who can see your data")} href="/patient/therapists" />
+              <SettingsRow icon={<ShieldIcon />} label={tr("Your data: copy, correct or delete")} href="/patient/data" />
             </ul></section>
             <section><h2 className="th-section-label">{tr("PREFERENCES")}</h2><ul className="th-settings-list">
               <SettingsRow icon={<BellIcon />} label={tr("Notifications")} href="/patient/notifications" />
@@ -403,6 +406,7 @@ export default function Patient() {
         if (route === "/patient/sessions") return <Sessions user={user} search={search} />;
         if (route === "/patient/therapists") return <Therapists user={user} />;
         if (route === "/patient/profile") return <Profile user={user} />;
+        if (route === "/patient/data") return <PatientData user={user} />;
         if (route === "/patient/settings") return <Settings user={user} />;
         if (route === "/patient/notifications") return <NotificationsPage user={user} />;
         if (route === "/patient/homework") return <PracticePage user={user} />;

@@ -42,7 +42,7 @@ for (const file of files(path.join(root, "src")).filter((f) => /\.tsx?$/.test(f)
   for (const constant of source.matchAll(/^(?:export )?const [A-Z][A-Z_]+\b[^=]*= ([\s\S]*?);\n/gm)) for (const m of constant[1].matchAll(STRING)) if (readable(m[1])) add(m[1], file);
 }
 // Words that only exist at run time: values inside server messages and states reported by the headset.
-for (const word of ["professional title", "specialization", "license number", "a license or degree certificate document", "cancel", "complete", "connect a headset to", "edit", "give feedback on", "start", "scheduled", "in progress", "completed", "cancelled",
+for (const word of ["professional title", "specialization", "license number", "a license document", "cancel", "complete", "connect a headset to", "edit", "give feedback on", "start", "scheduled", "in progress", "completed", "cancelled",
   "LOADING", "READY", "RUNNING", "PAUSED", "STOPPED", "none", "mild", "strong", "Id document", "License", "Degree certificate", "Other", "Phobias", "Anxiety", "1 means one level at a time"]) add(word, "run time");
 
 const catalog = path.join(backend, "src", "scenes", "catalog.ts"), adaptive = path.join(backend, "src", "services", "adaptive.ts");

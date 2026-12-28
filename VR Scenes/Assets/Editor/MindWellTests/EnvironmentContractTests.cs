@@ -49,6 +49,62 @@ namespace MindWell.Tests
             Assert.AreEqual(1, stageChanges, "the stage change is announced once");
         }
 
+        [Test]
+        public void SafeState_CalmsEverythingThatMadeTheSceneHarder()
+        {
+            var hard = new Dictionary<string, object>
+            {
+                { "intensity", "HIGH" }, { "waterMovement", 90.0 }, { "waterClarity", 10.0 }, { "poolActivity", 100.0 }, { "lighting", "DIM" }, { "weather", "RAIN" },
+                { "ambientVolume", 100.0 }, { "waterSoundVolume", 100.0 }, { "seaDepth", 60.0 }, { "sharkCount", 8.0 }, { "sharkSize", "LARGE" }, { "sharkDistance", 1.0 },
+            };
+            var before = ApplyOffered(hard);
+            env.EnterSafeState("patient_exit");
+            var calm = Contract.Config(env);
+            var expected = new Dictionary<string, object>
+            {
+                { "intensity", "LOW" }, { "waterMovement", 10.0 }, { "waterClarity", 95.0 }, { "poolActivity", 0.0 }, { "lighting", "BRIGHT" }, { "weather", "CLEAR" },
+                { "ambientVolume", 30.0 }, { "waterSoundVolume", 30.0 }, { "seaDepth", 8.0 },
+            };
+            foreach (var kv in expected)
+                if (before.Contains(Name(kv.Key))) Assert.AreEqual(kv.Value, calm[Name(kv.Key)], kv.Key);
+            foreach (var key in new[] { "sharkCount", "sharkDistance" })
+                if (before.Contains(key)) Assert.AreNotEqual(hard[key], calm[key], key);
+        }
+
+        [Test]
+        public void SafeState_NeverMakesAnythingHarderOrLouder()
+        {
+            ApplyOffered(new Dictionary<string, object>
+            {
+                { "intensity", "LOW" }, { "waterMovement", 0.0 }, { "waterClarity", 100.0 }, { "ambientVolume", 0.0 }, { "waterSoundVolume", 5.0 }, { "seaDepth", 6.0 },
+            });
+            env.EnterSafeState("emergency_stop");
+            var calm = Contract.Config(env);
+            Assert.AreEqual(0.0, calm[Name("waterMovement")]);
+            Assert.AreEqual(100.0, calm["waterClarity"]);
+            Assert.AreEqual(0.0, calm["ambientVolume"], "a silent scene must stay silent");
+            Assert.AreEqual(5.0, calm["waterSoundVolume"]);
+            if (calm.ContainsKey("seaDepth")) Assert.AreEqual(6.0, calm["seaDepth"]);
+        }
+
+        static string Name(string key) => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.ToCatalog(key) : key;
+
+        /// <summary>Applies the settings this scene offers, one at a time, and returns their names.</summary>
+        HashSet<string> ApplyOffered(Dictionary<string, object> values)
+        {
+            var offered = new HashSet<string>();
+            foreach (var p in Contract.Parameters(slug)) offered.Add(MiniJson.Str(p, "key"));
+            var applied = new HashSet<string>();
+            foreach (var kv in values)
+            {
+                if (!offered.Contains(Name(kv.Key))) continue;
+                env.ApplyChanges(new[] { new ParameterChange(Name(kv.Key), kv.Value) }, false, "therapist");
+                Assert.AreEqual(kv.Value, Contract.Config(env)[Name(kv.Key)], kv.Key + ": the test could not set it first");
+                applied.Add(Name(kv.Key));
+            }
+            return applied;
+        }
+
         // ------------------------------------------------------------------ every setting the website offers
 
         [Test]

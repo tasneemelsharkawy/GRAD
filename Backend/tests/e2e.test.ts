@@ -219,6 +219,31 @@ test("e2e: a patient reads the policy and agrees while signing up; an older acco
   await pat.click("Agree and continue"); await pat.sees("Welcome, pat");
 });
 
+test("e2e: a patient takes a copy of their data and asks for its deletion, and an administrator answers", async () => {
+  await pat.go("/patient/data"); await pat.sees("Take a copy of your data");
+  // The file is read here, not saved to the computer.
+  await pat.run(`(() => { window.saved = []; const real = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then((t) => window.saved.push(t)); return real.call(URL, b); }; HTMLAnchorElement.prototype.click = () => {}; return true; })()`);
+  await pat.type("Your own password", PASSWORD); await pat.click("Download my data"); await pat.sees("The file was downloaded.");
+  await until(async () => String(await pat.run("window.saved[0] ?? ''")).includes("pat@example.com"), "the file");
+  await pat.run(`(() => { const s = document.querySelector("select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "DELETION"); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  await pat.sees("Anything we should know"); await pat.click("Send request"); await pat.sees("Ask us to delete everything?");
+  await pat.click("Yes, send the request"); await pat.sees("Your request was sent");
+  await admin.go("/admin/requests"); await admin.sees("Deletion of everything"); await admin.sees("Patient #111111111");
+  await admin.type("Answer for the patient", "Please talk to your therapist first"); await admin.type("Your own password", PASSWORD);
+  await admin.click("Don't carry it out"); await admin.sees("No requests in this list.");
+  await pat.go("/patient/data"); await pat.sees("Please talk to your therapist first"); await pat.sees("Not carried out");
+  assert.ok(await prisma.user.findUnique({ where: { id: u.pat.id } }), "refused means nothing is deleted");
+});
+
+test("e2e: an administrator suspends a therapist and lets them back in", async () => {
+  await admin.go(`/admin/therapists/${u.otherDoc.id}`); await admin.sees("Suspend this therapist");
+  await admin.type("Reason (kept in the audit trail)", "The licence was withdrawn"); await admin.type("Your own password", PASSWORD);
+  await admin.click("css:.th-button--danger"); await admin.sees("The account is suspended."); await admin.sees("Lift the suspension");
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: u.otherDoc.id } })).accountStatus, "SUSPENDED");
+  await admin.type("Reason (kept in the audit trail)", "The licence is valid again"); await admin.type("Your own password", PASSWORD);
+  await admin.click("css:form:last-of-type button"); await admin.sees("The account is active again.");
+});
+
 test("no page broke, and the security headers blocked nothing of our own", async () => {
   await pat.go("/"); await pat.go("/learn-more"); await pat.go("/support");
   assert.deepEqual([...doc.problems, ...pat.problems, ...admin.problems], []);

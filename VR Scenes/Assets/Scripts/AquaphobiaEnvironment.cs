@@ -51,7 +51,8 @@ namespace Aquaphobia
     ///  - Lowering a limit only moves the patient (behind a gentle fade, with a message first) if where they are
     ///    breaks the new limits. Otherwise nothing moves.
     ///  - The water level always eases slowly (WaterController), never jumps.
-    ///  - Emergency exit: stage 1, fade to the far deck, session paused. Works offline.
+    ///  - Emergency exit: stage 1, everything that makes the scene harder turned down (Calm), fade to the far deck,
+    ///    session paused. Works offline.
     ///  - A change set is applied completely or not at all.
     /// </summary>
     [DefaultExecutionOrder(-40)]
@@ -752,18 +753,67 @@ namespace Aquaphobia
         public void EnterSafeState(string reason)
         {
             var stage = AquaphobiaStage.Get(1);
-            var safe = current.Clone();
-            safe.exposureStage = 1;
-            SetDerived(safe, stage);
             int from = current.exposureStage;
-            current = safe;
+            string lightingBefore = current.lighting;
+            current = Calm(current);
             lastReason = reason;
-            PushToConfig(current);
+            // everything calms down at once, but the lamps change only behind the fade: a sudden bright light would startle
+            var first = current.Clone();
+            first.lighting = lightingBefore;
+            PushToConfig(first);
             pendingInvite = null;
             relocateAt = -1f;
             if (from != 1) StageChanged?.Invoke(from, 1, reason);
-            ScreenFader.Ensure().FadeOutIn(() => MoveTo(stage.spot, false), 0.6f, 0.4f);
+            ScreenFader.Ensure().FadeOutIn(() => { PushToConfig(current); MoveTo(stage.spot, false); }, 0.6f, 0.4f);
             SessionLog.Event("SafeStateEntered", reason);
+        }
+
+        /// <summary>
+        /// Stage 1 with everything that makes the scene harder turned down: waves, murky water, darkness, bad weather,
+        /// noise, other people, sharks and the depth below. A setting that is already gentler stays as it is, so nothing
+        /// ever gets harder or louder here. What the patient chose for support (breathing guide, reminders) stays.
+        /// </summary>
+        static AquaphobiaSettings Calm(AquaphobiaSettings now)
+        {
+            var target = now.Clone();
+            ApplyIntensityPreset(target, "LOW");
+            target.exposureStage = 1;
+            SetDerived(target, AquaphobiaStage.Get(1));
+
+            var calm = now.Clone();
+            foreach (var key in CalmedKeys)
+                if (Rank(key, target) < Rank(key, now)) Copy(key, target, calm);
+            return calm;
+        }
+
+        static readonly string[] CalmedKeys =
+        {
+            "exposureStage", "distanceFromPool", "waterDepth", "deepWaterFloat", "submergedView", "sharkCount", "sharkSize", "sharkDistance",
+            "intensity", "waterMovement", "waterClarity", "poolActivity", "ambientVolume", "waterSoundVolume", "lighting", "weather", "seaDepth"
+        };
+
+        static void Copy(string key, AquaphobiaSettings from, AquaphobiaSettings to)
+        {
+            switch (key)
+            {
+                case "exposureStage": to.exposureStage = from.exposureStage; break;
+                case "distanceFromPool": to.distanceFromPool = from.distanceFromPool; break;
+                case "waterDepth": to.waterDepth = from.waterDepth; break;
+                case "deepWaterFloat": to.deepWaterFloat = from.deepWaterFloat; break;
+                case "submergedView": to.submergedView = from.submergedView; break;
+                case "sharkCount": to.sharkCount = from.sharkCount; break;
+                case "sharkSize": to.sharkSize = from.sharkSize; break;
+                case "sharkDistance": to.sharkDistance = from.sharkDistance; break;
+                case "intensity": to.intensity = from.intensity; break;
+                case "waterMovement": to.waterMovement = from.waterMovement; break;
+                case "waterClarity": to.waterClarity = from.waterClarity; break;
+                case "poolActivity": to.poolActivity = from.poolActivity; break;
+                case "ambientVolume": to.ambientVolume = from.ambientVolume; break;
+                case "waterSoundVolume": to.waterSoundVolume = from.waterSoundVolume; break;
+                case "lighting": to.lighting = from.lighting; break;
+                case "weather": to.weather = from.weather; break;
+                case "seaDepth": to.seaDepth = from.seaDepth; break;
+            }
         }
 
         // ------------------------------------------------------------------ ISessionHost (bridges to UIManager)

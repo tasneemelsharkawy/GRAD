@@ -51,14 +51,7 @@ export const register = async (req: Request, res: Response) => {
   try {
     const { password, profile, consent, ...userData } = result.data;
 
-    if (profile?.dateOfBirth && userData.role === "THERAPIST") {
-      const dob = new Date(`${profile.dateOfBirth}T00:00:00Z`);
-      const adult = new Date(Date.UTC(dob.getUTCFullYear() + 18, dob.getUTCMonth(), dob.getUTCDate()));
-      if (adult > new Date()) {
-        return res.status(400).json({ message: "Therapists must be at least 18 years old", code: "VALIDATION_ERROR" });
-      }
-    }
-    const dateOfBirth = profile?.dateOfBirth ? new Date(`${profile.dateOfBirth}T00:00:00Z`) : undefined;
+    const dateOfBirth = new Date(`${profile.dateOfBirth}T00:00:00Z`);
     const patientCode = userData.role === "PATIENT" ? await generatePatientCode() : undefined;
     const passwordHash = await hashPassword(password);
 
@@ -78,11 +71,14 @@ export const register = async (req: Request, res: Response) => {
             ? {
                 therapistProfile: {
                   create: {
-                    ...(profile?.gender ? { gender: profile.gender } : {}),
-                    ...(dateOfBirth ? { dateOfBirth } : {}),
-                    ...(profile?.hasVrHeadset !== undefined ? { hasVrHeadset: profile.hasVrHeadset } : {}),
-                    ...(profile?.clinicAddress ? { clinicAddress: profile.clinicAddress } : {}),
-                    ...(profile?.licenseNumber ? { licenseNumber: profile.licenseNumber } : {}),
+                    ...(profile.gender ? { gender: profile.gender } : {}),
+                    dateOfBirth,
+                    ...(profile.hasVrHeadset !== undefined ? { hasVrHeadset: profile.hasVrHeadset } : {}),
+                    ...(profile.clinicAddress ? { clinicAddress: profile.clinicAddress } : {}),
+                    ...(profile.licenseNumber ? { licenseNumber: profile.licenseNumber } : {}),
+                    ...(profile.licenseExpiresAt ? { licenseExpiresAt: new Date(profile.licenseExpiresAt) } : {}),
+                    ...(profile.supervisorName ? { supervisorName: profile.supervisorName } : {}),
+                    ...(profile.supervisorLicenseNumber ? { supervisorLicenseNumber: profile.supervisorLicenseNumber } : {}),
                   },
                 },
               }
@@ -90,10 +86,10 @@ export const register = async (req: Request, res: Response) => {
                 patientProfile: {
                   create: {
                     patientCode: patientCode!,
-                    ...(profile?.gender ? { gender: profile.gender } : {}),
-                    ...(dateOfBirth ? { dateOfBirth } : {}),
-                    supportPreferences: profile?.supportPreferences ?? [],
-                    shareDataWithTherapist: profile?.shareDataWithTherapist ?? false,
+                    ...(profile.gender ? { gender: profile.gender } : {}),
+                    dateOfBirth,
+                    supportPreferences: profile.supportPreferences ?? [],
+                    shareDataWithTherapist: profile.shareDataWithTherapist ?? false,
                   },
                 },
               }),

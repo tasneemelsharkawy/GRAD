@@ -4,7 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { HttpError, conflict, defined, notFound, param, parse } from "../lib/http.js";
 import { requirePermission } from "../lib/permissions.js";
 import { authenticate, type AuthRequest } from "../middleware/auth.middleware.js";
-import { requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
+import { requireValidLicense, requireVerifiedTherapist } from "../middleware/therapist.middleware.js";
 import { requireActiveLink } from "../services/access.js";
 import { actorOf, audit } from "../services/audit.js";
 import { serializeHomework } from "../services/homework.js";
@@ -28,7 +28,7 @@ const nameOf = async (id: string) => { const u = await prisma.user.findUniqueOrT
 /* ---------------------------------- therapist ---------------------------------- */
 
 export const postPatientsHomeworkBody = z.object({ ...fields, dueAt: dueAt.optional(), sessionId: z.string().uuid().optional() }).strict();
-router.post("/therapist/patients/:patientId/homework", requirePermission("homework:assign"), requireVerifiedTherapist, async (req: AuthRequest, res) => {
+router.post("/therapist/patients/:patientId/homework", requirePermission("homework:assign"), requireVerifiedTherapist, requireValidLicense, async (req: AuthRequest, res) => {
   const patientId = param(req, "patientId");
   const therapistId = req.user!.sub;
   await requireActiveLink(therapistId, patientId);
