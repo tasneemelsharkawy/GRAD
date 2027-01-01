@@ -7,7 +7,7 @@ import { flagOn } from "../flags.js";
  * The only door to the AI: the rest of the server imports from this file and never from the others in this folder
  * (tests/architecture.test.ts). See docs/ARCHITECTURE.md.
  */
-export { checkProposal, hasPersonalData, makesHarder } from "./check.js";
+export { checkProposal, hasPersonalData } from "./check.js";
 export { PROMPT_VERSION } from "./prompt.js";
 export { AssistantUnavailable } from "./types.js";
 

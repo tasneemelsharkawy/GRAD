@@ -3,7 +3,7 @@ import { recordEvent } from "./events.js";
 import { defaultConfig } from "../scenes/catalog.js";
 import type { ParameterDefinition, SceneConfig } from "../scenes/catalog.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import { requestedLevel } from "./exposure.js";
+import { makesHarder } from "./exposure.js";
 import { sceneParameters } from "./scenes.js";
 import { publish } from "./sessionHub.js";
 import { therapistAway } from "./presence.js";
@@ -28,13 +28,15 @@ const INCREASE_WINDOW_MS = 45_000; // 30 s until a headset counts as gone + 8 s 
 const RESEND_AFTER_MS = 5_000; // the headset asks every 2 seconds and reports a result right away
 const CONFIRM_TIMEOUT_MS = 12_000; // 8 s request timeout + 2 s until the next request + 2 s to spare
 const MAX_DELIVERIES = 3;
+/** How long a proposal of the assistant can be approved. It was made for that moment, like every increase. */
+export const PROPOSAL_WINDOW_MS = 60_000;
 
 type Changes = { parameter: string; value: unknown }[];
 const asRecord = (changes: unknown) => Object.fromEntries((changes as Changes).map((c) => [c.parameter, c.value]));
 
-/** True when a change raises the exposure from the current settings, or resumes a paused one. */
+/** True when a change makes the scene harder than the current settings (also darker, stormier or louder), or resumes a paused one. */
 export const isIncrease = (parameters: ParameterDefinition[], changes: Record<string, unknown>, current: SceneConfig) =>
-  requestedLevel(parameters, changes, current) != null || changes.pauseExposure === false;
+  changes.pauseExposure === false || parameters.some((def) => def.key in changes && makesHarder(def, current[def.key] ?? def.default, changes[def.key]));
 
 /** The commands the headset should carry out now, marked as delivered. */
 export async function takeCommands(sessionId: string) {
@@ -93,6 +95,33 @@ export async function cancelWaitingIncreases(tx: Prisma.TransactionClient, sessi
     if (count) cancelled.push(command.id);
   }
   return cancelled;
+}
+
+/**
+ * Takes the session's row for this transaction, so that a proposal or an approval and a patient's stop can't pass each other
+ * unseen: one of them waits until the other is saved.
+ */
+export const lockSession = (tx: Prisma.TransactionClient, sessionId: string) => tx.$queryRaw`SELECT 1 FROM "TherapySession" WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
+
+/** Proposals still waiting for a decision are thrown away: the patient stopped or paused, or another headset was paired. Returns their ids, to publish once it is saved. */
+export async function expireProposals(tx: Prisma.TransactionClient, sessionId: string) {
+  const expired = await tx.sceneCommand.updateManyAndReturn({ where: { sessionId, status: "PROPOSED" }, data: { status: "EXPIRED", completedAt: new Date() }, select: { id: true } });
+  return expired.map((c) => c.id);
+}
+
+/** The patient stopped or paused since then. An answer the model was still working on is thrown away as well. */
+export async function patientStoppedSince(tx: Prisma.TransactionClient, sessionId: string, since: Date) {
+  const events = await tx.sessionEvent.findMany({ where: { sessionId, createdAt: { gte: since }, type: { in: ["vr.patient.stop_requested", "vr.scene.paused"] } }, select: { type: true, payload: true } });
+  return events.some((e) => e.type === "vr.patient.stop_requested" || (e.payload as { by?: unknown } | null)?.by === "patient");
+}
+
+/** Marks proposals nobody decided on in time. Runs on an interval; the approval checks the age itself. */
+export async function expireOldProposals() {
+  const expired = await prisma.sceneCommand.updateManyAndReturn({ where: { status: "PROPOSED", createdAt: { lt: new Date(Date.now() - PROPOSAL_WINDOW_MS) } }, data: { status: "EXPIRED", completedAt: new Date() }, select: { id: true, sessionId: true } });
+  for (const { id, sessionId } of expired) {
+    await recordEvent(sessionId, "SYSTEM", "command.expired", { commandId: id });
+    publish(sessionId, { type: "command.updated", command: { id, status: "EXPIRED" } });
+  }
 }
 
 /** Tells therapists about changes the headset never answered. Runs on an interval. */

@@ -3,7 +3,7 @@
 The rules an AI must follow, its evaluation set and its kill switch are in [AI.md](AI.md). Read that page first.
 
 Status: **connected to a local Ollama model, for development only.** In production the website shows "Coming soon" and the API
-answers `503 AI_NOT_CONFIGURED`. How well the model understands instructions has not been measured (the evaluation set in AI.md).
+answers `503 AI_NOT_CONFIGURED`. How well the model understands the made-up instructions of the evaluation set is in [AI_EVALUATION.md](AI_EVALUATION.md).
 
 ## Trying it in development
 1. Install [Ollama](https://ollama.com) (MIT licence) and run `ollama pull qwen3.5:4b` (Apache 2.0 licence).
@@ -25,9 +25,17 @@ answers `503 AI_NOT_CONFIGURED`. How well the model understands instructions has
    Without a usable answer in 20 seconds: `503 AI_UNAVAILABLE`, and the therapist carries on by hand.
 5. The backend (`services/assistant/check.ts`) validates every change against the scene catalog (type, range, step), drops
    what is already set, and discards a proposal that makes the scene harder when `intent` isn't `harder`. Darker, stormier and
-   louder count as harder too. `intent` also comes from the model, so a harder change is always marked "Raises exposure".
+   louder count as harder too. The model's own label isn't trusted: for every harder change `confirmHarder`
+   (`assistant/prompt.ts`) asks the model a second, separate question, "was this change asked for?", and only a clear yes makes the
+   intent `harder`. If the instruction has a number, a harder number must match it. More than one stage up is always refused.
+   One approval is one small step: a harder change is limited per setting (`LARGEST_STEP`: 1 stage, 1 shark, 2 m, otherwise a
+   quarter of the range or one option; weather may go straight to rain), and a proposal makes at most two settings harder. These values
+   are the developers' choice. Bigger steps are possible by hand.
+   Both answers come from a model and can be wrong, so a harder change is always marked "Raises exposure".
 6. A valid proposal is stored as a `SceneCommand` with status `PROPOSED`, logged with the model, its version and the prompt's
    version, and shown to the therapist. It replaces one still waiting. If the scene changes first, it can't be approved.
+   It is valid for **60 seconds** by the server's clock, and is thrown away at once when the patient stops or pauses, when a headset is
+   paired again, or when the session ends. An answer the model is still working on at that moment is discarded too.
 7. The therapist approves (`POST …/commands/:id/approve`) or rejects it. Only approved commands reach the VR app,
    and only while it is connected (see `VR_INTEGRATION.md`).
 8. The VR app reports `APPLIED` or `FAILED`; the therapist sees the result live.
@@ -62,8 +70,8 @@ the result. A provider connected later must follow the same path and may never a
 ## Connecting another provider
 The structure of the folder is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-1. Add one file next to `assistant/ollama.ts` that implements `SceneAssistantProvider`. Take the question from `buildPrompt` and read
-   the answer with `readAnswer` (`assistant/prompt.ts`): the prompt and the checks are the same for every provider.
+1. Add one file next to `assistant/ollama.ts` that implements `SceneAssistantProvider`. Take the question from `buildPrompt`, read
+   the answer with `readAnswer` and pass it through `confirmHarder` (`assistant/prompt.ts`): the prompt and the checks are the same for every provider.
 2. Register it in `assistant/index.ts` with one line in `providers`. Nothing outside the folder changes.
 3. Set `AI_PROVIDER` and the provider's settings in the **backend** environment. Keys never go to the browser. A model that isn't on
    this computer also needs a contract and permission to send data to it ([AI.md](AI.md)).

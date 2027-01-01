@@ -79,6 +79,7 @@ const event = obj({ id, sessionId: id, source: z.enum(["THERAPIST", "VR_CLIENT",
 const command = obj({
   id, origin: z.enum(["THERAPIST", "AI_ASSISTANT"]), instruction: textOrNull, changes: list(obj({ parameter: text, value: z.unknown(), previous: z.unknown(), harder: flag.optional() })),
   status: z.enum(["PROPOSED", "APPROVED", "REJECTED", "DELIVERED", "UNCONFIRMED", "APPLIED", "FAILED", "EXPIRED"]), createdAt: time, approvedAt: timeOrNull, deliveredAt: timeOrNull, completedAt: timeOrNull, failureReason: textOrNull,
+  expiresInSeconds: num.optional(),
 });
 const oneCommand = obj({ command });
 const recommendation = obj({

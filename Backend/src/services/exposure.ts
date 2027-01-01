@@ -41,6 +41,19 @@ export function raisesExposure(key: string, previous: unknown, value: unknown): 
   return (rank(value) - rank(previous)) * direction > 0;
 }
 
+const LOUDER = new Set(["ambientVolume", "waterSoundVolume"]);
+/**
+ * Stricter than the stage gate, which doesn't rate light, weather or sound: here darker, stormier and louder count as harder
+ * too, and so does ending a pause. Used for the AI's proposals and for changes on their way to the headset.
+ * The options of a setting are listed from the easiest to the hardest.
+ */
+export function makesHarder(def: ParameterDefinition, previous: unknown, value: unknown): boolean {
+  if (def.key === "pauseExposure") return previous === true && value === false;
+  if (LOUDER.has(def.key)) return Number(value) > Number(previous);
+  if (def.type === "enum") return def.options.findIndex((o) => o.value === value) > def.options.findIndex((o) => o.value === previous);
+  return raisesExposure(def.key, previous, value);
+}
+
 /**
  * The level a live change amounts to. A stage bundles depth, distance and float, so setting those directly must count
  * as the stage they belong to; otherwise "1.3 m of water" would pass a gate that "stage 9" does not.

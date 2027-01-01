@@ -4,7 +4,7 @@ import { syncSceneCatalog } from "./services/scenes.js";
 import { sweepStaleVrConnections } from "./services/vrStatus.js";
 import { startSessionHub } from "./services/sessionHub.js";
 import { scheduleRetention } from "./services/retention.js";
-import { flagUnconfirmedCommands } from "./services/commands.js";
+import { expireOldProposals, flagUnconfirmedCommands } from "./services/commands.js";
 import { flagUnfinishedSessions } from "./services/unfinished.js";
 import { raiseAlerts, sweepAbsentTherapists } from "./services/presence.js";
 import { reviewFinishedSessions } from "./services/safetyReview.js";
@@ -28,6 +28,7 @@ async function main() {
   const every = (seconds: number, job: () => Promise<unknown>, failed: string) => { setInterval(() => { job().catch(logError(failed)); }, seconds * 1000).unref(); };
   every(10, sweepStaleVrConnections, "vr.sweep_failed");
   every(3, flagUnconfirmedCommands, "commands.check_failed");
+  every(3, expireOldProposals, "proposals.expire_failed");
   every(5, sweepAbsentTherapists, "presence.sweep_failed");
   every(5, raiseAlerts, "alerts.failed");
   every(30, reviewFinishedSessions, "safety_review.failed");

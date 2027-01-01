@@ -742,7 +742,7 @@ function ApprovedPlan({ session, onApplied }: { session: TherapySession; onAppli
 /* ================================================================== session workspace */
 
 type SessionEvent = { id: string; source: string; type: string; payload: Record<string, unknown> | null; createdAt: string };
-type Command = { id: string; origin: string; instruction: string | null; changes: { parameter: string; value: unknown; previous: unknown; harder?: boolean }[]; status: string; createdAt: string; failureReason: string | null };
+type Command = { id: string; origin: string; instruction: string | null; changes: { parameter: string; value: unknown; previous: unknown; harder?: boolean }[]; status: string; createdAt: string; failureReason: string | null; expiresInSeconds?: number };
 
 const EVENT_TEXT: Record<string, string> = {
   "session.created": "Session created", "session.started": "Session started", "session.completed": "Session completed", "session.cancelled": "Session cancelled",
@@ -1187,7 +1187,8 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
   const changes = editsOf(draft);
   const count = Object.keys(changes).length;
   async function send() {
-    await decide(changing ? `/${changing}/modify` : "", { changes });
+    // When the proposal has expired meanwhile, what the therapist filled in is an ordinary change by hand.
+    await decide(proposals.some((p) => p.id === changing) ? `/${changing}/modify` : "", { changes });
   }
   // One key per press. When the answer got lost and the same change is sent again, the server recognises it.
   const attempt = useRef<{ changes: string; key: string } | null>(null);
@@ -1212,7 +1213,7 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
           <strong>{tr("Change proposed by the assistant")}</strong>{c.instruction && <p dir="auto">{c.instruction}</p>}
           <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}{x.harder && <>{" "}<strong className="cl-raise">{tr("Raises exposure")}</strong></>}</li>)}</ul>
           <div className="th-actions">
-            <button type="button" className="th-button th-button--primary th-button--small" disabled={!connected || busy} onClick={() => decide(`/${c.id}/approve`)}>{tr("Approve and send")}</button>
+            <ApproveInTime key={c.id} seconds={c.expiresInSeconds ?? 0} disabled={!connected || busy} onApprove={() => decide(`/${c.id}/approve`)} />
             <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => { setEdits(Object.fromEntries(c.changes.map((x) => [x.parameter, x.value as number]))); setChanging(c.id); }}>{tr("Change it")}</button>
             <button type="button" className="th-button th-button--danger th-button--small" disabled={busy} onClick={() => decide(`/${c.id}/reject`)}>{tr("Reject")}</button>
           </div>
@@ -1243,6 +1244,17 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
       {dialog}
     </section>
   );
+}
+
+/** A proposal counts for the moment it was made. The server decides; this shows how long is left and stops a click that comes too late. */
+function ApproveInTime({ seconds, disabled, onApprove }: { seconds: number; disabled: boolean; onApprove: () => void }) {
+  const [end] = useState(() => performance.now() + seconds * 1000);
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => { const t = window.setInterval(() => setLeft(Math.max(0, Math.ceil((end - performance.now()) / 1000))), 500); return () => window.clearInterval(t); }, [end]);
+  return (<>
+    <button type="button" className="th-button th-button--primary th-button--small" disabled={disabled || left === 0} onClick={onApprove}>{tr("Approve and send")}</button>
+    <span className="th-muted">{left ? tr("Valid for {0} more seconds", [left]) : tr("This suggestion has expired")}</span>
+  </>);
 }
 
 function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { sessionId: string; hasScene: boolean; sceneSlug?: string; live: boolean; onProposed: () => Promise<unknown> }) {

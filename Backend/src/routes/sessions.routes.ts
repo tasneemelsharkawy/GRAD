@@ -18,7 +18,8 @@ import { validateConfig, defaultConfig } from "../scenes/catalog.js";
 import type { SceneConfig } from "../scenes/catalog.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { publish, subscribe } from "../services/sessionHub.js";
-import { AssistantUnavailable, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData, makesHarder } from "../services/assistant/index.js";
+import { AssistantUnavailable, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData } from "../services/assistant/index.js";
+import { PROPOSAL_WINDOW_MS, lockSession, patientStoppedSince } from "../services/commands.js";
 import { SYSTEM_ACTOR, actorOf, audit, auditView } from "../services/audit.js";
 import { hasActiveLink, mayWatch } from "../services/access.js";
 import { requireFreeTime } from "../services/booking.js";
@@ -27,7 +28,7 @@ import { therapistAway, therapistSeen } from "../services/presence.js";
 import { log, logError } from "../lib/logger.js";
 import { authorizeLevel, createRecommendation, recordAuthorization, refreshOutcome } from "../services/clinical.js";
 import type { Language } from "../services/clinical.js";
-import { exposureLevel, requestedLevel } from "../services/exposure.js";
+import { exposureLevel, makesHarder, requestedLevel } from "../services/exposure.js";
 import { therapistOverview } from "../services/progress.js";
 import { planFromRecommendation } from "../services/recommendations.js";
 
@@ -628,6 +629,8 @@ router.get("/sessions/:id/stream", requirePermission("telemetry:read"), async (r
 const serializeCommand = (c: { id: string; origin: string; instruction: string | null; changes: unknown; status: string; createdAt: Date; approvedAt: Date | null; deliveredAt: Date | null; completedAt: Date | null; failureReason: string | null }) => ({
   id: c.id, origin: c.origin, instruction: c.instruction, changes: c.changes, status: c.status, createdAt: c.createdAt,
   approvedAt: c.approvedAt, deliveredAt: c.deliveredAt, completedAt: c.completedAt, failureReason: c.failureReason,
+  // Counted here, because the clock of the therapist's computer may be wrong.
+  ...(c.status === "PROPOSED" ? { expiresInSeconds: Math.max(0, Math.ceil((c.createdAt.getTime() + PROPOSAL_WINDOW_MS - Date.now()) / 1000)) } : {}),
 });
 
 router.get("/sessions/:id/commands", authorize("THERAPIST"), async (req: AuthRequest, res) => {
@@ -714,8 +717,10 @@ router.post("/sessions/:id/commands/:commandId/:decision", ...therapistOnly, asy
   const session = await loadAccessibleSession(req, param(req, "id"));
   const input = parse(postSessionsCommandsDecisionBody, req.body ?? {});
   if (decision === "modify" && !input.changes) throw new HttpError(400, "No changes to send", "VALIDATION_ERROR");
-  const command = await prisma.sceneCommand.findFirst({ where: { id: param(req, "commandId"), sessionId: session.id, status: "PROPOSED" } });
+  const command = await prisma.sceneCommand.findFirst({ where: { id: param(req, "commandId"), sessionId: session.id, status: { in: ["PROPOSED", "EXPIRED"] }, origin: "AI_ASSISTANT" } });
   if (!command) throw notFound("Proposed change");
+  // The age is checked here too: the job that marks old proposals runs only every few seconds.
+  if (command.status === "EXPIRED" || (decision !== "reject" && Date.now() - command.createdAt.getTime() > PROPOSAL_WINDOW_MS)) throw conflict("This suggestion is no longer valid. Ask the assistant again, or change the scene by hand.", "PROPOSAL_OUTDATED");
   let changes: ReturnType<typeof buildChanges> | null = null;
   let authorization: Awaited<ReturnType<typeof authorizeChanges>> = null;
   if (decision !== "reject") {
@@ -730,6 +735,7 @@ router.post("/sessions/:id/commands/:commandId/:decision", ...therapistOnly, asy
     authorization = await authorizeChanges(session, requested, input.overrideReason);
   }
   const updated = await prisma.$transaction(async (tx) => {
+    await lockSession(tx, session.id); // a patient's stop at this moment either comes first and wins, or cancels this change
     // Only one decision counts, even when two arrive together.
     const decided = await tx.sceneCommand.updateMany({
       where: { id: command.id, status: "PROPOSED" },
@@ -768,6 +774,7 @@ router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest
   if (hasPersonalData(instruction, session.patient)) throw new HttpError(400, "Leave out names, numbers and addresses that identify the patient. Nothing was sent to the assistant.", "PERSONAL_DATA");
   const parameters = sceneParameters(session.scene);
   const configOf = (row: SessionWithRelations) => (row.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
+  const askedAt = new Date();
   const answer = await provider.interpret(instruction, { scene: { slug: session.scene.slug, name: session.scene.name, parameters }, currentConfig: configOf(session), sessionStatus: session.status })
     .catch((error: unknown) => {
       if (!(error instanceof AssistantUnavailable)) throw error;
@@ -790,6 +797,8 @@ router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest
   const harder = parameters.filter((p) => p.key in checked.changes && makesHarder(p, current[p.key] ?? p.default, checked.changes[p.key])).map((p) => p.key);
   // Proposals always wait for the therapist's approval. A new one replaces those still waiting.
   const { command, replaced } = await prisma.$transaction(async (tx) => {
+    await lockSession(tx, session.id);
+    if (await patientStoppedSince(tx, session.id, askedAt)) throw conflict("The patient stopped or paused in the meantime, so the suggestion was discarded.", "PROPOSAL_OUTDATED");
     const waiting = await tx.sceneCommand.findMany({ where: { sessionId: session.id, status: "PROPOSED" }, select: { id: true } });
     await tx.sceneCommand.updateMany({ where: { id: { in: waiting.map((c) => c.id) }, status: "PROPOSED" }, data: { status: "EXPIRED", completedAt: new Date() } });
     const created = await tx.sceneCommand.create({

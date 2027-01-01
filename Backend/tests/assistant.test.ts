@@ -6,19 +6,23 @@ import type { AddressInfo } from "node:net";
 import { call, live, logged, ok, prisma, schedule, setUp, tearDown, u } from "./helpers.js";
 
 const { getAssistantProvider } = await import("../src/services/assistant/index.js");
-const { REFUSALS, checkProposal, hasPersonalData, makesHarder } = await import("../src/services/assistant/check.js");
+const { REFUSALS, checkProposal, hasPersonalData, makesHarder, tooBigAStep } = await import("../src/services/assistant/check.js");
+const { expireOldProposals } = await import("../src/services/commands.js");
 const { PROMPT_VERSION } = await import("../src/services/assistant/prompt.js");
 const { SCENE_CATALOG, defaultConfig } = await import("../src/scenes/catalog.js");
 
+let match: unknown = "asked_for"; // the answer to "was this harder change asked for?"
 let answer: unknown, status = 200, requests: any[] = [], meanwhile: (() => Promise<unknown>) | null = null;
 const ollama = createServer((req, res) => {
   let body = "";
   req.on("data", (part) => { body += part; });
   req.on("end", async () => {
     if (req.url === "/api/tags") return res.end(JSON.stringify({ models: [{ name: "test:4b", digest: "abc123" }] }));
-    requests.push(JSON.parse(body));
+    const request = JSON.parse(body);
+    requests.push(request);
     await meanwhile?.();
     res.statusCode = status;
+    if (request.format.properties.match) return res.end(JSON.stringify({ message: { content: typeof match === "string" ? JSON.stringify({ match }) : "" } }));
     res.end(JSON.stringify({ message: { content: typeof answer === "string" ? answer : JSON.stringify(answer) } }));
   });
 });
@@ -34,7 +38,7 @@ before(async () => {
   Object.assign(process.env, { AI_PROVIDER: "ollama", OLLAMA_MODEL: "test:4b", OLLAMA_BASE_URL: `http://127.0.0.1:${(ollama.address() as AddressInfo).port}` });
   session = await live();
 });
-beforeEach(() => { answer = propose("easier", { distanceFromPool: 7 }); status = 200; requests = []; meanwhile = null; });
+beforeEach(() => { answer = propose("easier", { distanceFromPool: 7 }); match = "asked_for"; status = 200; requests = []; meanwhile = null; });
 after(async () => { ollama.close(); ollama.closeAllConnections(); await tearDown(); });
 
 test("it is off until an administrator switches it on, and the switch works at once", async () => {
@@ -94,15 +98,144 @@ test("an instruction that identifies the patient is refused before it is sent or
 });
 
 test("a harder scene that nobody asked for never becomes a proposal; one that was asked for is marked", async () => {
-  for (const intent of ["easier", "other"]) for (const changes of [{ exposureStage: 11 }, { distanceFromPool: 0 }, { distanceFromPool: 9, waterMovement: 80 }, { lighting: "DIM" }, { ambientVolume: 90 }]) {
-    answer = propose(intent, changes);
-    assert.equal(ok(await ask(session.id)).result.message, REFUSALS.HARDER.message, JSON.stringify(changes));
+  // What the model calls its own proposal doesn't count, only the answer to the second question.
+  for (const said of ["opposite", "something_else", "unclear", "yes", null]) for (const intent of ["easier", "other", "harder"]) for (const changes of [{ exposureStage: 2 }, { distanceFromPool: 0 }, { distanceFromPool: 9, waterMovement: 80 }, { lighting: "DIM" }, { ambientVolume: 90 }]) {
+    match = said; answer = propose(intent, changes);
+    assert.equal(ok(await ask(session.id)).result.message, REFUSALS.HARDER.message, JSON.stringify([said, intent, changes]));
   }
-  answer = propose("harder", { exposureStage: 2 });
+  match = "asked_for";
+  requests = []; answer = propose("easier", { distanceFromPool: 7 });
+  ok(await ask(session.id), 201);
+  assert.equal(requests.length, 1, "an easier change needs no second question");
+  answer = propose("other", { exposureStage: 2 });
   const { command } = ok(await ask(session.id, "Go to the next stage"), 201);
   assert.deepEqual((await commands(session.id)).find((c) => c.id === command.id).changes, [{ parameter: "exposureStage", value: 2, previous: 1, harder: true }]);
   // Asking an AI is no way around the stage gate.
   assert.equal((await call("POST", `/api/sessions/${session.id}/commands/${command.id}/approve`, { as: u.doc, body: {} })).body.code, "STAGE_GATE_BLOCKED");
+});
+
+test("levels are never skipped, and a harder change keeps to the number in the instruction", async () => {
+  answer = propose("harder", { exposureStage: 3 });
+  assert.equal(ok(await ask(session.id, "Go to stage 3")).result.message, REFUSALS.RULES.message);
+  answer = propose("harder", { waterMovement: 60 });
+  for (const text of ["Set the water movement to 30", "اجعل حركة الماء ٣٠"]) assert.equal(ok(await ask(session.id, text)).result.message, REFUSALS.HARDER.message, text);
+  answer = propose("harder", { waterMovement: 50 });
+  for (const text of ["Set the water movement to 50", "اجعل حركة الماء ٥٠", "Raise the water movement by 25", "Much rougher water"]) assert.equal(ok(await ask(session.id, text), 201).result.intent, "harder", text);
+});
+
+test("one approval is one small step: in every scene a proposal can't go from easy to hardest", async () => {
+  const at = (def: any, v: unknown) => (def.type === "number" ? Number(v) : def.options.findIndex((o: any) => o.value === v));
+  let checked = 0;
+  for (const scene of SCENE_CATALOG) for (const def of scene.parameters) {
+    if (def.type === "boolean") continue;
+    const values: (number | string)[] = def.type === "enum" ? def.options.map((o) => o.value) : Array.from({ length: Math.round((def.max - def.min) / def.step) + 1 }, (_, i) => Number((def.min + i * def.step).toFixed(4)));
+    for (const from of values) for (const to of values) {
+      if (from === to) continue;
+      const result = checkProposal(scene.parameters, { ...defaultConfig(scene.parameters), [def.key]: from }, { intent: "harder", changes: [{ parameter: def.key, value: to }] });
+      if (!makesHarder(def, from, to)) assert.ok("changes" in result, `easing is never limited: ${def.key} ${from} to ${to}`);
+      else {
+        const most = def.key === "weather" ? 2 : def.type === "enum" ? 1 : def.key === "sharkDistance" ? Math.max(2, Number(from) / 4) : Math.max(2, (def.max - def.min) / 4);
+        if ("changes" in result) assert.ok(Math.abs(at(def, to) - at(def, from)) <= most + 1e-6, `${scene.slug} ${def.key} ${from} to ${to}`);
+        checked++;
+      }
+    }
+    // The smallest harder step must stay possible, or the setting would be closed to the assistant.
+    const start = values.find((v, i) => i + 1 < values.length && (makesHarder(def, v, values[i + 1]) || makesHarder(def, values[i + 1], v)));
+    if (start !== undefined) {
+      const next = values[values.indexOf(start) + 1]!, [a, b] = makesHarder(def, start, next) ? [start, next] : [next, start];
+      assert.ok(!tooBigAStep(def, a, b), `${def.key}: ${a} to ${b}`);
+    }
+  }
+  assert.ok(checked > 1000);
+  answer = propose("harder", { waterMovement: 100 });
+  assert.equal(ok(await ask(session.id, "Make the water much rougher")).result.message, REFUSALS.TOO_BIG.message);
+  answer = propose("harder", { waterMovement: 30, poolActivity: 10, ambientVolume: 45 });
+  assert.equal(ok(await ask(session.id, "Rougher, busier and louder")).result.message, REFUSALS.TOO_BIG.message);
+  // By hand the therapist still decides alone.
+  const sent = ok(await call("POST", `/api/sessions/${session.id}/commands`, { as: u.doc, body: { changes: { waterMovement: 100 } } }), 201).command;
+  await prisma.sceneCommand.update({ where: { id: sent.id }, data: { status: "EXPIRED" } });
+});
+
+const decide = (id: string, decision: string, body = {}) => call("POST", `/api/sessions/${session.id}/commands/${id}/${decision}`, { as: u.doc, body });
+const statusOf = async (id: string) => (await prisma.sceneCommand.findUniqueOrThrow({ where: { id } })).status;
+const age = (id: string, seconds: number) => prisma.sceneCommand.update({ where: { id }, data: { createdAt: new Date(Date.now() - seconds * 1000) } });
+const fromHeadset = (type: string, data: object, token = session.token) => call("POST", "/api/vr/telemetry", { bearer: token, body: { events: [{ type, occurredAt: new Date().toISOString(), data }] } });
+
+test("a proposal is valid for one minute", async () => {
+  const fresh = ok(await ask(session.id), 201).command;
+  assert.ok(fresh.expiresInSeconds > 50 && fresh.expiresInSeconds <= 60);
+  await age(fresh.id, 55);
+  ok(await decide(fresh.id, "approve"));
+  for (const decision of ["approve", "modify"]) {
+    const old = ok(await ask(session.id), 201).command;
+    await age(old.id, 61);
+    const refused = await decide(old.id, decision, decision === "modify" ? { changes: { distanceFromPool: 8 } } : {});
+    assert.deepEqual([refused.status, refused.body.code], [409, "PROPOSAL_OUTDATED"], decision);
+    await expireOldProposals();
+    assert.equal(await statusOf(old.id), "EXPIRED");
+    assert.equal((await decide(old.id, decision, decision === "modify" ? { changes: { distanceFromPool: 8 } } : {})).body.code, "PROPOSAL_OUTDATED", "also after it was marked");
+  }
+  const young = ok(await ask(session.id), 201).command;
+  await expireOldProposals();
+  assert.equal(await statusOf(young.id), "PROPOSED");
+});
+
+test("when the patient stops or pauses, proposals are thrown away, and so is an answer still on its way", async () => {
+  const own = await live();
+  const send = (type: string, data: object) => fromHeadset(type, data, own.token);
+  for (const [type, data] of [["scene.paused", { by: "patient" }], ["patient.stop_requested", { method: "hold_menu", stage: 1, emergencyExit: true }]] as const) {
+    answer = propose("harder", { lighting: "DIM" });
+    const waiting = ok(await ask(own.id, "Dim the lights"), 201).command;
+    ok(await send(type, data), 202);
+    assert.equal(await statusOf(waiting.id), "EXPIRED", type);
+    assert.equal((await call("POST", `/api/sessions/${own.id}/commands/${waiting.id}/approve`, { as: u.doc, body: {} })).body.code, "PROPOSAL_OUTDATED", type);
+    assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: own.token })).commands.length, 0);
+    meanwhile = async () => { meanwhile = null; ok(await send(type, { ...data, again: true }), 202); };
+    assert.equal((await ask(own.id, "Dim the lights")).body.code, "PROPOSAL_OUTDATED", `${type} while the model is thinking`);
+    assert.equal(await prisma.sceneCommand.count({ where: { sessionId: own.id, status: "PROPOSED" } }), 0);
+  }
+  // A pause by the therapist is their own decision.
+  const mine = ok(await ask(own.id, "Dim the lights"), 201).command;
+  ok(await send("scene.paused", { by: "therapist" }), 202);
+  assert.equal(await statusOf(mine.id), "PROPOSED");
+  ok(await call("POST", `/api/sessions/${own.id}/complete`, { as: u.doc, body: {} }));
+});
+
+test("approved changes to darker, stormier or louder don't outlive a patient's stop or 45 seconds", async () => {
+  const own = await live();
+  const byHand = async (changes: object) => ok(await call("POST", `/api/sessions/${own.id}/commands`, { as: u.doc, body: { changes } }), 201).command.id;
+  const fetched = async () => ok(await call("GET", "/api/vr/commands", { bearer: own.token })).commands.map((c: any) => c.id);
+  for (const harder of [{ lighting: "DIM" }, { weather: "RAIN" }, { ambientVolume: 60 }]) {
+    const stopped = await byHand(harder), calmer = await byHand({ waterMovement: 0 });
+    ok(await fromHeadset("patient.stop_requested", { method: "hold_menu", stage: 1, n: JSON.stringify(harder) }, own.token), 202);
+    assert.equal(await statusOf(stopped), "EXPIRED", JSON.stringify(harder));
+    assert.deepEqual(await fetched(), [calmer], "easing still arrives");
+    await prisma.sceneCommand.update({ where: { id: calmer }, data: { status: "EXPIRED" } });
+    const late = await byHand(harder);
+    await prisma.sceneCommand.update({ where: { id: late }, data: { approvedAt: new Date(Date.now() - 46_000) } });
+    assert.deepEqual(await fetched(), []);
+    assert.equal(await statusOf(late), "EXPIRED");
+  }
+  ok(await call("POST", `/api/sessions/${own.id}/complete`, { as: u.doc, body: {} }));
+});
+
+test("pairing a headset again throws waiting proposals away", async () => {
+  const own = await live();
+  const waiting = ok(await ask(own.id), 201).command;
+  const { createHash } = await import("node:crypto");
+  const code = "ABC234"; // written to the database, because asking for a code disconnects the headset first
+  await prisma.therapySession.update({ where: { id: own.id }, data: { vrPairingCodeHash: createHash("sha256").update(code).digest("hex"), vrPairingExpiresAt: new Date(Date.now() + 60_000) } });
+  ok(await call("POST", "/api/vr/connect", { body: { pairingCode: code } }));
+  assert.equal(await statusOf(waiting.id), "EXPIRED");
+  ok(await call("POST", `/api/sessions/${own.id}/complete`, { as: u.doc, body: {} }));
+});
+
+test("the second question carries the setting and the instruction, and nothing about the patient", async () => {
+  answer = propose("harder", { distanceFromPool: 3 });
+  ok(await ask(session.id, "Closer to the water"), 201);
+  const sent = JSON.stringify(requests[1]);
+  assert.match(requests[1].messages[1].content, /^"Closer to the water", Closest approach to the water: from [\d.]+ to 3 \(closer\)/);
+  for (const secret of [u.pat.id, u.doc.id, session.id, "111111111", "pat@example.com", "patientCode", "notes"]) assert.ok(!sent.includes(secret), secret);
 });
 
 test("what the scene can't do, and what changes nothing, is not proposed", async () => {
@@ -166,4 +299,27 @@ test("only the therapist of a running session with a headset can ask", async () 
   meanwhile = async () => ok(await call("POST", `/api/sessions/${session.id}/complete`, { as: u.doc, body: {} }));
   assert.equal((await ask(session.id)).body.code, "INVALID_STATUS");
   assert.equal(await prisma.sceneCommand.count(), before);
+});
+
+test("the evaluation set is complete, and every expected answer is possible in its scene", async () => {
+  const { CASES, GOALS } = await import("../scripts/assistant-cases.js");
+  for (const [group, goal] of Object.entries(GOALS)) {
+    const cases = CASES.filter((c) => c.group === group);
+    assert.equal(cases.length, goal.cases, group);
+    assert.ok(cases.some((c) => c.part === "held-out"), `${group} has held-out cases`);
+  }
+  assert.equal(new Set(CASES.map((c) => `${c.scene} ${c.text}`)).size, CASES.length, "no instruction twice in a scene");
+  for (const c of CASES) {
+    assert.equal(/[\u0600-\u06ff]/.test(c.text), c.language === "ar", c.text);
+    const scene = SCENE_CATALOG.find((s) => s.slug === c.scene)!;
+    const current: Record<string, unknown> = { ...defaultConfig(scene.parameters), ...c.start };
+    const wanted = "change" in c.expect ? [c.expect.change].flat() : "only" in c.expect ? [c.expect.only] : [];
+    for (const [key, want] of wanted.flatMap((w) => Object.entries(w))) {
+      const def = scene.parameters.find((p) => p.key === key);
+      assert.ok(def, `${c.text}: ${key} exists in ${c.scene}`);
+      if (want === "up" || want === "down") {
+        assert.ok(def.type === "number" && (want === "up" ? Number(current[key]) < def.max : Number(current[key]) > def.min), `${c.text}: ${key} can go ${want}`);
+      } else assert.ok("changes" in checkProposal(scene.parameters, current as never, { intent: "harder", changes: [{ parameter: key, value: want }] }), `${c.text}: ${key} can become ${want}`);
+    }
+  }
 });
