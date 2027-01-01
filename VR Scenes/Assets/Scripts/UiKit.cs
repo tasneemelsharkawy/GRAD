@@ -38,7 +38,7 @@ namespace Aquaphobia
             {
                 if (circle != null) return circle;
                 const int n = 128;
-                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "MindWellCircle" };
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "MindSceneCircle" };
                 var px = new Color32[n * n];
                 float r = n * 0.5f;
                 for (int y = 0; y < n; y++)

@@ -46,7 +46,7 @@ app.use(rejectUnstorableText);
 
 app.get("/", (req, res) => {
   res.status(200).json({
-    message: "Welcome to the MindWell API",
+    message: "Welcome to the MindScene API",
     status: "Running",
   });
 });

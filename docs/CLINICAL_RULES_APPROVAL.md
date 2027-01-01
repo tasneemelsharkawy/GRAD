@@ -1,7 +1,7 @@
 # Approval of the clinical rules
 
 **Status: not approved.** No clinician has signed these values yet. They are starting values chosen by the developers.
-Before a patient uses MindWell, a licensed clinician must check every row and fill in the empty columns.
+Before a patient uses MindScene, a licensed clinician must check every row and fill in the empty columns.
 
 ## Why this page exists
 The stage gate decides when a patient may go to the next level of a scene without a written reason. That is a clinical

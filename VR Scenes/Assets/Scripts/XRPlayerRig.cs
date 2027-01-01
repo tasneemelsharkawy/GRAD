@@ -10,14 +10,14 @@ using UnityEngine.InputSystem.XR;
 namespace Aquaphobia
 {
     /// <summary>
-    /// Turns the desktop player into a Meta Quest player when a headset is running (MindWell.XRRuntime.IsActive):
+    /// Turns the desktop player into a Meta Quest player when a headset is running (MindScene.XRRuntime.IsActive):
     ///  - head tracking on the camera (TrackedPoseDriver, position and rotation, updated before render)
     ///  - simple tracked hands, so the patient can see their hands and reach toward the water
     ///  - hand-water contact (exposure stage 5, "touching the water"): soft splash sound and a session event
     ///  - the code-built UI moves to a world-space panel that lazily follows the head and is clicked with the
     ///    right controller ray and trigger
     ///  - the view dims if the head leans past a limit (minimum distance, wading depth, walls)
-    /// On a desktop nothing changes. Added automatically by MindWell.MindWellBootstrap.
+    /// On a desktop nothing changes. Added automatically by MindScene.MindSceneBootstrap.
     /// </summary>
     [RequireComponent(typeof(PlayerController))]
     public class XRPlayerRig : MonoBehaviour
@@ -60,7 +60,7 @@ namespace Aquaphobia
 
         void Update()
         {
-            if (!MindWell.XRRuntime.IsActive || player.playerCamera == null) return;
+            if (!MindScene.XRRuntime.IsActive || player.playerCamera == null) return;
             if (!configured) Configure();
             UpdateHands();
             UpdateUIPanel();
@@ -197,12 +197,12 @@ namespace Aquaphobia
             var cfg = ExposureConfiguration.Active;
             float vol = cfg != null && cfg.environmentalSoundsEnabled ? Mathf.Clamp01(cfg.waterSoundVolume * 1.5f) : 0f;
             if (splash != null && vol > 0f) AudioSource.PlayClipAtPoint(splash, hand.position, vol);
-            MindWell.SessionLog.Event("HandTouchedWater", side + " hand");
-            MindWell.Haptics.Pulse(0.4f, 0.12f, side == "left", side == "right");
+            MindScene.SessionLog.Event("HandTouchedWater", side + " hand");
+            MindScene.Haptics.Pulse(0.4f, 0.12f, side == "left", side == "right");
             var edge = FindAnyObjectByType<EdgeSeatExperience>();
             if (edge != null) edge.ReportTouch(side);
-            else MindWell.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
-                { { "kind", "touched_water" }, { "hand", side }, { "stage", MindWell.Telemetry.CurrentStage } });
+            else MindScene.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
+                { { "kind", "touched_water" }, { "hand", side }, { "stage", MindScene.Telemetry.CurrentStage } });
         }
 
         void UpdateUIPanel()
@@ -235,7 +235,7 @@ namespace Aquaphobia
         {
             float target = player.HeadOutsideBounds ? 0.75f : 0f;
             dimAlpha = Mathf.MoveTowards(dimAlpha, target, Time.unscaledDeltaTime * 1.5f);
-            MindWell.ScreenFader.Ensure().SetDim(dimAlpha);
+            MindScene.ScreenFader.Ensure().SetDim(dimAlpha);
             if (player.HeadOutsideBounds && dimAlpha > 0.7f && UIManager.Instance != null)
                 UIManager.Instance.ShowToast("Please take a small step back. You can move again from here.", 2f);
         }

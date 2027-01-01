@@ -1,12 +1,12 @@
 # Testing
 
-MindWell controls what a frightened person sees. A mistake here is not just annoying, so the tests ask above all: does it
+MindScene controls what a frightened person sees. A mistake here is not just annoying, so the tests ask above all: does it
 stay safe when something goes wrong, and can somebody see or do what they shouldn't?
 
 ## Everything at once
 ```powershell
 cd Backend
-$env:TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/mindwell_test"
+$env:TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/mindscene_test"
 npm run test:all
 ```
 For `backup.test.ts` the user must be allowed to create databases, and `pg_dump` must be found (`PG_BIN`). **Without `pg_dump` the backup
@@ -84,7 +84,7 @@ reload, presses **Emergency stop** and checks that the kill switch was called, t
 got the order to calm down. It clicks with a real mouse position, so a button hidden behind something else fails.
 
 ## VR contract tests (Unity)
-`VR Scenes/Assets/Editor/MindWellTests`, started with **Window → General → Test Runner → EditMode**. For every scene that
+`VR Scenes/Assets/Editor/MindSceneTests`, started with **Window → General → Test Runner → EditMode**. For every scene that
 implements `ITherapyEnvironment` they check that the calm state can always be reached and twice in a row does no harm, that
 every setting of the catalogue is checked, applied and reported, and that the event names are those the server knows.
 `npm run contract:write` writes the list they compare with, after a change of the catalogue.

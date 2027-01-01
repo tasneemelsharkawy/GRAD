@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls the MindWell API. The session travels in an httpOnly cookie; nothing is kept in browser storage. */
+/** Calls the MindScene API. The session travels in an httpOnly cookie; nothing is kept in browser storage. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   let response: Response;

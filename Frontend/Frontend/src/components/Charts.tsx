@@ -3,7 +3,7 @@ import { getLang, tr } from "../lib/i18n";
 import "../styles/clinical.css";
 
 /*
- * Small SVG charts in the MindWell style. Time always runs from left to right, in Arabic too, like the charts in
+ * Small SVG charts in the MindScene style. Time always runs from left to right, in Arabic too, like the charts in
  * clinical software; labels, legends and tables follow the page's language. Each chart has a table with the same values.
  */
 export type Point = { key: string; label: string; detail?: string; values: Record<string, number | null> };

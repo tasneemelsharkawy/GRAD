@@ -234,7 +234,7 @@ function VerificationPage({ user }: { user: SessionUser }) {
                     {busy === "upload" ? tr("Uploading…") : tr("Upload file")}
                     <input className="th-sr" type="file" accept="application/pdf,image/png,image/jpeg" onChange={upload} disabled={busy === "upload"} />
                   </label>
-                  <p className="th-fineprint">{tr("PDF, PNG or JPG, up to 5 MB. Files are only visible to you and MindWell reviewers.")}</p>
+                  <p className="th-fineprint">{tr("PDF, PNG or JPG, up to 5 MB. Files are only visible to you and MindScene reviewers.")}</p>
                 </div>
               )}
             </section>
@@ -361,7 +361,7 @@ function Settings({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="settings">
       <div className="th-wide th-settings">
-        <Heading kicker={tr("YOUR MINDWELL")} title={tr("Settings")}>{tr("Manage your account and app preferences.")}</Heading>
+        <Heading kicker={tr("YOUR MINDSCENE")} title={tr("Settings")}>{tr("Manage your account and app preferences.")}</Heading>
         <div className="th-settings-grid">
           <div>
             <section><h2 className="th-section-label">{tr("ACCOUNT")}</h2><ul className="th-settings-list">
@@ -448,7 +448,7 @@ function Patients({ user, search }: { user: SessionUser; search: URLSearchParams
                 <input ref={codeRef} inputMode="numeric" autoComplete="off" maxLength={11} value={code} placeholder={tr("9-digit code, e.g. 123456789")} disabled={!verified}
                   onChange={(e) => { setCode(e.target.value.replace(/[^\d ]/g, "")); setFormError(""); }} aria-invalid={!!formError} aria-describedby="code-help" />
               </label>
-              <p id="code-help" className="th-fineprint">{tr("Patients find their code at the top of their MindWell dashboard.")}</p>
+              <p id="code-help" className="th-fineprint">{tr("Patients find their code at the top of their MindScene dashboard.")}</p>
               <Notice kind="error">{formError}</Notice>
               <button className="th-button th-button--primary" disabled={!verified || busy || digits.length !== 9}>{busy ? tr("Sending…") : <>{tr("Send access request")}{" "}<span className="arrow" aria-hidden="true">→</span></>}</button>
             </form>
@@ -593,7 +593,7 @@ function SceneLibrary({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="vr">
       <div className="th-wide">
-        <Heading kicker={tr("VR SCENE LIBRARY")} title={tr("Choose an environment")}>{tr("Pick a scene for a session and set where the exposure starts. Settings are applied by the MindWell VR application.")}</Heading>
+        <Heading kicker={tr("VR SCENE LIBRARY")} title={tr("Choose an environment")}>{tr("Pick a scene for a session and set where the exposure starts. Settings are applied by the MindScene VR application.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         <ul className="th-scene-grid">
@@ -951,9 +951,9 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
                 <>
                   {vrStatus === "CONNECTED" && vr && <dl className="th-kv"><div><dt>{tr("Device")}</dt><dd>{vr.deviceName}</dd></div><div><dt>{tr("State")}</dt><dd>{vr.clientState ? tr(vr.clientState) : tr("Connected")}</dd></div><div><dt>{tr("Last heartbeat")}</dt><dd>{vr.lastSeenAt ? timeAgo(vr.lastSeenAt) : "—"}</dd></div></dl>}
                   {vrStatus === "WAITING" && (pairing
-                    ? <div className="th-pairing"><span>{tr("Enter this code in the MindWell VR application")}</span><strong aria-label={pairing.code.split("").join(" ")}>{pairing.code}</strong><small>{tr("Expires at {0}. Single use.", [formatTime(pairing.expiresAt)])}</small></div>
+                    ? <div className="th-pairing"><span>{tr("Enter this code in the MindScene VR application")}</span><strong aria-label={pairing.code.split("").join(" ")}>{pairing.code}</strong><small>{tr("Expires at {0}. Single use.", [formatTime(pairing.expiresAt)])}</small></div>
                     : <p className="th-muted">{tr("A pairing code was created{0}. Create a new code if you no longer have it.", [vr?.pairingExpiresAt ? tr(" and is valid until {0}", [formatTime(vr.pairingExpiresAt)]) : ""])}</p>)}
-                  {vrStatus === "NOT_CONNECTED" && <p className="th-muted">{tr("Create a pairing code and enter it in the MindWell VR application on the headset to link it to this session.")}</p>}
+                  {vrStatus === "NOT_CONNECTED" && <p className="th-muted">{tr("Create a pairing code and enter it in the MindScene VR application on the headset to link it to this session.")}</p>}
                   {vrStatus === "DISCONNECTED" && <p className="th-muted">{tr("The VR application stopped responding{0}. It reconnects on its own if it comes back, or create a new code.", [vr?.lastSeenAt ? tr(" (last seen {0})", [timeAgo(vr.lastSeenAt)]) : ""])}</p>}
                   <div className="th-actions">
                     {vrStatus !== "CONNECTED" && <button type="button" className="th-button th-button--light th-button--small" disabled={!s.scene || busy === "pair"} onClick={() => act("pair", async () => { const r = await guard((overrideReason) => api<{ pairingCode: string; expiresAt: string; session: TherapySession }>(`/sessions/${sessionId}/vr/pairing`, { body: overrideReason ? { overrideReason } : {} })); setPairing({ code: r.pairingCode, expiresAt: r.expiresAt }); setVrLive(null); setData({ session: r.session }); })}>{busy === "pair" ? tr("Creating…") : vrStatus === "WAITING" ? tr("New pairing code") : tr("Create pairing code")}</button>}
@@ -961,7 +961,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
                   </div>
                   {vr?.connectedAt && <button type="button" className="th-text-button th-danger-link" onClick={() => setConfirm("revoke")}>{tr("Headset lost or stolen")}</button>}
                   {!s.scene && <p className="th-fineprint">{tr("Choose a scene before connecting.")}</p>}
-                  <p className="th-fineprint">{tr("On the headset, open the MindWell VR app and enter the code under “Connect to your therapist” on its main menu. The patient can pause or leave at any time in the headset; you can pause with “Pause the exposure” in the live settings.")}</p>
+                  <p className="th-fineprint">{tr("On the headset, open the MindScene VR app and enter the code under “Connect to your therapist” on its main menu. The patient can pause or leave at any time in the headset; you can pause with “Pause the exposure” in the live settings.")}</p>
                 </>
               )}
               <div className="th-live-view" aria-label={tr("Live view")}>
@@ -1274,7 +1274,7 @@ function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { 
       <div className="th-chat" aria-live="polite">
         {messages.length === 0 && <p className="th-fineprint">{tr("Examples of instructions it will understand:")}</p>}
         {messages.length === 0 && <div className="th-chip-row">{(EXAMPLES[sceneSlug ?? ""] ?? []).map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(tr(e))}>{tr(e)}</button>)}</div>}
-        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindWell:")}{" "}</strong>}<span dir="auto">{m.text}</span></p>)}
+        {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindScene:")}{" "}</strong>}<span dir="auto">{m.text}</span></p>)}
         {busy && <p className="th-fineprint">{tr("The assistant is working on it. You can keep using the controls.")}</p>}
       </div>
       <form className="th-chat-form" onSubmit={send}>

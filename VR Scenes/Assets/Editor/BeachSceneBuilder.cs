@@ -12,7 +12,7 @@ namespace Aquaphobia.EditorTools
     /// Generates the beach scene for aquaphobia (catalog slug "aquaphobia-sea"): a sandy bay between two rocky
     /// headlands, a boardwalk at the top of the beach, the open sea with a gentle swell, waves running up the sand,
     /// a lifeguard tower, umbrellas and a buoy line at standing depth. The shared aquaphobia systems (player,
-    /// environment manager, UI, underwater look, MindWell adapter) are wired up exactly as in the pool scene; an
+    /// environment manager, UI, underwater look, MindScene adapter) are wired up exactly as in the pool scene; an
     /// AquaphobiaSite tells them where the stage spots, the float and the gaze targets are.
     ///
     /// Everything it creates lives in Assets/Aquaphobia/Beach and Assets/Aquaphobia/Scenes/Beach.unity; running it
@@ -30,7 +30,7 @@ namespace Aquaphobia.EditorTools
         internal const string PlayerPrefabPath = PlayerPrefab;
         internal static Material deckWood, sandDry, sandWet, rock, wood, woodDark, white, red, yellow, navy, metal, sea, swash, buoyOrange;
 
-        [MenuItem("MindWell/Build Beach Scene (aquaphobia-sea)")]
+        [MenuItem("MindScene/Build Beach Scene (aquaphobia-sea)")]
         public static void BuildFromMenu()
         {
             if (EditorApplication.isPlaying)
@@ -70,7 +70,7 @@ namespace Aquaphobia.EditorTools
             if (!list.Any(s => s.path == ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = list.ToArray();
             AssetDatabase.SaveAssets();
-            Debug.Log("MindWell: beach scene built at " + ScenePath);
+            Debug.Log("MindScene: beach scene built at " + ScenePath);
         }
 
         // ------------------------------------------------------------------ materials and textures

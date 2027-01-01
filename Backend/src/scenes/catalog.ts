@@ -1,5 +1,5 @@
 /*
- * Therapeutic scene catalog: the single source of truth for the scenes MindWell offers.
+ * Therapeutic scene catalog: the single source of truth for the scenes MindScene offers.
  *
  * Rows in the Scene table are synced from this file when the server starts (see syncSceneCatalog),
  * so adding a scene later means adding an entry here (and the matching Unity scene).

@@ -4,7 +4,7 @@ import { SYSTEM_ACTOR, audit } from "./audit.js";
 import { notify } from "./notify.js";
 
 /*
- * When a patient rates their distress very high, MindWell shows where to get help right now and tells the therapist.
+ * When a patient rates their distress very high, MindScene shows where to get help right now and tells the therapist.
  * It is not a diagnosis and not a risk assessment: one number can't say how somebody is. It only makes help easy to find.
  */
 export function crisisThreshold() {

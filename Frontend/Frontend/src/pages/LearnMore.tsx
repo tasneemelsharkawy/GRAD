@@ -10,7 +10,7 @@ import { tr } from "../lib/i18n";
 type Card = { title: string; body: string };
 
 const ABOUT: Card[] = [
-  { title: "Guided by your therapist", body: "Every session is planned, supervised and adjusted by a licensed therapist. MindWell is not a self-help or diagnosis tool." },
+  { title: "Guided by your therapist", body: "Every session is planned, supervised and adjusted by a licensed therapist. MindScene is not a self-help or diagnosis tool." },
   { title: "Your privacy", body: "Therapists see your data only after you accept their request, and you can remove their access at any time." },
   { title: "Gradual exposure", body: "Your therapist starts the scene at a level you can handle and changes it only when you're ready." },
 ];
@@ -23,10 +23,10 @@ const STEPS: Card[] = [
 ];
 
 const FAQ = [
-  { q: "Does MindWell diagnose or treat me on its own?", a: "No. MindWell supports sessions that a licensed therapist plans and guides. It doesn't diagnose, and it isn't a replacement for professional care." },
+  { q: "Does MindScene diagnose or treat me on its own?", a: "No. MindScene supports sessions that a licensed therapist plans and guides. It doesn't diagnose, and it isn't a replacement for professional care." },
   { q: "Do I need my own VR headset?", a: "Sessions take place with your therapist, who provides the setup. Ask your therapist how they run VR sessions." },
   { q: "Who can see my information?", a: "Only therapists whose access request you accepted. You choose whether they also see your profile details, and you can remove access at any time." },
-  { q: "Is MindWell for emergencies?", a: "No. If you are in crisis or in danger, contact your local emergency number or a crisis line right away." },
+  { q: "Is MindScene for emergencies?", a: "No. If you are in crisis or in danger, contact your local emergency number or a crisis line right away." },
   { q: "How do I get started?", a: "Select Get Started, create your account, verify your email address, and share your patient code with your therapist." },
 ];
 
@@ -71,7 +71,7 @@ export default function LearnMore() {
     <Experience>
       <Section id="about">
         <h1 id="about-title" className="display">{tr("Built to help you feel")}{" "}<span className="accent">{tr("steady.")}</span></h1>
-        <p className="lead">{tr("MindWell connects patients and therapists for guided virtual-reality exposure sessions. Your therapist manages the sessions and the scene; MindWell keeps your information organised and private.")}</p>
+        <p className="lead">{tr("MindScene connects patients and therapists for guided virtual-reality exposure sessions. Your therapist manages the sessions and the scene; MindScene keeps your information organised and private.")}</p>
         <Cards items={ABOUT} heading="h2" />
       </Section>
 

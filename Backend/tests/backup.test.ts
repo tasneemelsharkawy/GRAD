@@ -50,7 +50,7 @@ test("a backup can be restored: every row, every document and the rules of the d
 
   const check = await checkBackup(settings(), name);
   assert.ok(check.rows > 10);
-  assert.deepEqual(await admin("SELECT datname FROM pg_database WHERE datname LIKE 'mindwell_restore_check_%'"), [], "the check cleans up");
+  assert.deepEqual(await admin("SELECT datname FROM pg_database WHERE datname LIKE 'mindscene_restore_check_%'"), [], "the check cleans up");
 });
 
 test("backups are unreadable without the key, and damage is noticed", { skip }, async () => {
@@ -62,7 +62,7 @@ test("backups are unreadable without the key, and damage is noticed", { skip }, 
   await assert.rejects(checkBackup({ ...settings(), key: "x".repeat(40) }, name), /BACKUP_KEY is wrong or the file is damaged/);
   bytes[Math.floor(bytes.length / 2)]! ^= 1; await writeFile(dump, bytes);
   await assert.rejects(checkBackup(settings(), name), /damaged/);
-  assert.deepEqual(await admin("SELECT datname FROM pg_database WHERE datname LIKE 'mindwell_restore_check_%'"), []);
+  assert.deepEqual(await admin("SELECT datname FROM pg_database WHERE datname LIKE 'mindscene_restore_check_%'"), []);
 });
 
 test("only the newest ones stay, other folders are never touched, and a failed backup leaves nothing", { skip }, async () => {

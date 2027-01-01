@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Minimal JSON reader/writer for the backend contract (objects with dynamic keys, which JsonUtility cannot read).

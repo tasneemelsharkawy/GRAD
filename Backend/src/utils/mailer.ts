@@ -2,7 +2,7 @@ import nodemailer from "nodemailer";
 import { log } from "../lib/logger.js";
 
 /*
- * The emails MindWell sends: confirm an address, reset a password, and tell somebody that their two-step sign-in was reset.
+ * The emails MindScene sends: confirm an address, reset a password, and tell somebody that their two-step sign-in was reset.
  *
  * An email can be read by others and lies around for years, so it never says anything about therapy, and it repeats
  * nothing that a person typed: a "name" with an advert in it could otherwise be sent to strangers from our address.
@@ -67,34 +67,34 @@ const verificationUrl = (token: string) => `${FRONTEND_URL()}/verify-email?token
 export const devVerificationUrl = (token: string) => (!isProduction() && !process.env.SMTP_URL ? verificationUrl(token) : undefined);
 
 export const sendVerificationEmail = (email: string, token: string) => deliver(email, {
-  kind: "verify", subject: "MindWell: confirm your email / تأكيد بريدك الإلكتروني",
-  en: ["Hello,", "Please confirm your email address to activate your MindWell account. The link works for 24 hours.", "If you didn't create an account, ignore this email."],
-  ar: ["مرحبًا،", "يرجى تأكيد بريدك الإلكتروني لتفعيل حسابك في MindWell. الرابط صالح لمدة 24 ساعة.", "إذا لم تنشئ حسابًا، فتجاهل هذه الرسالة."],
+  kind: "verify", subject: "MindScene: confirm your email / تأكيد بريدك الإلكتروني",
+  en: ["Hello,", "Please confirm your email address to activate your MindScene account. The link works for 24 hours.", "If you didn't create an account, ignore this email."],
+  ar: ["مرحبًا،", "يرجى تأكيد بريدك الإلكتروني لتفعيل حسابك في MindScene. الرابط صالح لمدة 24 ساعة.", "إذا لم تنشئ حسابًا، فتجاهل هذه الرسالة."],
   link: { url: verificationUrl(token), en: "Confirm my email", ar: "تأكيد بريدي الإلكتروني" },
 });
 
 export const sendPasswordResetEmail = (email: string, token: string) => deliver(email, {
-  kind: "reset", subject: "MindWell: reset your password / إعادة تعيين كلمة المرور",
+  kind: "reset", subject: "MindScene: reset your password / إعادة تعيين كلمة المرور",
   en: ["Hello,", "Use this link to choose a new password. It works once, for one hour.", "If you didn't ask for this, ignore this email. Your password stays as it is."],
   ar: ["مرحبًا،", "استخدم هذا الرابط لاختيار كلمة مرور جديدة. يعمل مرة واحدة ولمدة ساعة.", "إذا لم تطلب ذلك، فتجاهل هذه الرسالة. ستبقى كلمة مرورك كما هي."],
   link: { url: `${FRONTEND_URL()}/reset-password?token=${encodeURIComponent(token)}`, en: "Choose a new password", ar: "اختيار كلمة مرور جديدة" },
 });
 
 export const sendTwoFactorResetEmail = (email: string) => deliver(email, {
-  kind: "two_factor_reset", subject: "MindWell: two-step sign-in was reset / تمت إعادة ضبط تسجيل الدخول بخطوتين",
-  en: ["Hello,", "An administrator reset the two-step sign-in of your MindWell account and signed you out everywhere. Sign in with your password and set it up again now.", "If you didn't ask for this, change your password and tell your administrator at once."],
-  ar: ["مرحبًا،", "أعاد أحد المسؤولين ضبط تسجيل الدخول بخطوتين لحسابك في MindWell وأنهى جلساتك على كل الأجهزة. سجّل الدخول بكلمة مرورك وأعد إعداده الآن.", "إذا لم تطلب ذلك، فغيّر كلمة مرورك وأبلغ المسؤول فورًا."],
+  kind: "two_factor_reset", subject: "MindScene: two-step sign-in was reset / تمت إعادة ضبط تسجيل الدخول بخطوتين",
+  en: ["Hello,", "An administrator reset the two-step sign-in of your MindScene account and signed you out everywhere. Sign in with your password and set it up again now.", "If you didn't ask for this, change your password and tell your administrator at once."],
+  ar: ["مرحبًا،", "أعاد أحد المسؤولين ضبط تسجيل الدخول بخطوتين لحسابك في MindScene وأنهى جلساتك على كل الأجهزة. سجّل الدخول بكلمة مرورك وأعد إعداده الآن.", "إذا لم تطلب ذلك، فغيّر كلمة مرورك وأبلغ المسؤول فورًا."],
 });
 
 export const sendAccountPausedEmail = (email: string) => deliver(email, {
-  kind: "account_paused", subject: "MindWell: your account is paused / تم إيقاف حسابك مؤقتًا",
-  en: ["Hello,", "An administrator has paused your MindWell account. You can't sign in at the moment.", "To find out why and what you can do, write to us on the Support page."],
-  ar: ["مرحبًا،", "أوقف أحد المسؤولين حسابك في MindWell مؤقتًا. لا يمكنك تسجيل الدخول في الوقت الحالي.", "لمعرفة السبب وما يمكنك فعله، راسلنا من صفحة الدعم."],
+  kind: "account_paused", subject: "MindScene: your account is paused / تم إيقاف حسابك مؤقتًا",
+  en: ["Hello,", "An administrator has paused your MindScene account. You can't sign in at the moment.", "To find out why and what you can do, write to us on the Support page."],
+  ar: ["مرحبًا،", "أوقف أحد المسؤولين حسابك في MindScene مؤقتًا. لا يمكنك تسجيل الدخول في الوقت الحالي.", "لمعرفة السبب وما يمكنك فعله، راسلنا من صفحة الدعم."],
   link: { url: `${FRONTEND_URL()}/support`, en: "Contact support", ar: "تواصل مع الدعم" },
 });
 
 export const sendDataDeletedEmail = (email: string) => deliver(email, {
-  kind: "data_deleted", subject: "MindWell: your account was deleted / تم حذف حسابك",
-  en: ["Hello,", "As you asked, your MindWell account and the data in it were deleted. This can't be undone.", "Copies in our encrypted backups disappear when the backups are replaced."],
-  ar: ["مرحبًا،", "بناءً على طلبك، تم حذف حسابك في MindWell والبيانات الموجودة فيه. لا يمكن التراجع عن ذلك.", "تختفي النسخ الموجودة في نسخنا الاحتياطية المشفرة عند استبدال تلك النسخ."],
+  kind: "data_deleted", subject: "MindScene: your account was deleted / تم حذف حسابك",
+  en: ["Hello,", "As you asked, your MindScene account and the data in it were deleted. This can't be undone.", "Copies in our encrypted backups disappear when the backups are replaced."],
+  ar: ["مرحبًا،", "بناءً على طلبك، تم حذف حسابك في MindScene والبيانات الموجودة فيه. لا يمكن التراجع عن ذلك.", "تختفي النسخ الموجودة في نسخنا الاحتياطية المشفرة عند استبدال تلك النسخ."],
 });

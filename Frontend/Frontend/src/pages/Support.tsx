@@ -27,14 +27,14 @@ export default function Support() {
   return (
     <div className="support">
       <header className="support__intro">
-        <span className="support__kicker">{tr("DISCOVER MINDWELL")}</span>
+        <span className="support__kicker">{tr("DISCOVER MINDSCENE")}</span>
         <h1 className="display">{tr("Support")}</h1>
-        <p className="lead">{tr("Our team is here to help you with your account and with using MindWell.")}</p>
+        <p className="lead">{tr("Our team is here to help you with your account and with using MindScene.")}</p>
       </header>
       <div className="support__grid">
         <section className="support__crisis" aria-labelledby="crisis-title">
           <h2 id="crisis-title">{tr("In crisis or in danger?")}</h2>
-          <p>{tr("MindWell is not an emergency service and this form is not monitored around the clock.")}</p>
+          <p>{tr("MindScene is not an emergency service and this form is not monitored around the clock.")}</p>
           <ul>
             <li>{tr("If you or someone else is in immediate danger, call your local emergency number now (for example 122 in Egypt, 112 in the EU, 911 in the US).")}</li>
             <li>{tr("If you are thinking about harming yourself, contact a crisis line in your country or go to the nearest emergency department.")}</li>

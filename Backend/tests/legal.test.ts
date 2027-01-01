@@ -1,4 +1,4 @@
-/* What the law and the terms ask of MindWell: adults only, therapists with a valid licence, suspension, and patients' rights to their data. */
+/* What the law and the terms ask of MindScene: adults only, therapists with a valid licence, suspension, and patients' rights to their data. */
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PASSWORD, call, consent, live, logged, nextSlot, ok, pair, prisma, s, schedule, setUp, tearDown, u, until } from "./helpers.js";

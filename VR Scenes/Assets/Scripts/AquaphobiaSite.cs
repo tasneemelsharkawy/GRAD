@@ -5,7 +5,7 @@ namespace Aquaphobia
 {
     /// <summary>
     /// Describes the place an aquaphobia scene is set in, for the scenes other than the indoor pool (the beach).
-    /// The shared aquaphobia code (stages, MindWell adapter, float, gaze targets, atmosphere, look) asks this
+    /// The shared aquaphobia code (stages, MindScene adapter, float, gaze targets, atmosphere, look) asks this
     /// component where things are and what the settings are called. When a scene has no site, everything falls back
     /// to the indoor pool (AquaticCenter), so that scene needs no changes.
     ///
@@ -43,7 +43,7 @@ namespace Aquaphobia
         [Tooltip("Seated at the edge, the legs hang down over the water (pool, platform) instead of lying on the sand.")]
         public bool legsHang;
 
-        [Tooltip("The MindWell environment id this scene reports (aquaphobia, thalassophobia, squalophobia).")]
+        [Tooltip("The MindScene environment id this scene reports (aquaphobia, thalassophobia, squalophobia).")]
         public string environmentId = "aquaphobia";
         [Tooltip("The scene has sharks (catalog settings sharkCount, sharkSize, sharkDistance).")]
         public bool hasSharks;

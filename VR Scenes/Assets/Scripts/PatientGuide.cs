@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using MindWell;
+using MindScene;
 using UnityEngine;
 using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
@@ -92,7 +92,7 @@ namespace Aquaphobia
 
         void Build()
         {
-            var go = new GameObject("MindWellGuide", typeof(RectTransform));
+            var go = new GameObject("MindSceneGuide", typeof(RectTransform));
             root = (RectTransform)go.transform;
             root.SetParent(ui.RootCanvas.transform, false);
             root.anchorMin = Vector2.zero;

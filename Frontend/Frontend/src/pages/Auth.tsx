@@ -58,7 +58,7 @@ export function DevConfirmLink({ url }: { url?: string }) {
 
 function Header({ authLinks = true }: { authLinks?: boolean }) {
   return <header className="mw-header">
-    <Link className="mw-brand" href="/"><img src={logo} alt="" /><span>{tr("MindWell")}</span></Link>
+    <Link className="mw-brand" href="/"><img src={logo} alt="" /><span>{tr("MindScene")}</span></Link>
     <nav className="mw-public-links" aria-label={tr("Main navigation")}><a href="/learn-more#about">{tr("About")}</a><a href="/learn-more#how-it-works">{tr("How it works")}</a><a href="/learn-more#experiences">{tr("Experiences")}</a><a href="/support">{tr("Support")}</a></nav>
     <div className="mw-header-actions"><LanguageToggle /><ThemeToggle />{authLinks && <><Link className="mw-header-cta" href="/sign-in">{tr("Sign In")}</Link><Link className="mw-header-cta mw-header-cta--ghost" href="/sign-up">{tr("Sign Up")}</Link></>}</div>
   </header>;
@@ -85,7 +85,7 @@ function AuthIntro({ signup = false }: { signup?: boolean }) {
   return <div className="mw-auth-intro">
     <span className="mw-auth-kicker">{tr("YOUR ACCOUNT")}</span>
     <h1>{signup ? tr("Create your account") : tr("Welcome back")}</h1>
-    <p>{signup ? tr("Sign up to get started with MindWell.") : tr("Sign in to continue your calm practice.")}</p>
+    <p>{signup ? tr("Sign up to get started with MindScene.") : tr("Sign in to continue your calm practice.")}</p>
     <div className="mw-auth-tabs"><Link className={!signup ? "active" : ""} href="/sign-in">{tr("Sign in")}</Link><Link className={signup ? "active" : ""} href="/sign-up">{tr("Sign up")}</Link></div>
   </div>;
 }
@@ -167,7 +167,7 @@ type SignupDraft = {
   interests?: string[]; hasVr?: string; clinic?: string; licenseNumber?: string; supervisorName?: string; supervisorLicense?: string;
   terms?: boolean; privacy?: boolean; healthData?: boolean; shareData?: boolean;
 };
-const DRAFT_KEY = "mindwell_signup_draft";
+const DRAFT_KEY = "mindscene_signup_draft";
 function readDraft(): SignupDraft { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "{}"); } catch { return {}; } }
 // Sign-up answers are kept only for this browser tab (never the password) until the account is created.
 function saveDraft(draft: SignupDraft) { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ } }
@@ -191,7 +191,7 @@ function ChooseRole() {
   }
   return <AuthShell variant="signup" authLinks={false}><div className="mw-auth-content mw-role-content">
     <div className="mw-auth-intro mw-role-intro"><span className="mw-auth-kicker">{tr("GET STARTED")}</span>
-      <div className="mw-role-title-row"><button type="button" className="mw-flow-back" aria-label={tr("Back to email and password")} onClick={() => navigate("/sign-up")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button><h1>{tr("Choose Your Role")}</h1><span aria-hidden="true" /></div><p>{tr("Select how you’ll use MindWell.")}</p>{pendingCredentials && <p className="mw-role-account"><span>{tr("Signing up as")}{" "}<strong dir="ltr">{pendingCredentials.email}</strong></span><Link href="/sign-up">{tr("Change email or password")}</Link></p>}</div>
+      <div className="mw-role-title-row"><button type="button" className="mw-flow-back" aria-label={tr("Back to email and password")} onClick={() => navigate("/sign-up")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6M9 12h11"/></svg></button><h1>{tr("Choose Your Role")}</h1><span aria-hidden="true" /></div><p>{tr("Select how you’ll use MindScene.")}</p>{pendingCredentials && <p className="mw-role-account"><span>{tr("Signing up as")}{" "}<strong dir="ltr">{pendingCredentials.email}</strong></span><Link href="/sign-up">{tr("Change email or password")}</Link></p>}</div>
     <div className="mw-role-grid">
       <button type="button" className="mw-role-card" onClick={() => choose("THERAPIST")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4.5h8v3H8zM5.5 7.5h13v12h-13z"/><path d="M12 10v7m-3.5-3.5h7"/></svg></span><span><strong>{tr("Therapist")}</strong><small>{tr("Support your patients")}</small></span><i className="mw-role-arrow" aria-hidden="true">›</i></button>
       <button type="button" className="mw-role-card" onClick={() => choose("PATIENT")}><span className="mw-role-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.2"/><path d="M5.5 20v-1.6c0-3 2.6-5.2 6.5-5.2s6.5 2.2 6.5 5.2V20"/></svg></span><span><strong>{tr("Patient")}</strong><small>{tr("Start your sessions")}</small></span><i className="mw-role-arrow" aria-hidden="true">›</i></button>
@@ -284,7 +284,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if (step === 2) { title = tr("What’s your name?"); subtitle = tr("Enter your first and last name."); form = nameFields; }
     if (step === 3) { title = tr("Date of birth?"); subtitle = tr("Enter your date of birth."); form = dobField; }
     if (step === 4) { title = tr("What brings you here?"); subtitle = tr("Choose all that apply. You can change this later."); form = <div className="mw-interest-list">{["Phobias", "Anxiety", "Other"].map(v => <label key={v}><input type="checkbox" checked={(draft.interests || []).includes(v)} onChange={e => update({ interests: e.target.checked ? [...(draft.interests || []), v] : (draft.interests || []).filter(x => x !== v) })}/><span>{tr(v)}</span></label>)}</div>; }
-    if (step === 5) { title = tr("Your data, your choice"); subtitle = tr("MindWell stores mental-health information. Please review and agree before you start."); form = consent; }
+    if (step === 5) { title = tr("Your data, your choice"); subtitle = tr("MindScene stores mental-health information. Please review and agree before you start."); form = consent; }
   } else {
     if (step === 1) { title = tr("What’s your name?"); subtitle = tr("Enter your first and last name."); form = nameFields; }
     if (step === 2) { title = tr("Choose your gender"); subtitle = tr("Select an option to get started."); form = genderChoices; }
@@ -299,7 +299,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
       <label className="mw-field"><span>{tr("Supervisor's license number")}</span><div className="mw-input"><input value={draft.supervisorLicense || ""} maxLength={60} onChange={e => update({ supervisorLicense: e.target.value })} autoComplete="off" /></div></label>
       <p className="mw-form-copy">{tr("Our team reviews your license and ID before you can work with patients. We'll let you know when it's done.")}</p>
     </div>; }
-    if (step === 7) { title = tr("Your data, your choice"); subtitle = tr("MindWell stores mental-health information. Please review and agree before you start."); form = consent; }
+    if (step === 7) { title = tr("Your data, your choice"); subtitle = tr("MindScene stores mental-health information. Please review and agree before you start."); form = consent; }
   }
   function next() {
     if (step === 1 && !patient && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError(tr("Enter your first and last name to continue.")); return; }
@@ -307,7 +307,7 @@ function SignupFlow({ role }: { role: "PATIENT" | "THERAPIST" }) {
     if ((patient && step === 2 || !patient && step === 1) && (!draft.firstName?.trim() || !draft.lastName?.trim())) { setError(tr("Enter your first and last name to continue.")); return; }
     if ((patient && step === 2 || !patient && step === 1) && [draft.firstName, draft.lastName].some(n => { const len = (n || "").trim().length; return len < 2 || len > 50; })) { setError(tr("First and last name must each be 2 to 50 characters.")); return; }
     if (step === 3 && !draft.dob) { setError(dobText ? tr("Enter a real date of birth as DD/MM/YYYY (not in the future).") : tr("Please enter your date of birth.")); return; }
-    if (step === 3 && draft.dob) { const dob = new Date(`${draft.dob}T12:00:00`); const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate()); if (adult > new Date()) { setError(tr("You must be at least 18 years old to use MindWell.")); return; } }
+    if (step === 3 && draft.dob) { const dob = new Date(`${draft.dob}T12:00:00`); const adult = new Date(dob.getFullYear() + 18, dob.getMonth(), dob.getDate()); if (adult > new Date()) { setError(tr("You must be at least 18 years old to use MindScene.")); return; } }
     if (!patient && step === 4 && !draft.hasVr) { setError(tr("Please select Yes or No.")); return; }
     if (!patient && step === 5 && !draft.clinic?.trim()) { setError(tr("Please enter your clinic address.")); return; }
     if (!patient && step === 6 && (draft.licenseNumber || "").trim().length < 3) { setError(tr("Enter your license number.")); return; }

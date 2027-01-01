@@ -22,7 +22,7 @@ export default function Legal({ page }: { page: "privacy" | "terms" }) {
         <h1 className="display">{text.title}</h1>
         <p className="lead">{text.intro}</p>
         <p className="legal__version">{tr("Version")} <span dir="ltr">{LEGAL_VERSION}</span></p>
-        {LEGAL_IS_DRAFT && <p className="legal__draft" role="note">{tr("This is a draft. No lawyer has checked it yet. Don't use MindWell with real patients or real data until that is done.")}</p>}
+        {LEGAL_IS_DRAFT && <p className="legal__draft" role="note">{tr("This is a draft. No lawyer has checked it yet. Don't use MindScene with real patients or real data until that is done.")}</p>}
       </header>
       {text.sections.map((s) => (
         <section key={s.id} id={s.id} aria-labelledby={`${s.id}-title`}>

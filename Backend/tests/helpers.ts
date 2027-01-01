@@ -10,7 +10,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET ||= "test-secret";
 process.env.NODE_ENV = "test";
 // Never the folder and key of a real installation.
-process.env.UPLOAD_DIR = path.join(tmpdir(), "mindwell-test-uploads");
+process.env.UPLOAD_DIR = path.join(tmpdir(), "mindscene-test-uploads");
 process.env.DOCUMENT_KEY = "only-for-the-tests-".repeat(3);
 // Lets each pairing come from an address of its own; the limit of ten a minute is per address.
 process.env.TRUST_PROXY = "1";

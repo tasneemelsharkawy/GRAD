@@ -24,7 +24,7 @@ export async function suspendTherapist(actor: Actor, userId: string, reason: str
   for (const s of [...cancelled, ...ended.sessions]) publish(s.id, { type: "access.revoked" });
   const name = `${user.firstName} ${user.lastName}`;
   const patients = new Set([...cancelled, ...ended.sessions].map((s) => s.patientId));
-  for (const id of patients) await notify(id, "therapist.unavailable", "Your sessions were cancelled", `${name} is not available on MindWell at the moment. Your sessions with them were cancelled. Contact support if you need help.`, "/patient/sessions", { name });
+  for (const id of patients) await notify(id, "therapist.unavailable", "Your sessions were cancelled", `${name} is not available on MindScene at the moment. Your sessions with them were cancelled. Contact support if you need help.`, "/patient/sessions", { name });
   void sendAccountPausedEmail(user.email);
   return { endedSessions: ended.sessions.length, cancelledSessions: cancelled.length, headsetSilent: ended.headsetSilent };
 }

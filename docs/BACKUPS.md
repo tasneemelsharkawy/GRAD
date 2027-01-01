@@ -56,8 +56,8 @@ PostgreSQL's continuous archiving (many hosting companies offer it as "point-in-
 3. Create an empty database and an empty folder. The command refuses anything that isn't empty, so it can't overwrite records.
 4. Restore:
    ```powershell
-   $env:RESTORE_DATABASE_URL = "postgresql://user:pass@localhost:5432/mindwell_restored"
-   $env:RESTORE_UPLOAD_DIR = "D:\mindwell\uploads"
+   $env:RESTORE_DATABASE_URL = "postgresql://user:pass@localhost:5432/mindscene_restored"
+   $env:RESTORE_UPLOAD_DIR = "D:\mindscene\uploads"
    npm run backup:restore mindwell-20260101T030000Z
    ```
    The command prints the backup's time and its last migration.
@@ -73,5 +73,5 @@ Practise this once before real patients use the service, and write down who did 
 | | | | | |
 
 ## Backups and deleted data
-What is deleted in MindWell stays in the backups until they are removed: 14 days with one backup a day. Copies in the safe stay
+What is deleted in MindScene stays in the backups until they are removed: 14 days with one backup a day. Copies in the safe stay
 until somebody destroys them. The clinic's lawyer should know this ([DATA_PROTECTION.md](DATA_PROTECTION.md)).

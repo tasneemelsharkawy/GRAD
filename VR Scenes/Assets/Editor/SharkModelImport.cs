@@ -64,7 +64,7 @@ namespace Aquaphobia.EditorTools
             yaw = Heading(go);
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabPath);
             Object.DestroyImmediate(go);
-            Debug.Log($"MindWell: shark model {modelPath} -> {PrefabPath} (swim clip: {(clip != null ? clip.name : "none")}, yaw {yaw:0})");
+            Debug.Log($"MindScene: shark model {modelPath} -> {PrefabPath} (swim clip: {(clip != null ? clip.name : "none")}, yaw {yaw:0})");
             return prefab;
         }
 

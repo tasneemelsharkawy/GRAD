@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Session events that still have to reach the server, kept on disk so that nothing is lost when the app closes,
@@ -183,6 +183,6 @@ namespace MindWell
             }
         }
 
-        void Warn(string what, Exception e) { if (warn != null) warn("MindWell outbox: " + what + ": " + e.Message); }
+        void Warn(string what, Exception e) { if (warn != null) warn("MindScene outbox: " + what + ": " + e.Message); }
     }
 }

@@ -38,7 +38,7 @@ test("two-step sign-in: setting up, codes that work once, recovery codes, turnin
   assert.equal((await call("POST", "/api/auth/2fa/setup", { body: { password: PASSWORD } })).status, 401);
   assert.equal((await call("POST", "/api/auth/2fa/setup", { as: u.doc, body: { password: "wrong" } })).body.code, "WRONG_PASSWORD");
   const { secret, uri } = ok(await call("POST", "/api/auth/2fa/setup", { as: u.doc, body: { password: PASSWORD } }));
-  assert.match(uri, /^otpauth:\/\/totp\/MindWell/);
+  assert.match(uri, /^otpauth:\/\/totp\/MindScene/);
   assert.ok((await login("doc@example.com")).cookie, "not on until a code was entered");
   assert.equal((await call("POST", "/api/auth/2fa/enable", { as: u.doc, body: { code: "000000" } })).body.code, "WRONG_CODE");
   const { recoveryCodes } = ok(await call("POST", "/api/auth/2fa/enable", { as: u.doc, body: { code: totp(secret, currentStep()) } }));

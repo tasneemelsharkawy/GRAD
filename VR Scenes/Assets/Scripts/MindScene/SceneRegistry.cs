@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Which Unity scene implements which backend catalog slug (GRAD Backend/src/scenes/catalog.ts). When the

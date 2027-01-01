@@ -14,7 +14,7 @@ export const isAdult = (birth: Date) => new Date(Date.UTC(birth.getUTCFullYear()
 /** Patients and therapists must both be adults. How a guardian could agree for a child is still open (docs/DATA_PROTECTION.md). */
 export const adultBirthDate = day
   .refine((v) => real(v) && new Date(v) <= new Date() && new Date(v).getUTCFullYear() >= 1900, { message: "Enter a valid date of birth", abort: true })
-  .refine((v) => isAdult(new Date(v)), "You must be at least 18 years old to use MindWell.");
+  .refine((v) => isAdult(new Date(v)), "You must be at least 18 years old to use MindScene.");
 
 /** The last day on which a licence is valid. */
 export const licenseDate = day.refine((v) => real(v) && new Date(v) >= today() && new Date(v).getUTCFullYear() <= new Date().getUTCFullYear() + 50, "Enter a date from today on. An expired license can't be used.");

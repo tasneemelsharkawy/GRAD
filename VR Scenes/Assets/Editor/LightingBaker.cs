@@ -27,12 +27,12 @@ namespace Aquaphobia.EditorTools
         {
             if (change != PlayModeStateChange.ExitingEditMode || !Lightmapping.isRunning) return;
             EditorApplication.isPlaying = false;
-            Debug.LogWarning("MindWell: the lighting is still baking (progress bar at the bottom right). Press Play when it has finished, or cancel the bake first.");
+            Debug.LogWarning("MindScene: the lighting is still baking (progress bar at the bottom right). Press Play when it has finished, or cancel the bake first.");
             EditorUtility.DisplayDialog("Lighting is still baking",
                 "Wait for the bake to finish (progress bar at the bottom right of Unity), or cancel it, then press Play.", "OK");
         }
 
-        [MenuItem("MindWell/Bake Lighting (open scene)")]
+        [MenuItem("MindScene/Bake Lighting (open scene)")]
         public static void BakeFromMenu()
         {
             if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Bake lighting", "Stop Play Mode first.", "OK"); return; }
@@ -44,7 +44,7 @@ namespace Aquaphobia.EditorTools
         /// <summary>Settings, light modes, static flags and probes; does not start the bake.</summary>
         public static void Prepare()
         {
-            var settings = new LightingSettings { name = "MindWellLighting" };
+            var settings = new LightingSettings { name = "MindSceneLighting" };
             settings.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
             settings.realtimeGI = false;
             settings.bakedGI = true;
@@ -105,7 +105,7 @@ namespace Aquaphobia.EditorTools
         /// <summary>A light-probe grid over every walkable area and the aquarium tank (AreaZones of the scene).</summary>
         static void PlaceProbes()
         {
-            var old = GameObject.Find("MindWellLightProbes");
+            var old = GameObject.Find("MindSceneLightProbes");
             if (old != null) Object.DestroyImmediate(old);
             var env = Object.FindAnyObjectByType<EnvironmentManager>();
             var positions = new List<Vector3>();
@@ -126,7 +126,7 @@ namespace Aquaphobia.EditorTools
                         for (float y = a.min.y + 0.4f; y <= a.max.y + 0.01f; y += Mathf.Max(1.2f, a.size.y / 2f))
                             positions.Add(new Vector3(x, y, z));
             }
-            var go = new GameObject("MindWellLightProbes");
+            var go = new GameObject("MindSceneLightProbes");
             var group = go.AddComponent<LightProbeGroup>();
             group.probePositions = positions.ToArray();
         }

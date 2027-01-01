@@ -25,7 +25,7 @@ test("telemetry: the app and the server use the same event names", () => {
 test("scenes: every setting on the website exists in the app, with a range at least as wide", () => {
   const known = new Set([...adapter.split("static bool IsKnownKey")[1]!.split("return true;")[0]!.matchAll(/case "(\w+)"/g)].map((m) => m[1]!));
   const ranges = new Map([...adapter.matchAll(/case "(\w+)": return Number\(v, ([\d.]+), ([\w.]+),/g)].map((m) => [m[1]!, [Number(m[2]), Number(m[3])] as const]));
-  const registry = new Map([...read("Scripts/MindWell/SceneRegistry.cs").matchAll(/\{ "([\w-]+)", "(\w+)" \}/g)].map((m) => [m[1]!, m[2]!]));
+  const registry = new Map([...read("Scripts/MindScene/SceneRegistry.cs").matchAll(/\{ "([\w-]+)", "(\w+)" \}/g)].map((m) => [m[1]!, m[2]!]));
   for (const scene of SCENE_CATALOG.filter((s) => s.headsetAvailable !== false)) {
     const unity = registry.get(scene.slug);
     assert.ok(unity, `${scene.slug} has no Unity scene in SceneRegistry`);
@@ -46,6 +46,6 @@ test("scenes: every setting on the website exists in the app, with a range at le
 
 test("emergency exit: one second on the headset, and it needs no connection", () => {
   assert.match(read("Scripts/EmergencyExit.cs"), /public float holdSeconds = 1f;/);
-  const exit = read("Scripts/MindWell/SessionCommandRouter.cs").split("public bool PatientEmergencyExit")[1]!.split("\n        }")[0]!;
+  const exit = read("Scripts/MindScene/SessionCommandRouter.cs").split("public bool PatientEmergencyExit")[1]!.split("\n        }")[0]!;
   assert.ok(exit.includes("EnterSafeState") && !/GradLink|UnityWebRequest|IsConnected/.test(exit));
 });

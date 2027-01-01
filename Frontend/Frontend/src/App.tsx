@@ -30,7 +30,7 @@ export default function App() {
 
   useEffect(() => {
     const match = TITLES.find(([p]) => inArea(path, p));
-    document.title = match ? `${tr(match[1])} · MindWell` : path.includes("sign-up") || path === "/choose-role" ? `${tr("Complete Your Profile")} · MindWell` : "MindWell";
+    document.title = match ? `${tr(match[1])} · MindScene` : path.includes("sign-up") || path === "/choose-role" ? `${tr("Complete Your Profile")} · MindScene` : "MindScene";
   }, [path, lang]);
 
   const loading = (label: string) => <div className="page-loading" role="status">{label}</div>;
@@ -42,13 +42,13 @@ export default function App() {
       {!fullPage && <Nav />}
       <main id="main" tabIndex={-1}>
         {path === "/" ? (
-          <Suspense fallback={loading(tr("Loading MindWell…"))}><Home /></Suspense>
+          <Suspense fallback={loading(tr("Loading MindScene…"))}><Home /></Suspense>
         ) : path === "/learn-more" ? (
           <Suspense
             fallback={
-              <div className="page-loading" role="status" aria-label={tr("Loading MindWell")}>
+              <div className="page-loading" role="status" aria-label={tr("Loading MindScene")}>
                 <img className="loader-mark" src={logo} width={50} height={42} alt="" />
-                <span className="loader-word">MindWell</span>
+                <span className="loader-word">MindScene</span>
               </div>
             }
           >

@@ -18,7 +18,7 @@ namespace Aquaphobia.EditorTools
         const string Generated = "Assets/Aquaphobia/Generated";
         const string GroupName = "PoolDressing";
 
-        [MenuItem("MindWell/Upgrade Pool Scene")]
+        [MenuItem("MindScene/Upgrade Pool Scene")]
         public static void UpgradeFromMenu()
         {
             if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Pool scene", "Stop Play Mode first.", "OK"); return; }
@@ -26,7 +26,7 @@ namespace Aquaphobia.EditorTools
             UpgradeScene();
         }
 
-        [MenuItem("MindWell/Rebuild All Scenes")]
+        [MenuItem("MindScene/Rebuild All Scenes")]
         public static void RebuildAllFromMenu()
         {
             if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Rebuild scenes", "Stop Play Mode first.", "OK"); return; }
@@ -53,14 +53,14 @@ namespace Aquaphobia.EditorTools
             var root = scene.GetRootGameObjects().FirstOrDefault(g => g.name == "AquaticCenter");
             if (root == null)
             {
-                Debug.LogError("MindWell: " + AquaphobiaSceneBuilder.ScenePath + " has no AquaticCenter object. Build the pool scene first.");
+                Debug.LogError("MindScene: " + AquaphobiaSceneBuilder.ScenePath + " has no AquaticCenter object. Build the pool scene first.");
                 return;
             }
             Apply(root.transform);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
-            Debug.Log("MindWell: pool scene upgraded.");
+            Debug.Log("MindScene: pool scene upgraded.");
         }
 
         /// <summary>Upgrades the pool built under `root`. Deck level is y = 0, the pool is x -12..12, z 0..30.</summary>

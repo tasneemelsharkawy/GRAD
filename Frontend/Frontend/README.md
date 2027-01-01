@@ -50,7 +50,7 @@ Force a tier while testing: `/learn-more?quality=high` (or `medium`, `low`, `sta
 - The FAQ answers in `src/pages/LearnMore.tsx` are drafts; the design only has the questions.
 - `src/assets/lotus*.webp` and `starfield.webp` were rendered from Figma at 1×. For sharper
   high-density screens, export the originals at 2× and replace them.
-- The design says "MindWell"; the site says "AERIA", to match the backend.
+- The design says "MindScene"; the site says "AERIA", to match the backend.
 
 
 ## Application areas

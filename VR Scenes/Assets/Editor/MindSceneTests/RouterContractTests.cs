@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace MindWell.Tests
+namespace MindScene.Tests
 {
     /// <summary>The patient's exit and the stop from outside, without a network, a server or a real scene.</summary>
     public class RouterContractTests

@@ -3,7 +3,7 @@ import { locale, tr } from "./i18n";
 
 /** The API stores the English text plus its type and values; the reader's language is built here. */
 const TEXT: Record<string, [title: string, body: string]> = {
-  "access.requested": ["New access request", "Dr. {name} asked to access your MindWell data."],
+  "access.requested": ["New access request", "Dr. {name} asked to access your MindScene data."],
   "access.granted": ["Access granted", "{name} accepted your request."],
   "access.denied": ["Access denied", "Patient #{code} denied your request."],
   "access.revoked": ["Access removed", "{name} removed your access to their data. Their upcoming sessions were cancelled."],
@@ -16,8 +16,8 @@ const TEXT: Record<string, [title: string, body: string]> = {
   "session.unfinished": ["Session still open", "The session with {name} was never closed. Complete it to save its results."],
   "session.killed": ["Session stopped by an administrator", "An administrator used the emergency stop on one of your sessions."],
   "consent.withdrawn": ["Consent withdrawn", "{name} withdrew consent, so the session ended."],
-  "session.access_ended": ["Session ended", "Your session ended because {name} is no longer your therapist on MindWell."],
-  "therapist.unavailable": ["Your sessions were cancelled", "{name} is not available on MindWell at the moment. Your sessions with them were cancelled. Contact support if you need help."],
+  "session.access_ended": ["Session ended", "Your session ended because {name} is no longer your therapist on MindScene."],
+  "therapist.unavailable": ["Your sessions were cancelled", "{name} is not available on MindScene at the moment. Your sessions with them were cancelled. Contact support if you need help."],
   "license.expiring": ["Your license runs out", "Your license is valid until {day}. Upload the new one under Verification. Without it you can't plan or start sessions after that day."],
   "license.expiring_admin": ["A license runs out", "The license of {name} is valid until {day}."],
   "license.renewed": ["New license to check", "A therapist uploaded a new license. Compare it and enter until when it is valid."],

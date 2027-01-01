@@ -12,7 +12,7 @@ if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to an
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET ||= "test-secret";
 process.env.NODE_ENV = "test";
-process.env.UPLOAD_DIR = "/tmp/mindwell-test-uploads";
+process.env.UPLOAD_DIR = "/tmp/mindscene-test-uploads";
 process.env.DOCUMENT_KEY = "only-for-the-tests-".repeat(3);
 
 // Capture the links the dev mailer prints instead of sending emails.

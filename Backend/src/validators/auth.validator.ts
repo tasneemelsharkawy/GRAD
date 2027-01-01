@@ -6,7 +6,7 @@ import { consentSchema } from "../services/consent.js";
 export const registerProfileSchema = z
   .object({
     gender: z.enum(["Male", "Female"]).optional(),
-    // Required, because MindWell is for adults only.
+    // Required, because MindScene is for adults only.
     dateOfBirth: adultBirthDate,
     // Patient
     supportPreferences: z.array(z.enum(["Phobias", "Anxiety", "Other"])).max(3).optional(),

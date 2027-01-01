@@ -29,7 +29,7 @@ export function ConsentBoxes({ patient, agreed, onChange, children }: { patient:
       {LEGAL_IS_DRAFT && <p className="mw-consent-draft" role="note">{tr("The texts are still a draft. Use made-up data only.")}</p>}
       {box("terms", tr("I have read the Terms of Use and agree to them"), <Read href="/terms">{tr("Read the Terms of Use")}</Read>)}
       {box("privacy", tr("I have read the Privacy Policy and agree to it"), <Read href="/privacy">{tr("Read the Privacy Policy")}</Read>)}
-      {patient && box("healthData", tr("I agree that MindWell stores and uses my health data for my therapy"), <>{tr("This includes mental-health data: sessions, distress ratings, exercises and notes. Only therapists you accept can see it.")}{" "}<Read href="/privacy#what">{tr("What exactly?")}</Read></>)}
+      {patient && box("healthData", tr("I agree that MindScene stores and uses my health data for my therapy"), <>{tr("This includes mental-health data: sessions, distress ratings, exercises and notes. Only therapists you accept can see it.")}{" "}<Read href="/privacy#what">{tr("What exactly?")}</Read></>)}
       {children}
       {patient && <p>{tr("You can take this back at any time, without giving a reason.")}{" "}<Read href="/privacy#rights">{tr("How?")}</Read></p>}
     </div>

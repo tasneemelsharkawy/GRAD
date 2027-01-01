@@ -8,7 +8,7 @@ import { PASSWORD, call, consent, ok, prisma, setUp, tearDown, u } from "./helpe
 const { LEGAL_VERSION } = await import("../src/services/consent.js");
 const legal = (file: string) => readFileSync(new URL(`../../Frontend/Frontend/src/legal/${file}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 /** The fingerprint of both texts in the current version. */
-const TEXTS = { version: "2026-12-28-draft", sha256: "9836da6614b87bcad48876f8b7652d6640df6a68a4e3ae7840599d7d994835d1" };
+const TEXTS = { version: "2026-12-28-draft", sha256: "5fd774a6c6d7a02ab441a84f9223923c9b4dd1dcf81a6455a9ae233d10084bce" };
 
 before(setUp);
 after(tearDown);

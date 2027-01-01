@@ -1,6 +1,6 @@
 # Data protection, audit trail and retention
 
-This page describes how MindWell protects patient records and headset data. It covers the code in this repository;
+This page describes how MindScene protects patient records and headset data. It covers the code in this repository;
 running the service in a clinic still needs the clinic's own data-protection review.
 
 ## Who can see what
@@ -90,7 +90,7 @@ questions to send them are below, with a table for the answers.
 - *Legal reason:* health data, including data about mental health, is sensitive under Egypt's Personal Data Protection Law
   (Law 151 of 2020). As lawyers summarise its executive regulations of late 2025, data must be erased once its purpose is
   fulfilled, unless a law asks for more ([CMS](https://cms.law/en/are/legal-updates/egypt-s-pdpl-executive-regulations-issued-one-year-compliance-countdown-begins),
-  [DLA Piper](https://www.dlapiperdataprotection.com/guide.pdf?c=EG)). The events are the most detailed data MindWell
+  [DLA Piper](https://www.dlapiperdataprotection.com/guide.pdf?c=EG)). The events are the most detailed data MindScene
   has, so they go first. The law gives organisations one year from the regulations to comply, a year that has now
   about run out: check this first.
 
@@ -107,7 +107,7 @@ questions to send them are below, with a table for the answers.
 Until every row has a decision and a name, the periods are a guess. Changing a period needs no new code, only the setting in
 the table above. The other answers may need work, so ask early.
 
-| # | Question | What MindWell does now | Decision | Lawyer, date |
+| # | Question | What MindScene does now | Decision | Lawyer, date |
 |---|---|---|---|---|
 | 1 | How long may the raw headset events be kept? | 365 days after the session | | |
 | 2 | How long must or may the audit log be kept? | 6 years | | |
@@ -163,13 +163,13 @@ Patients find this under **Settings → Your data** (`/patient/data`), administr
 - **Requests.** Copy of the rest, correction, deletion, restriction or objection. The register keeps the kind, the patient code, what
   they wrote, the day by which an answer is due (6 working days, Friday and Saturday don't count, public holidays aren't known) and the
   answer. A request that comes by email or phone is entered by an administrator.
-- **Restriction and correction are done by hand.** MindWell has no switch that freezes a record. Write in the answer what was done.
+- **Restriction and correction are done by hand.** MindScene has no switch that freezes a record. Write in the answer what was done.
 - **Deletion.** An administrator confirms it with their password and an answer. It removes the account, sessions, headset events,
   reports, notes, exercises, fear profiles, recommendations, flags, messages, and the notifications of therapists that name the
   patient. It can't be undone, and it is refused during a session and for 15 minutes afterwards. The patient is told by email.
   **What stays:** the audit entries (ids, no name, for `RETENTION_AUDIT_DAYS`), the request itself, and the backups until they are
   replaced. After restoring a backup, delete the patients again whose deletion requests were completed since it was made.
-- **Before the first deletion**, get the lawyer's answers to questions 3 to 5 above. MindWell doesn't know which records the law makes a clinic keep.
+- **Before the first deletion**, get the lawyer's answers to questions 3 to 5 above. MindScene doesn't know which records the law makes a clinic keep.
 - **Therapists** still write to the Support page; there is no export or deletion for them.
 
 ## Therapists: licence and suspension
@@ -235,7 +235,7 @@ password, and would then have both steps.
 2. The administrator **calls back on a number the clinic already has**, or sees them in person.
 3. The administrator opens **Administration → Settings**, and enters the person's email, the reason and how they checked, and
    their own password.
-4. Two-step sign-in is off, all their sessions end, and they are told in MindWell and by email. It is in the audit log.
+4. Two-step sign-in is off, all their sessions end, and they are told in MindScene and by email. It is in the audit log.
 5. They sign in with the password and set it up again. In production they can do nothing else before that.
 
 Between steps 4 and 5 the password alone is enough to start step 5, so do it while still on the phone.
@@ -244,10 +244,10 @@ Nobody can reset their own. **Have at least two administrators.** With only one,
 
 ## Emails
 
-MindWell sends five: confirm the address, reset the password, "your two-step sign-in was reset", "your account is paused" (therapists) and "your account was deleted". They say nothing about
+MindScene sends five: confirm the address, reset the password, "your two-step sign-in was reset", "your account is paused" (therapists) and "your account was deleted". They say nothing about
 therapy and don't repeat a name. The links work once: 24 hours for the address, one hour for the password. If an email gets lost, the
 person can ask for a new link; the older one then stops working. A failed email is a log line with `"alert":true`, without the address.
-The mail provider sees the address and that the person has a MindWell account. For a patient that alone is sensitive.
+The mail provider sees the address and that the person has a MindScene account. For a patient that alone is sensitive.
 
 ## Transport
 

@@ -1,4 +1,4 @@
-# MindWell
+# MindScene
 
 A therapist-guided mental-health platform. The website manages patients, therapists, sessions and VR scene
 settings. The Unity VR application in `VR Scenes/` runs the immersive scenes on Meta Quest (aquaphobia so far), and
@@ -90,7 +90,7 @@ The VR panel can create a pairing code for the future Unity app. Until a VR app 
 ```bash
 cd Backend
 # TEST_DATABASE_URL must point to an EMPTY database: the tests wipe it.
-TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/mindwell_test npm run test:all
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/mindscene_test npm run test:all
 ```
 
 This runs everything, including the website in a real browser (needs Node.js 22+ and Chrome or Edge). The single steps are in
