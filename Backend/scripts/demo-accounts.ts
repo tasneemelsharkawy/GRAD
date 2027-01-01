@@ -40,8 +40,9 @@ await prisma.therapistProfile.upsert({
 
 const patient = await prisma.user.upsert({
   where: { email: "patient@mindscene.test" },
-  create: { email: "patient@mindscene.test", firstName: "Demo", lastName: "Patient", role: "PATIENT", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
-  update: ready,
+  create: { email: "patient@mindscene.test", firstName: "Mona", lastName: "Demo", role: "PATIENT", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
+  // Not "Patient": the AI assistant refuses instructions that contain the patient's name.
+  update: { ...ready, firstName: "Mona", lastName: "Demo" },
 });
 const code = await ensurePatientCode(patient.id);
 await prisma.patientProfile.update({ where: { userId: patient.id }, data: { shareDataWithTherapist: true } });

@@ -32,7 +32,7 @@ import {
 // AUTH STATUS
 export const getAuthStatus = (req: Request, res: Response) => {
   res.status(200).json({
-    message: "AERIA Auth Module is working",
+    message: "MindScene Auth Module is working",
   });
 };
 
