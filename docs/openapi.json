@@ -19909,6 +19909,9 @@
                "string",
                "null"
               ]
+             },
+             "expiresInSeconds": {
+              "type": "number"
              }
             },
             "required": [
@@ -20155,6 +20158,9 @@
               "string",
               "null"
              ]
+            },
+            "expiresInSeconds": {
+             "type": "number"
             }
            },
            "required": [
@@ -20450,6 +20456,9 @@
               "string",
               "null"
              ]
+            },
+            "expiresInSeconds": {
+             "type": "number"
             }
            },
            "required": [
@@ -20811,6 +20820,9 @@
               "string",
               "null"
              ]
+            },
+            "expiresInSeconds": {
+             "type": "number"
             }
            },
            "required": [

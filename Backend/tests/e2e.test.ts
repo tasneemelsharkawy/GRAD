@@ -111,10 +111,10 @@ test("e2e: the patient withdraws consent, and the therapist's page follows", asy
 });
 
 test("e2e: the assistant suggests, and the therapist approves", async () => {
-  // A stand-in for the model, on this computer like the real one.
+  // A stand-in for the model, on this computer like the real one. It answers both questions at once: what to change, and whether that was asked for.
   const ollama = createServer((req, res) => {
     req.resume();
-    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [] } : { message: { content: JSON.stringify({ kind: "proposal", intent: "harder", changes: [{ parameter: "waterMovement", value: 30 }] }) } }));
+    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [] } : { message: { content: JSON.stringify({ kind: "proposal", intent: "harder", changes: [{ parameter: "waterMovement", value: 30 }], match: "asked_for" }) } }));
   });
   await new Promise<void>((resolve) => { ollama.listen(0, "127.0.0.1", resolve); });
   Object.assign(process.env, { AI_PROVIDER: "ollama", OLLAMA_MODEL: "test:4b", OLLAMA_BASE_URL: `http://127.0.0.1:${(ollama.address() as AddressInfo).port}` });
@@ -123,7 +123,7 @@ test("e2e: the assistant suggests, and the therapist approves", async () => {
     const { id, token } = await live();
     await doc.go(`/therapist/sessions/${id}`); await doc.sees("Don't write the patient's name");
     await doc.type("Instruction for the AI scene assistant", "Make the water a little rougher"); await doc.click("Send");
-    await doc.sees("There is a suggestion"); await doc.sees("Change proposed by the assistant"); await doc.sees("Raises exposure");
+    await doc.sees("There is a suggestion"); await doc.sees("Change proposed by the assistant"); await doc.sees("more seconds"); await doc.sees("Raises exposure");
     assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 0, "nothing is sent before the approval");
     await doc.click("Approve and send"); await doc.sees("Waiting for headset");
     assert.deepEqual(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 1);

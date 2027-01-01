@@ -1,7 +1,7 @@
 # Rules for the AI
 
-**Status: works in development with a local model, impossible to switch on in production.** The evaluation below has not been
-done, and no clinician has agreed. This page says what must be true before that changes. How the
+**Status: works in development with a local model, impossible to switch on in production.** The evaluation below has been
+run but is **not passed** ([AI_EVALUATION.md](AI_EVALUATION.md)), and no clinician has checked its expected answers or agreed. This page says what must be true before that changes. How the
 existing interface works and how a provider is connected is in [AI_ASSISTANT.md](AI_ASSISTANT.md).
 
 The scene suggestions, the recommendations and the report drafts are not AI. They follow fixed rules that anybody can read.

@@ -22,7 +22,8 @@ fetch anything either. Somebody has to notice the loss; until then the key works
 
 ## Replay: something old arrives again
 Each change carries a key that is used once, so a double click or a repeated request makes one change. A change that raises
-the exposure is thrown away after 45 seconds and is never repeated by the server. Every event from the headset has its own
+the exposure is thrown away after 45 seconds and is never repeated by the server; darker, stormier and louder count as raising it. A proposal of the
+assistant can be approved for 60 seconds, and not at all once the patient has stopped or paused. Every event from the headset has its own
 id and is stored once. All time limits use the server's clock, so a wrong clock in the headset can't stretch them. **What
 remains:** changes that make a scene easier have no time limit, on purpose: a late easing is harmless, a lost one is not.
 Somebody who steals a valid key can still send new events in that session until it ends or is blocked.
@@ -117,7 +118,7 @@ administrator, their own password again and a written reason; the person is told
 In production no AI is connected: the code refuses to switch `ai.assistant` on. In development it can use a model on the
 same computer (Ollama); other addresses and cloud models are refused, so nothing leaves the computer. The model gets the
 therapist's instruction, the scene's settings and their allowed ranges, and never private notes, names or codes
-([AI.md](AI.md)). A suggestion changes nothing until the therapist approves it. Instructions with the patient's name, an
+([AI.md](AI.md)). A suggestion changes nothing until the therapist approves it, and it can raise a setting only by a small step. Instructions with the patient's name, an
 email address or a long number are refused. **What remains:** the filter can't recognise a nickname, a misspelt name or a name
 written in another alphabet than in the account; the page asks therapists to leave names out. Instructions that led to a proposal are stored with
 the session.

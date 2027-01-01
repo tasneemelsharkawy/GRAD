@@ -10,7 +10,7 @@ import { JWT_SECRET_VALUE } from "../utils/jwt.js";
 import { hashPairingCode } from "./sessions.routes.js";
 import { recordEvent } from "../services/events.js";
 import { publish } from "../services/sessionHub.js";
-import { cancelWaitingIncreases, takeCommands } from "../services/commands.js";
+import { cancelWaitingIncreases, expireProposals, lockSession, takeCommands } from "../services/commands.js";
 import { audit } from "../services/audit.js";
 import { therapistAway } from "../services/presence.js";
 import { noteRating } from "../services/crisis.js";
@@ -68,6 +68,8 @@ router.post("/connect", connectLimiter, async (req, res) => {
   // The code is single-use: of two headsets that send it together, only one gets in.
   const claimed = await prisma.therapySession.updateMany({ where: { id: session.id, vrPairingCodeHash: hashPairingCode(input.pairingCode) }, data: { vrPairingCodeHash: null } });
   if (!claimed.count) throw new HttpError(401, "This pairing code is not valid or has expired. Ask the therapist for a new code.", "INVALID_PAIRING_CODE");
+  // A proposal was meant for the headset that was there before.
+  for (const id of await prisma.$transaction((tx) => expireProposals(tx, session.id))) publish(session.id, { type: "command.updated", command: { id, status: "EXPIRED" } });
   const updated = await prisma.therapySession.update({
     where: { id: session.id },
     data: { vrPairingCodeHash: null, vrPairingExpiresAt: null, vrStatus: "CONNECTED", vrConnectedAt: now, vrLastSeenAt: now, vrDeviceName: input.deviceName ?? "VR headset", vrClientState: "CONNECTED" },
@@ -188,10 +190,15 @@ router.post("/telemetry", async (req: VrRequest, res) => {
     const dedupeKey = event.eventId ? `id:${event.eventId}` : event.occurredAt ? createHash("sha256").update(JSON.stringify([event.type, event.occurredAt, event.data ?? null])).digest("hex") : undefined;
     let cancelled: string[] = [];
     // After a stop request, earlier permission for higher levels no longer holds: going up must pass the gate again.
+    // The assistant's proposals go too, also when the patient only paused: nobody should approve one by habit now.
+    const paused = event.type === "scene.paused" && event.data?.by === "patient" && !late ? async (tx: Prisma.TransactionClient) => {
+      await lockSession(tx, sessionId);
+      cancelled = await expireProposals(tx, sessionId);
+    } : undefined;
     const stop = event.type === "patient.stop_requested" && !late ? async (tx: Prisma.TransactionClient) => {
       await tx.therapySession.update({ where: { id: sessionId }, data: { authorizedLevel: null } });
-      cancelled = await cancelWaitingIncreases(tx, sessionId);
-    } : undefined;
+      cancelled = [...await cancelWaitingIncreases(tx, sessionId), ...await expireProposals(tx, sessionId)];
+    } : paused;
     const stored = await recordEvent(sessionId, "VR_CLIENT", `vr.${event.type}`, { ...(event.data ?? {}), ...(event.occurredAt ? { occurredAt: correction ? new Date(Date.parse(event.occurredAt) + correction).toISOString() : event.occurredAt } : {}) } as Prisma.InputJsonValue, dedupeKey, stop);
     for (const id of cancelled) publish(sessionId, { type: "command.updated", command: { id, status: "EXPIRED" } });
     // Before duplicates are skipped: the server may have failed after storing the rating. The notice itself is given once.

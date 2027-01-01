@@ -171,6 +171,7 @@ headset's last event, not at the present time.
 ```
 Therapist change (manual) ─────────────────────────▶ APPROVED ─▶ DELIVERED ─▶ APPLIED | FAILED
 AI assistant proposal ─▶ PROPOSED ─▶ therapist approve ─▶ APPROVED …   (reject ─▶ REJECTED)
+No decision in 60 s, patient stops or pauses, headset paired again ─▶ EXPIRED (proposals only)
 No result 12 seconds after the last delivery ─▶ UNCONFIRMED (a late result still counts: APPLIED | FAILED)
 Session ends with commands still open ──────────────────────────────▶ EXPIRED
 ```

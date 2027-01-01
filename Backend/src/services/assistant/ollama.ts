@@ -1,4 +1,5 @@
-import { buildPrompt, readAnswer } from "./prompt.js";
+import { buildPrompt, confirmHarder, readAnswer } from "./prompt.js";
+import type { Prompt } from "./prompt.js";
 import { AssistantUnavailable } from "./types.js";
 import type { AssistantContext, AssistantResult, SceneAssistantProvider } from "./types.js";
 
@@ -28,11 +29,15 @@ export class OllamaProvider implements SceneAssistantProvider {
   }
 
   async interpret(instruction: string, context: AssistantContext): Promise<AssistantResult> {
-    const { system, user, format } = buildPrompt(instruction, context);
-    let content: string | undefined;
+    const signal = AbortSignal.timeout(TIMEOUT_MS); // for both questions together
+    const ask = (prompt: Prompt) => this.chat(prompt, signal);
+    return confirmHarder(readAnswer(await ask(buildPrompt(instruction, context))), instruction, context, ask);
+  }
+
+  private async chat({ system, user, format }: Prompt, signal: AbortSignal): Promise<string | undefined> {
     try {
       const response = await fetch(`${this.baseUrl}/api/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error",
+        method: "POST", headers: { "Content-Type": "application/json" }, signal, redirect: "error",
         body: JSON.stringify({
           model: this.model, stream: false, think: false, format,
           keep_alive: "30m", // loading the model takes longer than answering
@@ -44,11 +49,10 @@ export class OllamaProvider implements SceneAssistantProvider {
         }),
       });
       if (!response.ok) throw new Error(`Ollama answered ${response.status}`);
-      content = ((await response.json()) as { message?: { content?: string } }).message?.content;
+      return ((await response.json()) as { message?: { content?: string } }).message?.content;
     } catch (error) {
       throw new AssistantUnavailable(error instanceof Error ? error.message : "Ollama can't be reached", { cause: error });
     }
-    return readAnswer(content);
   }
 
   async modelVersion() {
