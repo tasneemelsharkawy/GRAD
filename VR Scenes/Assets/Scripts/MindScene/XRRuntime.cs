@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Reports whether a head-mounted display is rendering. Uses only the built-in XR module, so it compiles and

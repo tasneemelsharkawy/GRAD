@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 
-namespace MindWell.Tests
+namespace MindScene.Tests
 {
     /// <summary>
     /// The server refuses a batch that holds a name it doesn't know, and everything else in that batch is lost with it.

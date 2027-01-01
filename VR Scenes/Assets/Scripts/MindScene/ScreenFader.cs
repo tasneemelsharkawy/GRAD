@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Gentle full-view fade and dim, used for every system-initiated change of position (emergency exit, moving
@@ -25,7 +25,7 @@ namespace MindWell
         public static ScreenFader Ensure()
         {
             if (Instance != null) return Instance;
-            var go = new GameObject("MindWell ScreenFader");
+            var go = new GameObject("MindScene ScreenFader");
             return go.AddComponent<ScreenFader>();
         }
 

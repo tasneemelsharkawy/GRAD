@@ -3,7 +3,7 @@ import type { Map as LeafletMap, Marker } from "leaflet";
 import { tr } from "../lib/i18n";
 
 /**
- * Pick the clinic's location inside MindWell: search an address, click the map or drag the pin,
+ * Pick the clinic's location inside MindScene: search an address, click the map or drag the pin,
  * or use the current location. The address text stays editable and is what gets saved.
  * Map data © OpenStreetMap contributors; search and address lookup use OpenStreetMap's Nominatim service.
  * Suggestions while typing come from Photon (also OpenStreetMap data): Nominatim's rules don't allow search-as-you-type.

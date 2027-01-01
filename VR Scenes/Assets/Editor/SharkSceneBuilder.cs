@@ -31,7 +31,7 @@ namespace Aquaphobia.EditorTools
 
         static Material floorMat, wallMat, ceilingMat, tankWall, tankSand, glass, haze, tankSurface, frame;
 
-        [MenuItem("MindWell/Build Shark Scene (squalophobia-sharks)")]
+        [MenuItem("MindScene/Build Shark Scene (squalophobia-sharks)")]
         public static void BuildFromMenu()
         {
             if (EditorApplication.isPlaying)
@@ -93,7 +93,7 @@ namespace Aquaphobia.EditorTools
             if (!list.Any(s => s.path == ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = list.ToArray();
             AssetDatabase.SaveAssets();
-            Debug.Log("MindWell: shark scene built at " + ScenePath);
+            Debug.Log("MindScene: shark scene built at " + ScenePath);
         }
 
         // ------------------------------------------------------------------ materials

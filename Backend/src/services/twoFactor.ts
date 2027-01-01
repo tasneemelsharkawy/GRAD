@@ -24,6 +24,7 @@ const STEP_SECONDS = 30;
 const RECOVERY_CODES = 10;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; // base32
 // With a key of its own, the sign-in secret can be changed without locking everybody out of two-step sign-in.
+// "mindwell" (the old project name) must stay: with another word, nothing encrypted so far can be read.
 const key = Buffer.from(hkdfSync("sha256", process.env.TWO_FACTOR_KEY || JWT_SECRET_VALUE, "mindwell", "two-factor", 32));
 
 function encrypt(text: string) {
@@ -79,7 +80,7 @@ export async function beginSetup(userId: string, email: string) {
   const secret = Array.from({ length: 32 }, () => ALPHABET[randomInt(32)]).join(""); // 160 bits
   const { count } = await prisma.user.updateMany({ where: { id: userId, totpEnabledAt: null }, data: { totpSecret: encrypt(secret), totpLastStep: null } });
   if (!count) return null;
-  return { secret, uri: `otpauth://totp/${encodeURIComponent(`MindWell:${email}`)}?secret=${secret}&issuer=MindWell` };
+  return { secret, uri: `otpauth://totp/${encodeURIComponent(`MindScene:${email}`)}?secret=${secret}&issuer=MindScene` };
 }
 
 export async function finishSetup(userId: string, code: string) {

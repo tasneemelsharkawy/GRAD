@@ -74,7 +74,7 @@ therapist.post("/patients/requests", requireVerifiedTherapist, requireValidLicen
     ? await prisma.therapistPatientLink.update({ where: { id: existing.id }, data: { status: "PENDING", requestedAt: new Date(), respondedAt: null, endedAt: null } })
     : await prisma.therapistPatientLink.create({ data: { therapistId: req.user!.sub, patientId: profile.userId } });
   const me = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.sub }, select: { firstName: true, lastName: true } });
-  await notify(profile.userId, "access.requested", "New access request", `Dr. ${fullName(me)} asked to access your MindWell data.`, "/patient/therapists", { name: fullName(me) });
+  await notify(profile.userId, "access.requested", "New access request", `Dr. ${fullName(me)} asked to access your MindScene data.`, "/patient/therapists", { name: fullName(me) });
   await audit(prisma, actorOf(req), { action: "access.requested", entityType: "TherapistPatientLink", entityId: link.id, patientId: profile.userId });
   res.status(201).json({ link: { linkId: link.id, status: link.status, patientCode, requestedAt: link.requestedAt } });
 });
@@ -132,7 +132,7 @@ therapist.delete("/patients/:patientId", async (req: AuthRequest, res) => {
   await audit(prisma, actorOf(req), { action: "access.ended", entityType: "TherapistPatientLink", entityId: link.id, patientId });
   if (running) {
     const me = await prisma.user.findUniqueOrThrow({ where: { id: link.therapistId }, select: { firstName: true, lastName: true } });
-    await notify(patientId, "session.access_ended", "Session ended", `Your session ended because ${fullName(me)} is no longer your therapist on MindWell.`, "/patient/sessions", { name: fullName(me) });
+    await notify(patientId, "session.access_ended", "Session ended", `Your session ended because ${fullName(me)} is no longer your therapist on MindScene.`, "/patient/sessions", { name: fullName(me) });
   }
   // The page tells the therapist when the headset didn't answer: then only somebody in the room can end the scene.
   res.json({ message: "Patient removed from your list", sessionEnded: running > 0, headsetSilent });

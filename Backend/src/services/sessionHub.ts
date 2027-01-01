@@ -27,7 +27,7 @@ export type HubMessage =
   | { type: "access.revoked" }
   | { type: "hub.resync" };
 
-const CHANNEL = "mindwell_session";
+const CHANNEL = "mindscene_session";
 const MAX_NOTIFY_BYTES = 7900; // PostgreSQL limits a notification to 8000 bytes
 const subscribers = new Map<string, Set<Response>>();
 
@@ -76,7 +76,7 @@ export function startSessionHub(): Promise<void> {
 
 async function connect() {
   const connectionString = process.env.MESSAGING_DATABASE_URL || process.env.DATABASE_URL;
-  const next = new pg.Client({ connectionString, keepAlive: true, application_name: "mindwell-messaging" });
+  const next = new pg.Client({ connectionString, keepAlive: true, application_name: "mindscene-messaging" });
   client = next;
   next.on("error", (error) => lost(next, error));
   next.on("end", () => lost(next));

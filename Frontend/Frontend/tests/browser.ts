@@ -13,7 +13,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function openBrowser() {
   const program = PLACES.find((p) => p && existsSync(p));
   if (!program) throw new Error("No Chrome or Edge found. Install one or set CHROME_PATH.");
-  const profile = mkdtempSync(path.join(tmpdir(), "mindwell-browser-"));
+  const profile = mkdtempSync(path.join(tmpdir(), "mindscene-browser-"));
   const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--lang=en-GB", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise<string>((resolve, reject) => {
     let text = "";

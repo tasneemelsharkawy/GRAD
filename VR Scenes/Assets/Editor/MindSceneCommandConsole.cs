@@ -1,16 +1,16 @@
 using System.Collections.Generic;
-using MindWell;
+using MindScene;
 using UnityEditor;
 using UnityEngine;
 
 namespace Aquaphobia.EditorTools
 {
     /// <summary>
-    /// Play Mode test console for MindWell. Sends setting changes exactly as the therapist dashboard does (catalog
+    /// Play Mode test console for MindScene. Sends setting changes exactly as the therapist dashboard does (catalog
     /// keys, validated by the scene, applied all-or-nothing, with every safety rule), plus session actions, and
     /// shows the actual scene state and link status. Use it to test stages and rules without the website.
     /// </summary>
-    public class MindWellCommandConsole : EditorWindow
+    public class MindSceneCommandConsole : EditorWindow
     {
         string changesJson = "{\"exposureStage\": 6, \"waterClarity\": 70}";
         bool simulateStale;
@@ -19,8 +19,8 @@ namespace Aquaphobia.EditorTools
         Vector2 scroll;
         float nextRepaint;
 
-        [MenuItem("MindWell/Command Console", priority = 10)]
-        static void Open() => GetWindow<MindWellCommandConsole>("MindWell Console");
+        [MenuItem("MindScene/Command Console", priority = 10)]
+        static void Open() => GetWindow<MindSceneCommandConsole>("MindScene Console");
 
         void Update()
         {

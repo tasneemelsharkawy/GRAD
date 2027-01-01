@@ -1,4 +1,4 @@
-/* MindWell auth pages — Figma styling with content-driven height and natural scrolling. */
+/* MindScene auth pages — Figma styling with content-driven height and natural scrolling. */
 .mw-auth-page{
   position:relative;display:flex;flex-direction:column;min-height:100svh;overflow-x:clip;overflow-y:visible;
   color:#faf7ff;background:linear-gradient(180deg,#080b27 0%,#17113b 50%,#080a20 100%);

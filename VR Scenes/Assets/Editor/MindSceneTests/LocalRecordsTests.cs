@@ -2,14 +2,14 @@ using System;
 using System.IO;
 using NUnit.Framework;
 
-namespace MindWell.Tests
+namespace MindScene.Tests
 {
     /// <summary>Session files from earlier versions go after seven days, and nothing else is touched.</summary>
     public class LocalRecordsTests
     {
         string root;
 
-        [SetUp] public void Create() { root = Path.Combine(Path.GetTempPath(), "mindwell-records-" + Guid.NewGuid().ToString("N")); }
+        [SetUp] public void Create() { root = Path.Combine(Path.GetTempPath(), "mindscene-records-" + Guid.NewGuid().ToString("N")); }
         [TearDown] public void Remove() { if (Directory.Exists(root)) Directory.Delete(root, true); }
 
         string Make(string folder, string name, double ageDays)

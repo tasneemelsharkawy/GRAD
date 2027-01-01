@@ -66,7 +66,7 @@ namespace Aquaphobia
         /// <summary>Horizontal speed in metres per second (used by the audio director for footsteps and water movement).</summary>
         public float HorizontalSpeed => horizontalVelocity.magnitude;
         /// <summary>True while a headset is rendering (head tracking replaces mouse look).</summary>
-        public bool XRMode => MindWell.XRRuntime.IsActive;
+        public bool XRMode => MindScene.XRRuntime.IsActive;
         /// <summary>Sitting at the pool edge: lower eye height (set by the exposure stage, never by the system mid-walk).</summary>
         public bool SittingPose { get; private set; }
         /// <summary>VR only: the head has leaned past a limit the body may not cross. Used to dim the view.</summary>
@@ -316,16 +316,16 @@ namespace Aquaphobia
                 {
                     UIManager.Instance.ShowToast("You are floating, holding the float. Your head stays above the water. " +
                                                  "Move back toward the steps whenever you like to stand again.", 7f);
-                    MindWell.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
+                    MindScene.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
                         { { "kind", "floating_deep" }, { "depth", System.Math.Round(CurrentDepth, 2) } });
-                    MindWell.Haptics.Pulse(0.25f, 0.2f);
+                    MindScene.Haptics.Pulse(0.25f, 0.2f);
                 }
                 else
                 {
                     string dive = XRMode ? "the right grip" : "Q";
                     UIManager.Instance.ShowToast($"Deep water. Your head rests above the surface. Hold {dive} to dive under; " +
                                                  "let go and you come back up. Nothing can go wrong under the water.", 8f);
-                    MindWell.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
+                    MindScene.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
                         { { "kind", "swimming_deep" }, { "depth", System.Math.Round(CurrentDepth, 2) } });
                 }
             }
@@ -422,9 +422,9 @@ namespace Aquaphobia
             if (under != eyesUnder)
             {
                 eyesUnder = under;
-                MindWell.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
+                MindScene.Telemetry.Send("patient.interaction", new System.Collections.Generic.Dictionary<string, object>
                     { { "kind", under ? "went_under" : "surfaced" }, { "depth", System.Math.Round(CurrentDepth, 2) } });
-                if (under) MindWell.Haptics.Pulse(0.3f, 0.15f);
+                if (under) MindScene.Haptics.Pulse(0.3f, 0.15f);
             }
         }
 

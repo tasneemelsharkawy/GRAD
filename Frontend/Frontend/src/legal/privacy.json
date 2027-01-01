@@ -1,7 +1,7 @@
 {
   "en": {
     "title": "Privacy Policy",
-    "intro": "This policy explains what MindWell stores about you, why, who can see it, and what you can ask us to do with it.",
+    "intro": "This policy explains what MindScene stores about you, why, who can see it, and what you can ask us to do with it.",
     "sections": [
       { "id": "who", "title": "1. Who is responsible", "body": [
         "[Legal name of the clinic or company], [address], is responsible for your data. Licence from the Personal Data Protection Centre: [number].",
@@ -16,7 +16,7 @@
         "About therapists:",
         ["Your title, licence number, the last day of your licence and your clinic address, and your supervisor's name and licence number if you have one.", "Your licence and a photo of your national ID, to check who you are and that you may practise."],
         "For security: when somebody signs in, who opened or changed a record, and the internet address (IP) used.",
-        "MindWell doesn't record your voice or video."
+        "MindScene doesn't record your voice or video."
       ] },
       { "id": "why", "title": "3. Why we use it", "body": [
         ["To let your therapist plan, guide and review your sessions.", "For your safety: after a very high distress rating we show you where to find help and tell your therapist.", "To run your account and send you the emails it needs.", "To check that therapists are qualified.", "To find misuse and mistakes."],
@@ -32,7 +32,7 @@
         "[For the lawyer: some of these companies are outside Egypt. Name the countries and the permits for sending data there.]"
       ] },
       { "id": "decisions", "title": "6. No decisions by a computer", "body": [
-        "MindWell suggests next steps from fixed rules, for example whether a level went well. A therapist decides about every step. No artificial intelligence is used with patients."
+        "MindScene suggests next steps from fixed rules, for example whether a level went well. A therapist decides about every step. No artificial intelligence is used with patients."
       ] },
       { "id": "how-long", "title": "7. How long we keep it", "body": [
         ["Detailed headset data: 365 days after the session.", "Notifications: 180 days.", "The security log: 6 years.", "Sessions, results, notes and reports: [period to be set]. Until then they are not deleted automatically.", "Backups: usually up to 14 days longer than the data itself."],
@@ -44,17 +44,17 @@
       { "id": "rights", "title": "9. Your rights", "body": [
         "You can ask us to:",
         ["tell you what we store about you, and give you a copy", "correct something that is wrong", "delete your data or limit how we use it", "stop a use you object to"],
-        "You can take back your consent at any time, without giving a reason. During a session, use “Withdraw consent and stop”: this ends that session. To take back your consent to all use of your health data, send us a request. We then stop using it, so sessions with MindWell can't continue. What happened before stays lawful.",
+        "You can take back your consent at any time, without giving a reason. During a session, use “Withdraw consent and stop”: this ends that session. To take back your consent to all use of your health data, send us a request. We then stop using it, so sessions with MindScene can't continue. What happened before stays lawful.",
         "Patients find this under Settings, “Your data”. You can download a copy yourself at any time, except for what your therapist wrote about you. For that, and for everything else, send a request there: a person reads it and answers within 6 working days. Therapists, and people who can't sign in, write to us on the Support page, topic “Privacy”. We then check that it is really you. Some records may have to be kept by law. If so, we will tell you which and why.",
           "When we delete a patient's data, the account, sessions, results, notes and reports are gone. What stays is the security log, which has a number instead of your name, the request itself with your patient code, and the backups until they are replaced.",
         "If you are not satisfied, you can complain to the Personal Data Protection Centre in Egypt."
       ] },
       { "id": "children", "title": "10. Children", "body": [
-        "MindWell is only for people aged 18 or over. When you sign up we ask for your date of birth, and we don't create an account for anybody younger.",
+        "MindScene is only for people aged 18 or over. When you sign up we ask for your date of birth, and we don't create an account for anybody younger.",
         "[For the lawyer: confirm the age, and how a guardian gives consent.]"
       ] },
       { "id": "cookies", "title": "11. Cookies", "body": [
-        "MindWell uses one cookie, which keeps you signed in. Your browser also remembers your language, light or dark colours, and your sign-up answers until you finish or close the tab. There are no advertising or tracking cookies."
+        "MindScene uses one cookie, which keeps you signed in. Your browser also remembers your language, light or dark colours, and your sign-up answers until you finish or close the tab. There are no advertising or tracking cookies."
       ] },
       { "id": "changes", "title": "12. Changes", "body": [
         "When this policy changes in a way that matters, we ask you to read it and agree again."
@@ -63,7 +63,7 @@
   },
   "ar": {
     "title": "سياسة الخصوصية",
-    "intro": "توضح هذه السياسة ما يحفظه MindWell عنك، ولماذا، ومن يمكنه الاطلاع عليه، وما يمكنك أن تطلب منا فعله ببياناتك.",
+    "intro": "توضح هذه السياسة ما يحفظه MindScene عنك، ولماذا، ومن يمكنه الاطلاع عليه، وما يمكنك أن تطلب منا فعله ببياناتك.",
     "sections": [
       { "id": "who", "title": "1. من المسؤول عن بياناتك", "body": [
         "المسؤول عن بياناتك هو [الاسم القانوني للعيادة أو الشركة]، [العنوان]. رقم الترخيص من مركز حماية البيانات الشخصية: [الرقم].",
@@ -78,7 +78,7 @@
         "عن المعالجين:",
         ["مسماك المهني ورقم ترخيصك وآخر يوم لسريانه وعنوان عيادتك، واسم مشرفك ورقم ترخيصه إن وُجد.", "ترخيصك وصورة بطاقتك الشخصية، للتحقق من هويتك ومن أنه يحق لك مزاولة المهنة."],
         "لأغراض الأمان: وقت تسجيل الدخول، ومن فتح سجلًا أو عدّله، وعنوان الإنترنت (IP) المستخدم.",
-        "لا يسجل MindWell صوتك ولا صورتك بالفيديو."
+        "لا يسجل MindScene صوتك ولا صورتك بالفيديو."
       ] },
       { "id": "why", "title": "3. لماذا نستخدمها", "body": [
         ["ليتمكن معالجك من تخطيط جلساتك وإرشادك فيها ومراجعتها.", "من أجل سلامتك: بعد تقييم ضيق مرتفع جدًا نوضح لك أين تجد المساعدة ونبلغ معالجك.", "لإدارة حسابك وإرسال الرسائل اللازمة له.", "للتحقق من مؤهلات المعالجين.", "لاكتشاف إساءة الاستخدام والأخطاء."],
@@ -94,7 +94,7 @@
         "[للمحامي: بعض هذه الشركات خارج مصر. تُذكر الدول وتصاريح نقل البيانات إليها.]"
       ] },
       { "id": "decisions", "title": "6. لا قرارات يتخذها الحاسوب", "body": [
-        "يقترح MindWell الخطوات التالية بناءً على قواعد ثابتة، مثل ما إذا كان المستوى قد سار جيدًا. والمعالج هو من يقرر كل خطوة. لا يُستخدم الذكاء الاصطناعي مع المرضى."
+        "يقترح MindScene الخطوات التالية بناءً على قواعد ثابتة، مثل ما إذا كان المستوى قد سار جيدًا. والمعالج هو من يقرر كل خطوة. لا يُستخدم الذكاء الاصطناعي مع المرضى."
       ] },
       { "id": "how-long", "title": "7. مدة الاحتفاظ بها", "body": [
         ["بيانات النظارة التفصيلية: 365 يومًا بعد الجلسة.", "الإشعارات: 180 يومًا.", "سجل الأمان: 6 سنوات.", "الجلسات والنتائج والملاحظات والتقارير: [مدة تُحدَّد لاحقًا]. وحتى ذلك الحين لا تُحذف تلقائيًا.", "النسخ الاحتياطية: عادةً حتى 14 يومًا بعد حذف البيانات نفسها."],
@@ -106,17 +106,17 @@
       { "id": "rights", "title": "9. حقوقك", "body": [
         "يمكنك أن تطلب منا:",
         ["أن نخبرك بما نحفظه عنك ونعطيك نسخة منه", "تصحيح أي معلومة خاطئة", "حذف بياناتك أو تقييد استخدامنا لها", "إيقاف أي استخدام تعترض عليه"],
-        "يمكنك سحب موافقتك في أي وقت دون ذكر سبب. أثناء الجلسة استخدم «سحب الموافقة والتوقف»، وهذا ينهي تلك الجلسة. ولسحب موافقتك على كل استخدام لبياناتك الصحية، أرسل إلينا طلبًا. عندها نتوقف عن استخدامها، ولذلك لا يمكن أن تستمر الجلسات مع MindWell. ويبقى ما تم قبل ذلك قانونيًا.",
+        "يمكنك سحب موافقتك في أي وقت دون ذكر سبب. أثناء الجلسة استخدم «سحب الموافقة والتوقف»، وهذا ينهي تلك الجلسة. ولسحب موافقتك على كل استخدام لبياناتك الصحية، أرسل إلينا طلبًا. عندها نتوقف عن استخدامها، ولذلك لا يمكن أن تستمر الجلسات مع MindScene. ويبقى ما تم قبل ذلك قانونيًا.",
         "يجد المرضى ذلك في الإعدادات، تحت «بياناتك». يمكنك تنزيل نسخة بنفسك في أي وقت، باستثناء ما كتبه معالجك عنك. ولهذا ولأي شيء آخر أرسل طلبًا من هناك: يقرؤه شخص ويرد خلال 6 أيام عمل. أما المعالجون ومن لا يمكنهم تسجيل الدخول فيراسلوننا من صفحة الدعم، موضوع «الخصوصية»، وعندها نتأكد من هوية صاحب الطلب. قد يلزمنا القانون بالاحتفاظ ببعض السجلات، وفي هذه الحالة سنخبرك بها وبالسبب.",
           "عندما نحذف بيانات مريض، يُحذف الحساب والجلسات والنتائج والملاحظات والتقارير. ويبقى سجل الأمان، وفيه رقم بدلًا من اسمك، والطلب نفسه مع رمز المريض، والنسخ الاحتياطية حتى يتم استبدالها.",
         "إذا لم تكن راضيًا، يمكنك تقديم شكوى إلى مركز حماية البيانات الشخصية في مصر."
       ] },
       { "id": "children", "title": "10. الأطفال", "body": [
-        "MindWell مخصص لمن بلغوا 18 عامًا فأكثر. نسألك عن تاريخ ميلادك عند التسجيل، ولا ننشئ حسابًا لمن هم أصغر.",
+        "MindScene مخصص لمن بلغوا 18 عامًا فأكثر. نسألك عن تاريخ ميلادك عند التسجيل، ولا ننشئ حسابًا لمن هم أصغر.",
         "[للمحامي: تأكيد السن، وكيف يعطي ولي الأمر موافقته.]"
       ] },
       { "id": "cookies", "title": "11. ملفات تعريف الارتباط", "body": [
-        "يستخدم MindWell ملف تعريف ارتباط واحدًا يبقيك مسجل الدخول. ويتذكر متصفحك أيضًا لغتك، والألوان الفاتحة أو الداكنة، وإجابات التسجيل حتى تنتهي منه أو تغلق علامة التبويب. لا توجد ملفات للإعلانات أو التتبع."
+        "يستخدم MindScene ملف تعريف ارتباط واحدًا يبقيك مسجل الدخول. ويتذكر متصفحك أيضًا لغتك، والألوان الفاتحة أو الداكنة، وإجابات التسجيل حتى تنتهي منه أو تغلق علامة التبويب. لا توجد ملفات للإعلانات أو التتبع."
       ] },
       { "id": "changes", "title": "12. التغييرات", "body": [
         "عندما تتغير هذه السياسة تغييرًا مهمًا، نطلب منك قراءتها والموافقة عليها من جديد."

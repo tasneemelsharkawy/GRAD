@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using MindWell;
+using MindScene;
 using UnityEngine;
 
 namespace Aquaphobia
@@ -41,8 +41,8 @@ namespace Aquaphobia
     }
 
     /// <summary>
-    /// Connects the Aquaphobia scene to MindWell: the dashboard's settings (ITherapyEnvironment) and session control
-    /// (ISessionHost). Added automatically by AquaphobiaMindWellSetup when an EnvironmentManager is present.
+    /// Connects the Aquaphobia scene to MindScene: the dashboard's settings (ITherapyEnvironment) and session control
+    /// (ISessionHost). Added automatically by AquaphobiaMindSceneSetup when an EnvironmentManager is present.
     ///
     /// Patient-first rules implemented here:
     ///  - The scene starts at stage 1 (watching from a distance) unless startAtStageOne is turned off.

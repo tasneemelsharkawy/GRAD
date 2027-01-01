@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Aquaphobia;
 using NUnit.Framework;
 
-namespace MindWell.Tests
+namespace MindScene.Tests
 {
     /// <summary>
     /// The promise every therapy scene makes to the website (ITherapyEnvironment), checked for every scene in the catalog.

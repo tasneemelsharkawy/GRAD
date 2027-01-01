@@ -4,8 +4,8 @@
  *
  *   npm run demo:accounts
  *
- *   therapist@mindwell.test  (email confirmed, profile approved)
- *   patient@mindwell.test    (email confirmed, linked to the therapist)
+ *   therapist@mindscene.test  (email confirmed, profile approved)
+ *   patient@mindscene.test    (email confirmed, linked to the therapist)
  *   password for both: Demo1234!
  *
  * Refuses to run in production.
@@ -24,9 +24,12 @@ const passwordHash = await hashPassword(PASSWORD);
 // Resetting the password and status of an existing demo account signs it out everywhere (tokenVersion).
 const ready = { passwordHash, accountStatus: "ACTIVE" as const, emailVerifiedAt: now, tokenVersion: { increment: 1 } };
 
+// The project was called MindWell before: keep the demo accounts that exist already, under their new address.
+for (const who of ["therapist", "patient"]) await prisma.user.updateMany({ where: { email: `${who}@mindwell.test` }, data: { email: `${who}@mindscene.test` } });
+
 const therapist = await prisma.user.upsert({
-  where: { email: "therapist@mindwell.test" },
-  create: { email: "therapist@mindwell.test", firstName: "Demo", lastName: "Therapist", role: "THERAPIST", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
+  where: { email: "therapist@mindscene.test" },
+  create: { email: "therapist@mindscene.test", firstName: "Demo", lastName: "Therapist", role: "THERAPIST", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
   update: ready,
 });
 await prisma.therapistProfile.upsert({
@@ -36,8 +39,8 @@ await prisma.therapistProfile.upsert({
 });
 
 const patient = await prisma.user.upsert({
-  where: { email: "patient@mindwell.test" },
-  create: { email: "patient@mindwell.test", firstName: "Demo", lastName: "Patient", role: "PATIENT", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
+  where: { email: "patient@mindscene.test" },
+  create: { email: "patient@mindscene.test", firstName: "Demo", lastName: "Patient", role: "PATIENT", passwordHash, accountStatus: "ACTIVE", emailVerifiedAt: now },
   update: ready,
 });
 const code = await ensurePatientCode(patient.id);
@@ -53,7 +56,7 @@ await prisma.therapistPatientLink.upsert({
 
 console.log(`
 Demo accounts are ready (password for both: ${PASSWORD})
-  Therapist: therapist@mindwell.test   -> /therapist
-  Patient:   patient@mindwell.test     -> /patient   (code ${code}, linked to the therapist)
+  Therapist: therapist@mindscene.test   -> /therapist
+  Patient:   patient@mindscene.test     -> /patient   (code ${code}, linked to the therapist)
 `);
 await prisma.$disconnect();

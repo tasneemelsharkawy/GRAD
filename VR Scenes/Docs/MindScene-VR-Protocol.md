@@ -1,6 +1,6 @@
-# MindWell VR: how the headset talks to the website
+# MindScene VR: how the headset talks to the website
 
-The Unity app (Meta Quest or desktop) connects to the MindWell website backend (GRAD repository, `Backend/`).
+The Unity app (Meta Quest or desktop) connects to the MindScene website backend (GRAD repository, `Backend/`).
 The contract belongs to the backend: **GRAD `docs/VR_INTEGRATION.md`**. This page covers the Unity side only.
 
 ```
@@ -78,6 +78,6 @@ No physiological data exists in the app. The website shows heart rate as unavail
 
 ## Testing without the website
 
-`MindWell > Command Console` (Play Mode) sends the same setting changes as the website (catalog keys as JSON), with
+`MindScene > Command Console` (Play Mode) sends the same setting changes as the website (catalog keys as JSON), with
 every safety rule. It can also simulate an offline-queued command and the patient's emergency exit, and pair with a
 backend.

@@ -32,7 +32,7 @@ function TakeCopy() {
       const copy = await api("/patient/data/export", { body: { password } });
       const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }));
       const link = document.createElement("a");
-      link.href = url; link.download = `mindwell-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      link.href = url; link.download = `mindscene-my-data-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.append(link); link.click(); link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setDone(true);

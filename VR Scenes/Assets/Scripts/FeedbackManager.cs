@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using MindWell;
+using MindScene;
 using UnityEngine;
 
 namespace Aquaphobia

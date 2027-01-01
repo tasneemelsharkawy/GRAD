@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// What happened in this session: every command, result, safety event and patient action. The last 200 are kept in memory for
@@ -37,7 +37,7 @@ namespace MindWell
                     Directory.CreateDirectory(Folder);
                     FilePath = Path.Combine(Folder, "session-" + Sanitise(SessionId) + ".jsonl");
                 }
-                catch (Exception e) { Debug.LogWarning("MindWell: session log folder unavailable: " + e.Message); }
+                catch (Exception e) { Debug.LogWarning("MindScene: session log folder unavailable: " + e.Message); }
             }
             Event("SessionStarted", SessionId);
         }
@@ -82,7 +82,7 @@ namespace MindWell
             if (string.IsNullOrEmpty(FilePath)) BeginSessionFileOnly();
             if (string.IsNullOrEmpty(FilePath)) return;
             try { File.AppendAllText(FilePath, line + "\n"); }
-            catch (Exception ex) { Debug.LogWarning("MindWell: could not write session log: " + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning("MindScene: could not write session log: " + ex.Message); }
         }
 
         static void BeginSessionFileOnly()

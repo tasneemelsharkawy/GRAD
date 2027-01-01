@@ -15,10 +15,10 @@ Use a **test patient account** and a colleague in the headset. Never a real pati
 2. **Window → General → Test Runner → EditMode → Run All.** Every test must pass.
 3. Set the server address in `mindwell_link.json` (see `VR Scenes/README.md`).
 4. **File → Build Profiles → Android → Build.** Turn on developer mode on the Quest and install the file:
-   `adb install -r MindWell.apk`.
+   `adb install -r MindScene.apk`.
 5. Write down the **build hash**, so that everybody knows which build was tested. It has two parts:
    - the code: `git rev-parse --short HEAD` (there must be no uncommitted changes),
-   - the file: the first 12 characters of `Get-FileHash MindWell.apk` (Windows) or `sha256sum MindWell.apk`.
+   - the file: the first 12 characters of `Get-FileHash MindScene.apk` (Windows) or `sha256sum MindScene.apk`.
 
 A new build needs a new test. An old result says nothing about new code.
 

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Implemented once per therapy scene (Aquaphobia, Acrophobia, Social Anxiety, ...). The router calls it after

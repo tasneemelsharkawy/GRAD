@@ -47,7 +47,7 @@ export default function Nav() {
       <div className="nav__inner">
         <Link className="brand" href="/">
           <img src={logo} width={50} height={42} alt="" />
-          <span>{tr("MindWell")}</span>
+          <span>{tr("MindScene")}</span>
         </Link>
         <nav className="nav__links" aria-label={tr("Main")}>
           {SECTIONS.map(({ id, label }) => (

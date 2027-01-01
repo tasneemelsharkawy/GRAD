@@ -5,7 +5,7 @@ namespace Aquaphobia
     /// <summary>
     /// The patient's emergency exit: hold Esc, or the left controller's menu button, for one second.
     /// (A short press still just pauses.) Runs entirely on the headset and does not depend on the network, the
-    /// therapist dashboard or any command validation. Added automatically by MindWell.MindWellBootstrap.
+    /// therapist dashboard or any command validation. Added automatically by MindScene.MindSceneBootstrap.
     /// </summary>
     public class EmergencyExit : MonoBehaviour
     {
@@ -34,7 +34,7 @@ namespace Aquaphobia
             if (held >= holdSeconds)
             {
                 firedThisHold = true;
-                var router = MindWell.SessionCommandRouter.Instance;
+                var router = MindScene.SessionCommandRouter.Instance;
                 if (router == null || !router.PatientEmergencyExit())
                     ui.PauseForEmergency("You have left the exercise. You are safe. Take your time.");
             }

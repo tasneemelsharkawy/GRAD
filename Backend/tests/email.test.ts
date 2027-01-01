@@ -43,7 +43,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => { smtp.listen(0, "127.0.0.1", () => resolve()); });
   process.env.SMTP_URL = `smtp://127.0.0.1:${(smtp.address() as AddressInfo).port}`;
-  process.env.MAIL_FROM = "MindWell <no-reply@example.com>";
+  process.env.MAIL_FROM = "MindScene <no-reply@example.com>";
 });
 after(async () => { delete process.env.SMTP_URL; for (const s of sockets) s.destroy(); smtp.close(); await tearDown(); });
 

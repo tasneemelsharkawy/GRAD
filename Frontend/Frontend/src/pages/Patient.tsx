@@ -52,7 +52,7 @@ function Dashboard({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="home">
       <div className="th-wide">
-        <Heading kicker={tr("YOUR DASHBOARD")} title={tr("Welcome, {0}", [user.firstName])}>{tr("Your sessions are planned and guided by your therapist. MindWell doesn't diagnose or treat on its own.")}</Heading>
+        <Heading kicker={tr("YOUR DASHBOARD")} title={tr("Welcome, {0}", [user.firstName])}>{tr("Your sessions are planned and guided by your therapist. MindScene doesn't diagnose or treat on its own.")}</Heading>
         <CrisisHelp />
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
@@ -95,7 +95,7 @@ function Dashboard({ user }: { user: SessionUser }) {
                 </section>
                 <section className="th-panel th-panel--auto" aria-labelledby="therapists-title">
                   <div className="th-panel-head"><h2 id="therapists-title">{tr("Your therapists")}</h2><Link className="th-chip" href="/patient/therapists">{tr("Manage")}</Link></div>
-                  <p className="th-muted">{data.activeTherapists ? tr("Therapists with access to your MindWell data: {0}", [data.activeTherapists]) : tr("No therapist has access to your data yet.")}</p>
+                  <p className="th-muted">{data.activeTherapists ? tr("Therapists with access to your MindScene data: {0}", [data.activeTherapists]) : tr("No therapist has access to your data yet.")}</p>
                 </section>
                 {data.recent.length > 0 && (
                   <section className="th-panel th-panel--auto" aria-labelledby="recent-title">
@@ -171,7 +171,7 @@ function SessionDetail({ user, sessionId }: { user: SessionUser; sessionId: stri
               </section>
             )}
             {s.status === "COMPLETED" && s.endReason === "CONSENT_WITHDRAWN" && <Notice kind="info">{tr("You withdrew your consent, so this session ended early.")}</Notice>}
-            {s.status === "COMPLETED" && s.endReason === "ACCESS_ENDED" && <Notice kind="info">{tr("This session ended early because your therapist is no longer available to you on MindWell.")}</Notice>}
+            {s.status === "COMPLETED" && s.endReason === "ACCESS_ENDED" && <Notice kind="info">{tr("This session ended early because your therapist is no longer available to you on MindScene.")}</Notice>}
             {s.status === "COMPLETED" && (summary ? (
               <section className="th-card">
                 <h2 className="th-section-label">{tr("HOW IT WENT")}</h2>
@@ -263,7 +263,7 @@ function Therapists({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="therapists">
       <div className="th-narrow th-narrow--wide">
-        <Heading kicker={tr("YOUR PRIVACY")} title={tr("Your therapists")}>{tr("You choose which therapists can see your MindWell data. You can remove access at any time.")}</Heading>
+        <Heading kicker={tr("YOUR PRIVACY")} title={tr("Your therapists")}>{tr("You choose which therapists can see your MindScene data. You can remove access at any time.")}</Heading>
         {loading && <Loading />}
         {error && <ErrorState error={error} onRetry={reload} />}
         <Notice kind="error">{actionError}</Notice>
@@ -338,7 +338,7 @@ function Profile({ user }: { user: SessionUser }) {
             <label className="th-field"><span>{tr("Gender")}</span><select className="th-select" value={form.gender} onChange={(e) => set({ gender: e.target.value })}><option value="">{tr("Not specified")}</option><option value="Male">{tr("Male")}</option><option value="Female">{tr("Female")}</option></select></label>
             <label className="th-field"><span>{tr("Date of birth")}</span><input type="date" value={form.dateOfBirth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ dateOfBirth: e.target.value })} /></label>
           </div>
-          <fieldset className="th-fieldset"><legend>{tr("What brings you to MindWell?")}</legend>
+          <fieldset className="th-fieldset"><legend>{tr("What brings you to MindScene?")}</legend>
             {["Phobias", "Anxiety", "Other"].map((v) => (
               <label key={v} className="th-check-row th-check-row--compact"><input type="checkbox" checked={form.supportPreferences.includes(v)} onChange={(e) => set({ supportPreferences: e.target.checked ? [...form.supportPreferences, v] : form.supportPreferences.filter((x) => x !== v) })} /><span><strong>{tr(v)}</strong></span></label>
             ))}
@@ -365,7 +365,7 @@ function Settings({ user }: { user: SessionUser }) {
   return (
     <Shell user={user} tab="settings">
       <div className="th-wide th-settings">
-        <Heading kicker={tr("YOUR MINDWELL")} title={tr("Settings")}>{tr("Manage your account and app preferences.")}</Heading>
+        <Heading kicker={tr("YOUR MINDSCENE")} title={tr("Settings")}>{tr("Manage your account and app preferences.")}</Heading>
         <div className="th-settings-grid">
           <div>
             <section><h2 className="th-section-label">{tr("ACCOUNT")}</h2><ul className="th-settings-list">

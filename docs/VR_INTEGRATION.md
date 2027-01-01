@@ -7,7 +7,7 @@ Status: **built, not yet tested on a real headset.** The Unity app has the link 
 ## Architecture
 
 ```
-Patient wearing headset → Unity VR app ──HTTPS──▶ MindWell backend ──SSE──▶ Therapist's session page
+Patient wearing headset → Unity VR app ──HTTPS──▶ MindScene backend ──SSE──▶ Therapist's session page
                                        ◀── approved scene commands ──┘
 ```
 
@@ -32,7 +32,7 @@ To add a scene, add an entry there (the server syncs the `Scene` table at start)
 1. The therapist opens the session and selects **Create pairing code** → `POST /api/sessions/:id/vr/pairing`.
    The backend stores only a SHA-256 hash of the 6-character code; it expires after 10 minutes and works once.
    VR status becomes `WAITING`.
-2. The patient's headset runs the MindWell VR app, which asks for the code and calls `POST /api/vr/connect`.
+2. The patient's headset runs the MindScene VR app, which asks for the code and calls `POST /api/vr/connect`.
 3. The backend returns a **session-scoped JWT** (audience `mindwell-vr`, 4 h). It cannot access any other API.
    Status becomes `CONNECTED`.
 4. Tokens are revoked when the therapist disconnects or creates a new code, when the session completes or is

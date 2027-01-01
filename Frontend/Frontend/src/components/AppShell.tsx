@@ -80,7 +80,7 @@ export function Shell({ user, tab = "none", children, back, hideNav }: { user: S
         ) : (
           <Link className="th-avatar-link" href={profileHref} aria-label={tr("Your profile")}><Avatar user={user} /></Link>
         )}
-        <Link className="th-brand" href={base}>{tr("MindWell")}</Link>
+        <Link className="th-brand" href={base}>{tr("MindScene")}</Link>
         <div className="th-topbar-right">
           <LanguageToggle /><ThemeToggle compact />
           {user.role === "PATIENT" && user.patientCode && <span className="th-role"><span className="th-role-label">{tr("Your code")}{" "}</span><strong>{user.patientCode}</strong></span>}
@@ -113,7 +113,7 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { er
     if (!this.state.error) return this.props.children;
     return (
       <div className="th-page th-page--no-nav"><div className="th-main"><div className="th-result" role="alert">
-        <span className="th-kicker">{tr("MINDWELL")}</span><h1>{tr("Something went wrong")}</h1><p>{tr("This screen ran into a problem. Reloading usually fixes it.")}</p>
+        <span className="th-kicker">{tr("MINDSCENE")}</span><h1>{tr("Something went wrong")}</h1><p>{tr("This screen ran into a problem. Reloading usually fixes it.")}</p>
         <button type="button" className="th-button th-button--primary" onClick={() => window.location.reload()}>{tr("Reload this page")}</button>
       </div></div></div>
     );
@@ -124,7 +124,7 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { er
 export function RequireRole({ role, children }: { role: Role; children: (user: SessionUser) => ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <FullPageMessage title={tr("Loading…")} />;
-  if (!user) return <FullPageMessage title={tr("Sign in to continue")} cta={{ href: "/sign-in", label: tr("Sign in") }}>{tr("Sign in with your MindWell account to open this page.")}</FullPageMessage>;
+  if (!user) return <FullPageMessage title={tr("Sign in to continue")} cta={{ href: "/sign-in", label: tr("Sign in") }}>{tr("Sign in with your MindScene account to open this page.")}</FullPageMessage>;
   if (user.role !== role) {
     return <FullPageMessage title={tr("This area isn't available for your account")} cta={{ href: homeFor(user.role), label: tr("Go to your dashboard") }}>{tr("You're signed in with this account type: {0}. This page is for: {1}.", [tr(ROLE_LABEL[user.role]), tr(ROLE_LABEL[role])])}</FullPageMessage>;
   }
@@ -196,7 +196,7 @@ export function FullPageMessage({ title, children, cta }: { title: string; child
       <AuthStars />
       <div className="th-floating-toggle"><LanguageToggle /><ThemeToggle compact /></div>
       <div className="th-main"><div className="th-result" role={cta ? undefined : "status"}>
-        <span className="th-kicker">{tr("MINDWELL")}</span><h1>{title}</h1>{children && <p>{children}</p>}
+        <span className="th-kicker">{tr("MINDSCENE")}</span><h1>{title}</h1>{children && <p>{children}</p>}
         {cta && <Link className="th-button th-button--primary" href={cta.href}>{cta.label}</Link>}
       </div></div>
     </div>

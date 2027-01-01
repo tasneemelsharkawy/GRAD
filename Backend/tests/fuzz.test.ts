@@ -180,7 +180,7 @@ test("broken requests get an error, not a crash", async () => {
     ["POST", "/api/sessions", { Cookie: u.doc.cookie, "Content-Type": "text/plain" }, "hello"], ["POST", "/api/sessions", { Cookie: u.doc.cookie }],
     ["POST", "/api/sessions", JSON_TYPE, `{"__proto__":{"role":"ADMIN"},"constructor":{"prototype":{"x":1}}}`], ["POST", "/api/contact", JSON_TYPE, `"${"x".repeat(200_000)}"`],
     ["GET", "/api/sessions/%E0%A4%A", JSON_TYPE], ["GET", "/api/scenes/%00", JSON_TYPE], ["GET", "/api/scenes/%", JSON_TYPE], ["GET", "//api//sessions", JSON_TYPE], ["GET", "/api/sessions?limit[]=1&limit[x]=2", JSON_TYPE],
-    ["GET", "/api/sessions", { Cookie: "mindwell_session=%E0%A4%A; ;;=;a" }], ["GET", "/api/sessions", { Cookie: "x=".repeat(3000) }], ["GET", "/api/vr/session", { Authorization: "Bearer" }], ["GET", "/api/vr/session", { Authorization: "Bearer a.b.c" }],
+    ["GET", "/api/sessions", { Cookie: "mindscene_session=%E0%A4%A; ;;=;a" }], ["GET", "/api/sessions", { Cookie: "x=".repeat(3000) }], ["GET", "/api/vr/session", { Authorization: "Bearer" }], ["GET", "/api/vr/session", { Authorization: "Bearer a.b.c" }],
     ["PATCH", "/api/auth/login", JSON_TYPE, "{}"], ["OPTIONS", "/api/sessions", { Origin: "https://evil.example" }], ["HEAD", "/api/sessions", JSON_TYPE],
   ];
   const wrong: string[] = [];

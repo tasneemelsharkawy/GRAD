@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Session events for the therapist dashboard. Every event is written to the local session log first, then

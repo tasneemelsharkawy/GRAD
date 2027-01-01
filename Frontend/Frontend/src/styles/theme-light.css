@@ -1,5 +1,5 @@
 /*
- * MindWell — Light mode and the theme switch.
+ * MindScene — Light mode and the theme switch.
  *
  * Dark is the original design and the default. Light mode is switched on by
  * <html data-theme="light"> (see src/lib/theme.ts and the small script in index.html).
@@ -8,7 +8,7 @@
  * without !important, whichever stylesheet loads first. Only colours, shadows and
  * backgrounds change here: layout, spacing, sizes and fonts stay exactly the same.
  *
- * Palette (soft lavender daylight, based on the MindWell brand purples):
+ * Palette (soft lavender daylight, based on the MindScene brand purples):
  *   background #f7f5fa · cards #ffffff / tinted #f5f1fd · text #26222f · secondary text #5f5a6e
  *   borders #e2dcef · accent text #5b47b8 · brand buttons keep their purple gradients.
  */
@@ -81,7 +81,7 @@
   .mw-header .mw-header-cta { padding: 0 10px; }
   .nav__actions .button--small { padding: 0 10px; }
 }
-/* Very small phones: logo without the word "MindWell" so both buttons fit on one row. */
+/* Very small phones: logo without the word "MindScene" so both buttons fit on one row. */
 @media (max-width: 359px) {
   .brand span, .mw-header .mw-brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

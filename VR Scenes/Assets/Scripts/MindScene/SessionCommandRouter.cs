@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Session control the scene provides to the router (pause, resume, stop, patient check-ins).

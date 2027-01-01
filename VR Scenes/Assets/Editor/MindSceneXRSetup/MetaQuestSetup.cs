@@ -3,17 +3,17 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.Rendering;
-#if MINDWELL_XR_MANAGEMENT
+#if MINDSCENE_XR_MANAGEMENT
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEngine.XR.Management;
 #endif
-#if MINDWELL_OPENXR
+#if MINDSCENE_OPENXR
 using UnityEditor.XR.OpenXR.Features;
 using UnityEngine.XR.OpenXR;
 #endif
 
-namespace MindWell.EditorTools
+namespace MindScene.EditorTools
 {
     /// <summary>
     /// One-click Meta Quest (standalone) configuration: switches to Android, applies Quest player settings, enables
@@ -24,16 +24,16 @@ namespace MindWell.EditorTools
     {
         const string XRSettingsFolder = "Assets/XR";
 
-        [MenuItem("MindWell/Configure Meta Quest Build", priority = 0)]
+        [MenuItem("MindScene/Configure Meta Quest Build", priority = 0)]
         public static void Configure()
         {
-            var log = new StringBuilder("MindWell Meta Quest setup:\n");
+            var log = new StringBuilder("MindScene Meta Quest setup:\n");
 
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             {
                 if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android))
                 {
-                    Debug.LogError("MindWell: could not switch to Android. Install 'Android Build Support' (with OpenJDK and SDK/NDK) in Unity Hub, then run this again.");
+                    Debug.LogError("MindScene: could not switch to Android. Install 'Android Build Support' (with OpenJDK and SDK/NDK) in Unity Hub, then run this again.");
                     return;
                 }
                 log.AppendLine("- Switched the build target to Android.");
@@ -50,7 +50,7 @@ namespace MindWell.EditorTools
             EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
             log.AppendLine("- Player settings: IL2CPP, ARM64, min API 32, Vulkan, linear colour, ASTC textures.");
 
-#if MINDWELL_XR_MANAGEMENT && MINDWELL_OPENXR
+#if MINDSCENE_XR_MANAGEMENT && MINDSCENE_OPENXR
             ConfigureXR(log);
 #else
             log.AppendLine("- XR NOT configured: install 'OpenXR Plugin' (com.unity.xr.openxr) and 'XR Plugin Management' " +
@@ -60,7 +60,7 @@ namespace MindWell.EditorTools
             Debug.Log(log.ToString());
         }
 
-#if MINDWELL_XR_MANAGEMENT && MINDWELL_OPENXR
+#if MINDSCENE_XR_MANAGEMENT && MINDSCENE_OPENXR
         static void ConfigureXR(StringBuilder log)
         {
             if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.settingsKey, out XRGeneralSettingsPerBuildTarget perTarget) || perTarget == null)

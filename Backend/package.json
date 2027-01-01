@@ -2,7 +2,7 @@
   "name": "therapy-platform-backend",
   "version": "1.0.0",
   "type": "module",
-  "description": "MindWell API: authentication, patients, therapists, sessions, scenes and the VR/AI integration layer",
+  "description": "MindScene API: authentication, patients, therapists, sessions, scenes and the VR/AI integration layer",
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",

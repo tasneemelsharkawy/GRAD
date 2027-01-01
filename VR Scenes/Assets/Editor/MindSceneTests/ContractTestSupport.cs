@@ -6,7 +6,7 @@ using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-namespace MindWell.Tests
+namespace MindScene.Tests
 {
     /// <summary>
     /// What the website offers (scenes, settings, telemetry names), as exported by the backend into
@@ -15,7 +15,7 @@ namespace MindWell.Tests
     /// </summary>
     static class Contract
     {
-        const string FilePath = "Assets/Editor/MindWellTests/scene-contract.json";
+        const string FilePath = "Assets/Editor/MindSceneTests/scene-contract.json";
         const string SceneFolder = "Assets/Aquaphobia/Scenes/";
 
         static Dictionary<string, object> file;
@@ -55,7 +55,7 @@ namespace MindWell.Tests
             SetStatic(typeof(AquaphobiaSite), "Current", Object.FindAnyObjectByType<AquaphobiaSite>());
             ExposureConfiguration.Active = null;
             var env = Object.FindAnyObjectByType<AquaphobiaEnvironment>();
-            // the component may be added at run time (AquaphobiaMindWellSetup), then the scene has none yet
+            // the component may be added at run time (AquaphobiaMindSceneSetup), then the scene has none yet
             if (env == null) env = new GameObject("Environment under test").AddComponent<AquaphobiaEnvironment>();
             Assert.AreEqual(slug, env.SceneSlug, "The open scene says it implements another catalog scene.");
             return env;

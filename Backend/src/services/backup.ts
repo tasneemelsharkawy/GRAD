@@ -33,6 +33,7 @@ export function settingsFrom(env: NodeJS.ProcessEnv): BackupSettings {
 }
 
 /* ---- encryption: AES-256-GCM, a new nonce per file. The file's name is part of the check, so files can't be swapped. ---- */
+// "mindwell" (the old project name) must stay: with another word, nothing encrypted so far can be read.
 const keyOf = (key: string) => Buffer.from(hkdfSync("sha256", key, "mindwell", "backup", 32));
 async function encryptFile(from: string, to: string, key: string, name: string) {
   const iv = randomBytes(12);
@@ -99,7 +100,7 @@ async function filesIn(directory: string, prefix = ""): Promise<string[]> {
 export const listBackups = async (directory: string) => (existsSync(directory) ? (await readdir(directory)).filter((n) => NAME.test(n)).sort() : []);
 
 async function withWorkFolder<T>(work: (folder: string) => Promise<T>) {
-  const folder = await mkdtemp(path.join(tmpdir(), "mindwell-backup-"));
+  const folder = await mkdtemp(path.join(tmpdir(), "mindscene-backup-"));
   try { return await work(folder); } finally { await rm(folder, { recursive: true, force: true }); } // it held readable records
 }
 
@@ -175,7 +176,7 @@ export async function restoreBackup(s: Pick<BackupSettings, "directory" | "key">
 
 /** Proves that a backup can be restored, without touching the real database: restores it next to it and removes it again. */
 export async function checkBackup(s: BackupSettings, name: string) {
-  const temporary = `mindwell_restore_check_${randomBytes(6).toString("hex")}`;
+  const temporary = `mindscene_restore_check_${randomBytes(6).toString("hex")}`;
   await withClient(s.databaseUrl, (c) => c.query(`CREATE DATABASE ${quoted(temporary)} TEMPLATE template0`));
   try { return await withWorkFolder((folder) => restoreBackup(s, name, { databaseUrl: withDatabase(s.databaseUrl, temporary), uploads: path.join(folder, "uploads") })); }
   finally { await withClient(s.databaseUrl, (c) => c.query(`DROP DATABASE IF EXISTS ${quoted(temporary)} WITH (FORCE)`)); }

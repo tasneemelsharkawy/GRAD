@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using UnityEngine;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Files about a session on this device. A headset keeps none: what the therapist needs goes to the server, and what still
@@ -46,10 +46,10 @@ namespace MindWell
                             File.Delete(path);
                             deleted++;
                         }
-                        catch (Exception e) { Debug.LogWarning("MindWell: could not delete an old session file: " + e.Message); }
+                        catch (Exception e) { Debug.LogWarning("MindScene: could not delete an old session file: " + e.Message); }
                     }
                 }
-                catch (Exception e) { Debug.LogWarning("MindWell: could not look for old session files: " + e.Message); }
+                catch (Exception e) { Debug.LogWarning("MindScene: could not look for old session files: " + e.Message); }
             }
             return deleted;
         }

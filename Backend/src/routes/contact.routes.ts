@@ -7,7 +7,7 @@ import { readCookie, SESSION_COOKIE } from "../lib/cookies.js";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET_VALUE } from "../utils/jwt.js";
 
-// Contact form: messages are stored for the MindWell team (no email delivery is configured).
+// Contact form: messages are stored for the MindScene team (no email delivery is configured).
 const router = Router();
 const limiter = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many messages. Please try again later.", code: "RATE_LIMITED" } });
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace MindWell
+namespace MindScene
 {
     /// <summary>
     /// Session-wide actions handled by SessionCommandRouter for every scene. Scene settings are not actions: the

@@ -20,6 +20,7 @@ const NONCE = 12, TAG = 16;
 
 export const uploadDir = () => path.resolve(process.env.UPLOAD_DIR || "uploads");
 const secret = () => process.env.DOCUMENT_KEY?.trim() || null;
+// "mindwell" (the old project name) must stay: with another word, nothing encrypted so far can be read.
 const keyFrom = (value: string) => Buffer.from(hkdfSync("sha256", value, "mindwell", "documents", 32));
 
 /** Called at the start: a missing or weak key should stop the start, not be noticed after a leak. */

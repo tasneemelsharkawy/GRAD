@@ -1,6 +1,6 @@
 # Scene suggestions
 
-When a therapist plans a session, MindWell suggests one to three scenes and says why. It uses fixed rules, not an AI
+When a therapist plans a session, MindScene suggests one to three scenes and says why. It uses fixed rules, not an AI
 model, and it never plans anything: the therapist uses a suggestion, picks another scene, or marks it "Not suitable".
 
 ## A clinician must review this first

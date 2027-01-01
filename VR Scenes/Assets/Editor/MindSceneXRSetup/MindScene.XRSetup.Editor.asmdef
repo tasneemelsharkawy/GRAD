@@ -1,6 +1,6 @@
 {
-    "name": "MindWell.XRSetup.Editor",
-    "rootNamespace": "MindWell.EditorTools",
+    "name": "MindScene.XRSetup.Editor",
+    "rootNamespace": "MindScene.EditorTools",
     "references": [
         "Unity.XR.Management",
         "Unity.XR.Management.Editor",
@@ -20,12 +20,12 @@
         {
             "name": "com.unity.xr.management",
             "expression": "4.0.0",
-            "define": "MINDWELL_XR_MANAGEMENT"
+            "define": "MINDSCENE_XR_MANAGEMENT"
         },
         {
             "name": "com.unity.xr.openxr",
             "expression": "1.6.0",
-            "define": "MINDWELL_OPENXR"
+            "define": "MINDSCENE_OPENXR"
         }
     ],
     "noEngineReferences": false

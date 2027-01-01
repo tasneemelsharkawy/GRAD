@@ -6,7 +6,7 @@ domain: free for any use, commercial included, no credit required).
 - Source: https://quaternius.itch.io/lowpoly-animated-fish (also https://poly.pizza/m/AyHTK3zUSG)
 - Contents used: `FBX/Shark.fbx`: a rigged mesh (8 bones) with one looping clip, `Armature|Swim`.
 
-**MindWell -> Build Shark Scene** prepares it automatically (Assets/Editor/SharkModelImport.cs): the import
+**MindScene -> Build Shark Scene** prepares it automatically (Assets/Editor/SharkModelImport.cs): the import
 settings, a matte countershaded skin, an Animator controller that loops the swim clip, a prefab at
 `Assets/Aquaphobia/Sharks/SharkModel.prefab`, and the heading that turns its nose to +Z.
 

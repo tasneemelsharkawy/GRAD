@@ -58,3 +58,15 @@ What the AI may do is in [AI.md](AI.md), how to run it in [AI_ASSISTANT.md](AI_A
 2. Keep a branch to one topic. Get `main` again (`git pull origin main`) before you open the pull request.
 3. Run `npm run test:all` ([TESTING.md](TESTING.md)), then open a pull request. Merge only when its check on GitHub is green.
 4. Never commit `.env`, keys or patient data. New settings go into `.env.example`, without their value.
+
+## The old name
+The project was called MindWell until January 2027. The old name stays where data or devices depend on it. Don't rename these:
+
+| Where | What would break |
+|---|---|
+| Applied migrations, `mindwell.audit_retention` | Prisma refuses changed migrations; the retention job could no longer delete old audit entries |
+| The word `"mindwell"` in `hkdfSync` (backups, documents, two-step sign-in) | Nothing encrypted so far could be read |
+| Names of backups (`mindwell-…`) | Older backups would not be found, restored or cleaned up |
+| Token audiences (`mindwell-web`, `mindwell-vr`, …) | Everybody is signed out and running headset sessions are cut off |
+| `mindwell-lang`, `mindwell-theme` in the browser | People lose their language and theme |
+| `mindwell_link.json`, `mindwell_outbox`, `MindWellSessions` on the headset | The server address and waiting events are lost, and old session files are never deleted |

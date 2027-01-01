@@ -1,6 +1,6 @@
 # Threat model
 
-What could go wrong on purpose or by accident, what MindWell does about it, and what remains. It covers the code in this
+What could go wrong on purpose or by accident, what MindScene does about it, and what remains. It covers the code in this
 repository, not the clinic's network, computers or staff.
 
 **What must be protected, in this order:** the safety of the person in the headset, the patient's records, and the trace
@@ -87,7 +87,7 @@ safe as the computer it is on; the page warns about shared computers.
 
 ## A therapist without a valid licence
 Approval needs a licence document and the last day it shows; a degree is not enough. After that day the server refuses new work with
-patients. **What remains:** a forged licence, or one that the authority withdraws in between: MindWell can't ask the authority, so an
+patients. **What remains:** a forged licence, or one that the authority withdraws in between: MindScene can't ask the authority, so an
 administrator has to hear about it and suspend the account. People can also lie about their age when they sign up.
 
 ## A password or key in Git
@@ -109,7 +109,7 @@ delete the backups it can reach, so one copy must be out of its reach.
 
 ## Somebody pretends to have lost their phone
 Resetting two-step sign-in is the way around it, so it is the obvious thing to trick an administrator into. It needs another
-administrator, their own password again and a written reason; the person is told in MindWell and by email, and the audit log keeps it.
+administrator, their own password again and a written reason; the person is told in MindScene and by email, and the audit log keeps it.
 **What remains:** an administrator who doesn't call back on a known number. The steps are in
 [DATA_PROTECTION.md](DATA_PROTECTION.md#signing-in-with-a-second-step).
 

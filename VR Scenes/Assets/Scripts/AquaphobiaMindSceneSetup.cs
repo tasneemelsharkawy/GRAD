@@ -4,12 +4,12 @@ using UnityEngine.SceneManagement;
 namespace Aquaphobia
 {
     /// <summary>
-    /// Adds the MindWell integration to any scene with an EnvironmentManager (AquaticCenter) at
+    /// Adds the MindScene integration to any scene with an EnvironmentManager (AquaticCenter) at
     /// runtime, so the generated scenes do not need to be rebuilt and re-running the scene builder cannot lose it:
     /// AquaphobiaEnvironment (settings and session host), the exposure tracker, patient guide, float, edge seat,
     /// atmosphere, gaze targets, pairing panel, EmergencyExit, and XRPlayerRig on the player.
     /// </summary>
-    public static class AquaphobiaMindWellSetup
+    public static class AquaphobiaMindSceneSetup
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()

@@ -6,7 +6,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
-namespace MindWell
+namespace MindScene
 {
     public enum LinkState
     {
@@ -21,7 +21,7 @@ namespace MindWell
     }
 
     /// <summary>
-    /// Connects the headset to the MindWell website (GRAD backend) using its VR contract, docs/VR_INTEGRATION.md:
+    /// Connects the headset to the MindScene website (GRAD backend) using its VR contract, docs/VR_INTEGRATION.md:
     ///   POST /api/vr/connect   pairing code -> session-scoped token, session plan and scene configuration
     ///   POST /api/vr/heartbeat every few seconds with the app state (LOADING, READY, RUNNING, PAUSED, STOPPED)
     ///   GET  /api/vr/commands  therapist-approved setting changes (delivered once), then
@@ -136,7 +136,7 @@ namespace MindWell
             }
             catch (Exception e)
             {
-                Debug.LogWarning("MindWell: could not read mindwell_link.json: " + e.Message);
+                Debug.LogWarning("MindScene: could not read mindwell_link.json: " + e.Message);
             }
         }
 
@@ -178,7 +178,7 @@ namespace MindWell
             {
                 { "pairingCode", code },
                 { "deviceName", Truncate(SystemInfo.deviceModel, 80) },
-                { "clientVersion", Truncate("mindwell-unity/" + Application.version, 40) }
+                { "clientVersion", Truncate("mindscene-unity/" + Application.version, 40) }
             };
             using (var req = MakeRequest("POST", "/api/vr/connect", MiniJson.Serialize(body), authorised: false))
             {
@@ -578,7 +578,7 @@ namespace MindWell
                 {
                     // 400 = the server rejected the batch (e.g. an unknown type in an older backend): drop it, the
                     // local session log still has every event
-                    if (req.responseCode == 400) Debug.LogWarning("MindWell: telemetry batch rejected: " + req.downloadHandler.text);
+                    if (req.responseCode == 400) Debug.LogWarning("MindScene: telemetry batch rejected: " + req.downloadHandler.text);
                     outbox.Confirm(box, batch);
                     nextFlush = Time.unscaledTime + (box.Count > 0 ? 0.2f : telemetryFlushSeconds);
                 }

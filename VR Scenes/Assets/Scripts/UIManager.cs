@@ -32,7 +32,7 @@ namespace Aquaphobia
 
         public UIState State { get; private set; } = UIState.MainMenu;
 
-        // MindWell hooks: the session guide, exposure tracker and pairing panel build on these
+        // MindScene hooks: the session guide, exposure tracker and pairing panel build on these
         public event System.Action ExperienceStarted;
         /// <summary>Raised with the pause source: patient, therapist or emergency.</summary>
         public event System.Action<string> Paused;
@@ -208,7 +208,7 @@ namespace Aquaphobia
             ShowOnly(null, true);
             if (player != null) player.SetControlEnabled(true);
             SetCursor(true);
-            MindWell.SessionLog.BeginSession();
+            MindScene.SessionLog.BeginSession();
             if (player != null) player.RecalibrateXRHeight();
             ShowToast(player != null && player.XRMode
                 ? "You are in control. The left menu button pauses. Hold it for one second to leave the exercise."
@@ -221,7 +221,7 @@ namespace Aquaphobia
         void PauseWithSource(string source)
         {
             PauseSource = source;
-            if (source == "patient") MindWell.SessionLog.Event("PausedByPatient");
+            if (source == "patient") MindScene.SessionLog.Event("PausedByPatient");
             State = UIState.Paused;
             SetPaused(true);
             if (player != null) player.SetControlEnabled(false);
@@ -235,8 +235,8 @@ namespace Aquaphobia
         /// <summary>Patient-initiated resume: also confirms they choose to continue after an exit.</summary>
         void Resume()
         {
-            if (MindWell.SessionCommandRouter.Instance != null) MindWell.SessionCommandRouter.Instance.PatientChoseToContinue();
-            if (State == UIState.Paused) MindWell.SessionLog.Event("ResumedByPatient");
+            if (MindScene.SessionCommandRouter.Instance != null) MindScene.SessionCommandRouter.Instance.PatientChoseToContinue();
+            if (State == UIState.Paused) MindScene.SessionLog.Event("ResumedByPatient");
             ResumeInternal();
         }
 
@@ -309,7 +309,7 @@ namespace Aquaphobia
                 ShowToast("The planned time for this scenario has been reached. You can keep going or finish whenever you like (Esc).", 10f);
         }
 
-        // ------------------------------------------------------------------ therapist and safety hooks (MindWell)
+        // ------------------------------------------------------------------ therapist and safety hooks (MindScene)
 
         public void PauseFromTherapist()
         {
@@ -364,7 +364,7 @@ namespace Aquaphobia
 
         void FinishSession(string reason)
         {
-            MindWell.SessionLog.Event("SessionFinished", reason);
+            MindScene.SessionLog.Event("SessionFinished", reason);
             SessionFinished?.Invoke(reason);
             if (environment != null) environment.EndScenario();
             if (feedback != null) feedback.EndSession(reason);

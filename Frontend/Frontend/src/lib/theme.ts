@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** Colour themes. Dark is the original MindWell design and the default; light is the matching daytime version. */
+/** Colour themes. Dark is the original MindScene design and the default; light is the matching daytime version. */
 export type Theme = "dark" | "light";
 const STORAGE_KEY = "mindwell-theme";
 const THEME_COLOR: Record<Theme, string> = { dark: "#0b0730", light: "#f7f5fa" };

@@ -23,7 +23,7 @@ namespace Aquaphobia.EditorTools
         const float DefaultDepth = 12f;
         const int IgnoreRaycast = 2;
 
-        [MenuItem("MindWell/Build Deep Sea Scene (thalassophobia-deep-sea)")]
+        [MenuItem("MindScene/Build Deep Sea Scene (thalassophobia-deep-sea)")]
         public static void BuildFromMenu()
         {
             if (EditorApplication.isPlaying)
@@ -86,7 +86,7 @@ namespace Aquaphobia.EditorTools
             if (!list.Any(s => s.path == ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = list.ToArray();
             AssetDatabase.SaveAssets();
-            Debug.Log("MindWell: deep sea scene built at " + ScenePath);
+            Debug.Log("MindScene: deep sea scene built at " + ScenePath);
         }
 
         // ------------------------------------------------------------------ platform
