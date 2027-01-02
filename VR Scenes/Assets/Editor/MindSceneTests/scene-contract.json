@@ -168,6 +168,550 @@
           "min": 0,
           "max": 300,
           "step": 30
+        },
+        {
+          "key": "water.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "water.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "walls.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "ceiling.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "floor.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "lights.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "loungers.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "loungers.color",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "WHITE"
+            },
+            {
+              "value": "GREY"
+            },
+            {
+              "value": "BLACK"
+            },
+            {
+              "value": "RED"
+            },
+            {
+              "value": "ORANGE"
+            },
+            {
+              "value": "YELLOW"
+            },
+            {
+              "value": "GREEN"
+            },
+            {
+              "value": "TURQUOISE"
+            },
+            {
+              "value": "BLUE"
+            },
+            {
+              "value": "PURPLE"
+            },
+            {
+              "value": "PINK"
+            },
+            {
+              "value": "BROWN"
+            },
+            {
+              "value": "BEIGE"
+            }
+          ]
+        },
+        {
+          "key": "loungers.size",
+          "type": "number",
+          "min": 50,
+          "max": 200,
+          "step": 25
+        },
+        {
+          "key": "loungers.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "plants.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "plants.size",
+          "type": "number",
+          "min": 50,
+          "max": 200,
+          "step": 25
+        },
+        {
+          "key": "plants.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "ORIGINAL"
+            },
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "palms.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "lifebuoys.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "ladders.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "handrails.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "divingBoard.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "flags.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "signs.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "lines.visible",
+          "type": "boolean"
+        },
+        {
+          "key": "lifeguardChair.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "lifeguardChair.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "bench.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "bench.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "beachBall.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "beachBall.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            },
+            {
+              "value": "ON_WATER"
+            }
+          ]
+        },
+        {
+          "key": "extraPlants.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "extraPlants.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "extraLoungers.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "extraLoungers.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            }
+          ]
+        },
+        {
+          "key": "extraLifebuoys.count",
+          "type": "number",
+          "min": 0,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "extraLifebuoys.place",
+          "type": "enum",
+          "options": [
+            {
+              "value": "NEAR_PATIENT"
+            },
+            {
+              "value": "LEFT_SIDE"
+            },
+            {
+              "value": "RIGHT_SIDE"
+            },
+            {
+              "value": "FAR_END"
+            },
+            {
+              "value": "ON_WATER"
+            }
+          ]
         }
       ]
     },

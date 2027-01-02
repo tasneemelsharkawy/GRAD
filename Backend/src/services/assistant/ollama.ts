@@ -1,4 +1,4 @@
-import { buildPrompt, confirmHarder, readAnswer } from "./prompt.js";
+import { buildPrompt, confirmHarder, secondLook, readAnswer } from "./prompt.js";
 import type { Prompt } from "./prompt.js";
 import { moodPrompt, readMood } from "./mood.js";
 import { AssistantUnavailable } from "./types.js";
@@ -30,9 +30,10 @@ export class OllamaProvider implements SceneAssistantProvider {
   }
 
   async interpret(instruction: string, context: AssistantContext): Promise<AssistantResult> {
-    const signal = AbortSignal.timeout(TIMEOUT_MS); // for both questions together
+    const signal = AbortSignal.timeout(TIMEOUT_MS); // for all questions together
     const ask = (prompt: Prompt) => this.chat(prompt, signal);
-    return confirmHarder(readAnswer(await ask(buildPrompt(instruction, context))), instruction, context, ask);
+    const answer = await secondLook(readAnswer(await ask(buildPrompt(instruction, context))), instruction, context, ask);
+    return confirmHarder(answer, instruction, context, ask);
   }
 
   async readMood(message: string) {

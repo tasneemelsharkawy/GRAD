@@ -87,6 +87,36 @@ namespace MindScene.Tests
             if (calm.ContainsKey("seaDepth")) Assert.AreEqual(6.0, calm["seaDepth"]);
         }
 
+        // ------------------------------------------------------------------ things in the scene (the indoor pool only)
+
+        ParameterChange[] One(string key, object value) => new[] { new ParameterChange(key, value) };
+
+        [Test]
+        public void EmptyPool_OnlyWhileThePatientStaysOnTheDeck()
+        {
+            if (!SceneObjects.Knows(SceneObjects.WaterVisible)) Assert.Ignore("this scene has no changeable things");
+            env.ApplyChanges(One("exposureStage", 4), false, "therapist");
+            Assert.IsFalse(env.ValidateChanges(One(SceneObjects.WaterVisible, false), false, out _, out string error));
+            Assert.IsNotEmpty(error);
+            env.ApplyChanges(One("exposureStage", 3), false, "therapist");
+            env.ApplyChanges(One(SceneObjects.WaterVisible, false), false, "therapist");
+            Assert.IsFalse(env.ValidateChanges(One("exposureStage", 4), false, out _, out _), "no stage at the water without water");
+            Assert.IsTrue(env.ValidateChanges(One(SceneObjects.WaterVisible, true), false, out bool raises, out _));
+            Assert.IsTrue(raises, "filling the pool again raises the exposure");
+        }
+
+        [Test]
+        public void SafeState_RestoresColoursAndHandholds_ButNeverFillsThePool()
+        {
+            if (!SceneObjects.Knows(SceneObjects.WaterVisible)) Assert.Ignore("this scene has no changeable things");
+            foreach (var c in new[] { One(SceneObjects.WaterVisible, false), One("walls.color", "RED"), One("handrails.visible", false) }) env.ApplyChanges(c, false, "therapist");
+            env.EnterSafeState("emergency_stop");
+            var calm = Contract.Config(env);
+            Assert.AreEqual(false, calm[SceneObjects.WaterVisible]);
+            Assert.AreEqual("ORIGINAL", calm["walls.color"]);
+            Assert.AreEqual(true, calm["handrails.visible"]);
+        }
+
         static string Name(string key) => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.ToCatalog(key) : key;
 
         /// <summary>Applies the settings this scene offers, one at a time, and returns their names.</summary>

@@ -48,6 +48,7 @@ const LOUDER = new Set(["ambientVolume", "waterSoundVolume"]);
  * The options of a setting are listed from the easiest to the hardest.
  */
 export function makesHarder(def: ParameterDefinition, previous: unknown, value: unknown): boolean {
+  if (def.object) return (def.harder ?? []).includes(value as string) && !def.harder!.includes(previous as string);
   if (def.key === "pauseExposure") return previous === true && value === false;
   if (LOUDER.has(def.key)) return Number(value) > Number(previous);
   if (def.type === "enum") return def.options.findIndex((o) => o.value === value) > def.options.findIndex((o) => o.value === previous);

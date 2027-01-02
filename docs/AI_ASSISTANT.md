@@ -11,7 +11,7 @@ answers `503 AI_NOT_CONFIGURED`. How well the model understands the made-up inst
 3. Ask it directly, without website or database: `npm run assistant:try -- "Make the water calmer"`. This also loads the model;
    the first try can take longer than the 20 seconds allowed.
 4. Start the backend, sign in as administrator, open **Administration → Features** and switch on **AI scene assistant**.
-5. As therapist, start a session and connect a headset (or the Unity editor). Write an instruction, then decide under **Adjust the scene**.
+5. As therapist, start a session and connect a headset (or the Unity editor). Write an instruction, then decide in the same chat.
 
 ## How it works
 1. The therapist writes an instruction in the session page, e.g. "Move the patient further away from the pool."
@@ -31,6 +31,9 @@ answers `503 AI_NOT_CONFIGURED`. How well the model understands the made-up inst
    One approval is one small step: a harder change is limited per setting (`LARGEST_STEP`: 1 stage, 1 shark, 2 m, otherwise a
    quarter of the range or one option; weather may go straight to rain), and a proposal makes at most two settings harder. These values
    are the developers' choice. Bigger steps are possible by hand.
+   Things in the scene (below) have no steps; each lists the values that count as harder. The pool can be empty only at stages 1–3.
+   A first answer `NO_SETTING` is checked once more with the list of things alone (`secondLook`), because small models overlook them.
+   An order with Egyptian words is always asked without that list first: with it, the model lost the meaning of those words.
    Everyday Egyptian Arabic (`assistant/egyptian.ts`): the meaning of its words is added to both questions, because the small model knows
    formal Arabic better. Two rules there are firm: an order that names nothing ("زود شوية") and an order to add a thing ("هات مركب")
    can't make the scene harder. Add missing words to that list, raise `PROMPT_VERSION` and run the evaluation.
@@ -51,6 +54,13 @@ Defined per scene in `Backend/src/scenes/catalog.ts` (the same list therapists u
   the edge), `waterClarity`, `waterMovement`, `lighting` (BRIGHT/NORMAL/DIM), `weather` (CLEAR/OVERCAST/RAIN),
   `ambientVolume`, `waterSoundVolume`, `hallEcho`, `poolActivity`, `gazeTargets`, `breathingGuide`, `safetyReminders`,
   `haptics`, `submergedView`, `pauseExposure`, `sudsPromptSeconds`.
+  **Things in this scene** (`Backend/src/scenes/objects.ts`; in Unity `SceneObjects.cs`), only asked for in words, so they aren't
+  listed among the settings: take away or bring back (`water.visible`, loungers, plants, palms, lifebuoys, ladders, handrails, diving
+  board, flags, signs, lines), recolour (`water.color`, walls, ceiling, floor, lights, loungers), resize and move (loungers, plants) and
+  add (`bench.count` with `bench.place`; lifeguard chairs, beach balls, plants, loungers, lifebuoys). They are ordinary parameters
+  with a dot in the key, so approval, expiry, log and the patient's stop work the same. A new look that isn't known to be harder is
+  marked "May raise exposure". The chat lists what was changed, with **Undo** and **Put everything back**. After the patient's
+  stop, colours and handholds go back to normal, and an empty pool stays empty. Other scenes don't have this yet.
 - **Acrophobia · Heights:** `intensity`, `floorLevel` (1–30), `distanceFromEdge` (0.5–5 m), `safetyRail` (on/off),
   `crowdSize`, `ambientVolume`, `gazeTargets`.
 

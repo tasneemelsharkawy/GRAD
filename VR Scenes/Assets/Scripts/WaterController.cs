@@ -386,6 +386,23 @@ namespace Aquaphobia
         /// <summary>The live water material (an instance), for extra surfaces that must look the same (SharedWaterSurface).</summary>
         public Material SurfaceMaterial => mat;
 
+        /// <summary>Another colour for the water, or null for its own (SceneObjects).</summary>
+        public Color? Tint
+        {
+            get => tint;
+            set { if (tint == value) return; tint = value; ApplyVisuals(); }
+        }
+        Color? tint;
+
+        /// <summary>The pool looks empty. Only the picture changes: depth, limits and level stay as they are.</summary>
+        public bool Hidden
+        {
+            get => hidden;
+            // Not "enabled": CaptureReflection switches that itself.
+            set { hidden = value; if (surfaceRenderer != null) surfaceRenderer.forceRenderingOff = value; }
+        }
+        bool hidden;
+
         public void ApplyVisuals()
         {
             if (mat == null) return;
@@ -395,10 +412,12 @@ namespace Aquaphobia
             float ripple = cfg != null ? cfg.rippleStrength : 0.25f;
 
             Color murk = new Color(0.035f, 0.08f, 0.14f, 1f);
-            mat.SetColor("_ShallowColor", Color.Lerp(murk, shallowColor, clarity));
-            mat.SetColor("_DeepColor", Color.Lerp(murk * 0.5f, deepColor, clarity));
-            mat.SetColor("_UnderColor", Color.Lerp(murk * 0.7f, undersideColor, clarity));
+            Color shallow = tint ?? shallowColor, deep = tint.HasValue ? tint.Value * 0.45f : deepColor, under = tint.HasValue ? tint.Value * 0.6f : undersideColor;
+            mat.SetColor("_ShallowColor", Color.Lerp(murk, shallow, clarity));
+            mat.SetColor("_DeepColor", Color.Lerp(murk * 0.5f, deep, clarity));
+            mat.SetColor("_UnderColor", Color.Lerp(murk * 0.7f, under, clarity));
             mat.SetFloat("_Clarity", clarity);
+            mat.SetFloat("_Dye", tint.HasValue ? 1f : 0f);
             mat.SetFloat("_Reflectivity", refl);
             mat.SetFloat("_WaveStrength", ripple);
             mat.SetFloat("_CausticStrength", Mathf.Lerp(0.1f, 1.15f, clarity));

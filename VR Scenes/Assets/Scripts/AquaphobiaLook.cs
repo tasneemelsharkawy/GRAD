@@ -279,7 +279,7 @@ namespace Aquaphobia
         {
             if (causticsMat == null || water == null || waterMat == null) return;
             causticsMat.SetFloat("_WaterLevelY", water.SurfaceY);
-            causticsMat.SetFloat("_CausticStrength", waterMat.GetFloat("_CausticStrength") * Mathf.Clamp(Brightness, 0.4f, 1.3f));
+            causticsMat.SetFloat("_CausticStrength", water.Hidden ? 0f : waterMat.GetFloat("_CausticStrength") * Mathf.Clamp(Brightness, 0.4f, 1.3f));
             causticsMat.SetFloat("_WaveSpeed", waterMat.GetFloat("_WaveSpeed"));
         }
 

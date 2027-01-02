@@ -96,6 +96,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
 }
 
 export function formatValue(def: ParameterDefinition, value: unknown) {
+  if (def.object && def.type === "boolean") return value ? tr("There") : tr("Taken away");
   if (def.type === "boolean") return value ? tr("On") : tr("Off");
   if (def.type === "enum") return tr(def.options.find((o) => o.value === value)?.label ?? String(value));
   return `${value}${def.unit ? ` ${tr(def.unit)}` : ""}`;
@@ -121,6 +122,8 @@ const GROUP_KEYS: [string, string[]][] = [
   ["Light, weather and sound", ["lighting", "weather", "ambientVolume", "waterSoundVolume", "hallEcho", "poolActivity", "beachActivity", "crowdSize"]],
 ];
 const OTHER_GROUP = "Help for the patient and ratings";
+/** Only while the assistant's suggestion about them is being changed: otherwise things are asked for in words. */
+const THINGS_GROUP = "Things in the scene";
 
 /**
  * One choice for the whole mood of the scene. The same values as ApplyIntensityPreset in the VR app's AquaphobiaEnvironment.cs;
@@ -146,11 +149,12 @@ export function SceneConfigEditor({ parameters, value, onChange, disabled, slug,
   const staged = parameters.some((p) => p.key === "exposureStage");
   const isMain = (key: string) => MAIN.has(key) && !(staged && key === "distanceFromEdge");
   // A pause means nothing in a plan.
-  const shown = parameters.filter((p) => live || p.key !== "pauseExposure");
+  const shown = parameters.filter((p) => (live || p.key !== "pauseExposure") && (!p.object || changed.includes(p.key)));
   const main = [...MAIN].flatMap((key) => shown.find((p) => p.key === key && isMain(key)) ?? []);
   const rest = shown.filter((p) => !isMain(p.key));
   const groups = [...GROUP_KEYS.map(([name, keys]) => ({ name, items: rest.filter((p) => keys.includes(p.key)) })),
-    { name: OTHER_GROUP, items: rest.filter((p) => !GROUP_KEYS.some(([, keys]) => keys.includes(p.key))) }].filter((g) => g.items.length);
+    { name: THINGS_GROUP, items: rest.filter((p) => p.object) },
+    { name: OTHER_GROUP, items: rest.filter((p) => !p.object && !GROUP_KEYS.some(([, keys]) => keys.includes(p.key))) }].filter((g) => g.items.length);
 
   const row = (p: ParameterDefinition) => {
     const current = value[p.key] ?? p.default;

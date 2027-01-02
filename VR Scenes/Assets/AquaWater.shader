@@ -14,6 +14,7 @@ Shader "Aquaphobia/AquaWater"
         _ShallowColor ("Shallow Colour", Color) = (0.08, 0.42, 0.55, 1)
         _DeepColor ("Deep Colour", Color) = (0.008, 0.035, 0.09, 1)
         _UnderColor ("Underside Colour", Color) = (0.03, 0.18, 0.26, 1)
+        _Dye ("Dyed Water (0 = natural)", Range(0, 1)) = 0
         _ReflectionTint ("Reflection Tint", Color) = (0, 0, 0, 1)
         [NoScaleOffset] _ReflectionCube ("Reflection Cubemap (legacy, unused)", Cube) = "" {}
         _WaterAlbedo ("Water Albedo", 2D) = "white" {}
@@ -54,6 +55,7 @@ Shader "Aquaphobia/AquaWater"
                 half4 _DeepColor;
                 half4 _UnderColor;
                 half4 _ReflectionTint;
+                half _Dye;
                 float4 _WaterAlbedo_ST;
                 half _AlbedoStrength;
                 float _NormalTiling;
@@ -386,7 +388,9 @@ Shader "Aquaphobia/AquaWater"
 
                 // absorption: red fades first, so deep water looks blue-green. Clarity sets how fast.
                 float absorb = lerp(2.2, 0.32, _Clarity);   // pool water is very clear; murk comes from the colours
-                float3 T = exp(-thickness * absorb * float3(1.0, 0.72, 0.48));
+                // dyed water hides its natural blue: every colour fades alike, and sooner
+                absorb += _Dye * 1.1;
+                float3 T = exp(-thickness * absorb * lerp(float3(1.0, 0.72, 0.48), float3(1.0, 1.0, 1.0), _Dye));
                 half3 tint = lerp(_ShallowColor.rgb, _DeepColor.rgb, saturate(thickness / 4.5));
                 half3 body = refracted * T + tint * (1.0 - T);
                 half3 albedo = SAMPLE_TEXTURE2D(_WaterAlbedo, sampler_WaterAlbedo, IN.uv).rgb;
@@ -397,6 +401,7 @@ Shader "Aquaphobia/AquaWater"
                 float3 R = reflect(-V, N);
                 half perceptualRoughness = (1.0 - _Gloss) * 0.6;
                 half3 env = GlossyEnvironmentReflection(R, IN.positionWS, perceptualRoughness, 1.0h, screenUV) + _ReflectionTint.rgb;
+                env = lerp(env, env * (_ShallowColor.rgb + 0.15), _Dye * 0.8);
                 float NoV = saturate(dot(N, V));
                 float fres = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
                 float weight = saturate(fres * lerp(0.65, 1.35, _Reflectivity));

@@ -9,7 +9,7 @@ const { getAssistantProvider } = await import("../src/services/assistant/index.j
 const { REFUSALS, checkProposal, hasPersonalData, makesHarder, tooBigAStep } = await import("../src/services/assistant/check.js");
 const { expireOldProposals } = await import("../src/services/commands.js");
 const { addsAThing, egyptianWords, namesNothing } = await import("../src/services/assistant/egyptian.js");
-const { buildPrompt, confirmHarder } = await import("../src/services/assistant/prompt.js");
+const { buildPrompt, confirmHarder, readAnswer, secondLook } = await import("../src/services/assistant/prompt.js");
 const { PROMPT_VERSION } = await import("../src/services/assistant/prompt.js");
 const { SCENE_CATALOG, defaultConfig } = await import("../src/scenes/catalog.js");
 
@@ -86,7 +86,36 @@ test("the model sees the scene and the instruction, and nothing about the patien
   await ask(session.id);
   const sent = JSON.stringify(requests[0]);
   for (const secret of [u.pat.id, u.doc.id, session.id, "111111111", "pat@example.com", "patientCode", "notes"]) assert.ok(!sent.includes(secret), secret);
-  assert.deepEqual(Object.keys(JSON.parse(requests[0].messages[1].content)).sort(), ["current", "instruction", "scene", "settings"]);
+  assert.deepEqual(Object.keys(JSON.parse(requests[0].messages[1].content)).sort(), ["colors", "current", "instruction", "now", "scene", "settings", "things"]);
+});
+
+test("things in the scene: taking away, bringing back, colours, adding, undo", async () => {
+  const pool = SCENE_CATALOG[0]!.parameters, now = defaultConfig(pool);
+  const check = (changes: Record<string, unknown>, current = {}, intent: "harder" | "other" = "other") => checkProposal(pool, { ...now, ...current } as never, { intent, changes: Object.entries(changes).map(([parameter, value]) => ({ parameter, value })) as never });
+  assert.deepEqual(check({ "water.visible": false }), { changes: { "water.visible": false } });
+  assert.deepEqual(check({ "walls.color": "BLUE", "bench.count": 2, "bench.place": "FAR_END" }), { changes: { "walls.color": "BLUE", "bench.count": 2, "bench.place": "FAR_END" } });
+  // Nobody sits at, touches or stands in water that isn't there.
+  for (const result of [check({ "water.visible": false }, { exposureStage: 4 }), check({ exposureStage: 4 }, { exposureStage: 3, "water.visible": false }, "harder")]) assert.deepEqual(result, { refusal: { kind: "unsupported", message: REFUSALS.POOL_EMPTY.message } });
+  // Harder only when it was asked for: filling the pool, red things, less to hold on to.
+  for (const [changes, current] of [[{ "water.visible": true }, { "water.visible": false }], [{ "walls.color": "RED" }, {}], [{ "water.color": "GREEN" }, {}], [{ "lifebuoys.visible": false }, {}]] as const) {
+    assert.deepEqual(check(changes, current), { refusal: { kind: "unsupported", message: REFUSALS.HARDER.message } });
+    assert.deepEqual(check(changes, current, "harder"), { changes });
+  }
+  for (const changes of [{ "walls.color": "RAINBOW" }, { "walls.visible": false }, { "bench.count": 9 }, { "water.visible": "no" }]) assert.deepEqual(check(changes), { refusal: { kind: "unsupported", message: REFUSALS.INVALID.message } });
+
+  // "No setting for that" is checked once more with the things alone; other refusals aren't.
+  answer = { kind: "unsupported", reason: "CLINICAL" };
+  await ask(session.id); assert.equal(requests.length, 1);
+  requests = []; answer = { kind: "unsupported", reason: "NO_SETTING" };
+  await ask(session.id); assert.equal(requests.length, 2);
+  assert.ok(requests[1].format.properties.changes.items.properties.parameter.enum.every((key: string) => key.includes(".")));
+
+  answer = propose("other", { "water.visible": false });
+  const { command } = ok(await ask(session.id, "no water"), 201);
+  assert.deepEqual(command.changes.map((c: any) => [c.parameter, c.previous, c.value]), [["water.visible", true, false]]);
+  await prisma.sceneCommand.update({ where: { id: command.id }, data: { status: "EXPIRED" } });
+  const undo = ok(await call("POST", `/api/sessions/${session.id}/commands`, { as: u.doc, body: { changes: { "water.visible": true } } }), 201).command;
+  await prisma.sceneCommand.update({ where: { id: undo.id }, data: { status: "EXPIRED" } });
 });
 
 test("an instruction that identifies the patient is refused before it is sent or stored", async () => {
@@ -129,7 +158,7 @@ test("one approval is one small step: in every scene a proposal can't go from ea
   const at = (def: any, v: unknown) => (def.type === "number" ? Number(v) : def.options.findIndex((o: any) => o.value === v));
   let checked = 0;
   for (const scene of SCENE_CATALOG) for (const def of scene.parameters) {
-    if (def.type === "boolean") continue;
+    if (def.type === "boolean" || def.object) continue; // things have no steps
     const values: (number | string)[] = def.type === "enum" ? def.options.map((o) => o.value) : Array.from({ length: Math.round((def.max - def.min) / def.step) + 1 }, (_, i) => Number((def.min + i * def.step).toFixed(4)));
     for (const from of values) for (const to of values) {
       if (from === to) continue;
@@ -315,7 +344,26 @@ test("Egyptian words are explained to the model, and other instructions are aske
   for (const text of ["Make the water calmer.", "اجعل الماء أهدأ.", "ارفع صوت الماء."]) { assert.deepEqual(egyptianWords(text), []); assert.ok(buildPrompt(text, context).user.endsWith("}")); }
   const spoken = buildPrompt("هدي الميه", context);
   assert.ok(spoken.user.includes("everyday Egyptian Arabic"));
-  assert.equal(spoken.system, buildPrompt("Calmer", context).system, "the part the model keeps in memory stays the same");
+  const sea = { ...(context as object), scene: SCENE_CATALOG.find((s) => s.slug === "aquaphobia-sea")! } as never;
+  assert.equal(buildPrompt("هدي الميه", sea).system, buildPrompt("Calmer", sea).system, "the part the model keeps in memory stays the same");
+});
+
+test("an Egyptian order is asked without the list of things first, and then with it when there is no setting", async () => {
+  const scene = SCENE_CATALOG.find((s) => s.slug === "aquaphobia-poolside")!;
+  const context = { scene, currentConfig: defaultConfig(scene.parameters), sessionStatus: "IN_PROGRESS" } as never;
+  const first = buildPrompt("شيل الكراسي", context);
+  assert.ok(!("things" in JSON.parse(first.user.split("\n\nThis instruction")[0]!)));
+  assert.doesNotMatch(JSON.stringify(first.format), /water\.visible/);
+  assert.ok("things" in JSON.parse(buildPrompt("Remove the chairs", context).user));
+  const proposal = { kind: "proposal", intent: "other", changes: [{ parameter: "loungers.visible", value: false }] };
+  let asked = "";
+  const ask = async (prompt: { user: string }) => { asked = prompt.user; return JSON.stringify(proposal); };
+  const answer = (reason: string) => readAnswer(JSON.stringify({ kind: "unsupported", reason }));
+  assert.equal((await secondLook(answer("NO_SETTING"), "شيل الكراسي", context, ask)).kind, "proposal");
+  assert.match(asked, /"things"/);
+  asked = "";
+  assert.equal((await secondLook(answer("DANGER"), "العيان مش قادر ياخد نفسه", context, ask)).kind, "unsupported");
+  assert.equal(asked, "", "a refusal for another reason is final");
 });
 
 test("an order that names nothing, or only adds a thing, never makes the scene harder, whatever the model says", async () => {

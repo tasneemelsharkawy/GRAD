@@ -18,6 +18,7 @@ export const REFUSALS = {
   HARDER: { message: "The assistant's suggestion would have made the scene harder without being asked, so it was discarded." },
   TOO_BIG: { message: "The assistant's suggestion would have made the scene much harder in one step, so it was discarded. Ask for a smaller step, or change the setting by hand." },
   INVALID: { message: "The assistant suggested something this scene can't do, so it was discarded." },
+  POOL_EMPTY: { message: "The pool can be empty only at stages 1 to 3, while the patient stays on the deck. No change was made." },
   UNCHANGED: { message: "The scene is already set that way. No change was made." },
 } as const;
 export const refuse = (reason: keyof typeof REFUSALS): AssistantResult => ({ kind: "unsupported", message: REFUSALS[reason].message });
@@ -34,7 +35,7 @@ const MOST_HARDER_CHANGES = 2;
 
 /** True when a harder change is too big for one approval. Therapists can still make it by hand. */
 export function tooBigAStep(def: ParameterDefinition, previous: unknown, value: unknown): boolean {
-  if (!makesHarder(def, previous, value)) return false;
+  if (!makesHarder(def, previous, value) || def.object) return false; // colours and things have no steps
   if (def.type === "number") return Math.abs(Number(value) - Number(previous)) > (LARGEST_STEP[def.key]?.(Number(previous)) ?? (def.max - def.min) / 4) + 1e-6;
   const at = (v: unknown) => (def.type === "enum" ? def.options.findIndex((o) => o.value === v) : 0);
   return def.type === "enum" && !ANY_OPTION.has(def.key) && at(value) - at(previous) > 1;
@@ -50,6 +51,9 @@ export function checkProposal(parameters: ParameterDefinition[], current: SceneC
   if (!Object.keys(changes).length) return { refusal: refuse("UNCHANGED") };
   // Levels are never skipped, whatever was asked for.
   if (Number(changes.exposureStage) > Number(current.exposureStage ?? 1) + 1) return { refusal: refuse("RULES") };
+  // The app has the same rule (AquaphobiaEnvironment): nobody sits at, touches or stands in water that isn't there.
+  const next = { ...current, ...changes };
+  if (next["water.visible"] === false && (Number(next.exposureStage) > 3 || Number(next.waterDepth) > 0)) return { refusal: refuse("POOL_EMPTY") };
   const harder = parameters.filter((def) => def.key in changes && makesHarder(def, current[def.key] ?? def.default, changes[def.key]));
   if (harder.length && proposal.intent !== "harder") return { refusal: refuse("HARDER") };
   // One approval is one small step, also when a big one was asked for.

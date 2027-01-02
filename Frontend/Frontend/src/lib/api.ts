@@ -88,10 +88,12 @@ export type SessionUser = {
   /** Therapists and administrators only. */
   twoFactor?: { enabled: boolean; required: boolean };
 };
-export type ParameterDefinition =
+/** `object`: an action on a thing in the scene. It is asked for in words, so it isn't listed among the settings. */
+export type ParameterDefinition = { object?: true; harder?: (boolean | string)[] } & (
   | { key: string; label: string; description: string; type: "number"; min: number; max: number; step: number; unit?: string; default: number }
   | { key: string; label: string; description: string; type: "boolean"; default: boolean }
-  | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string };
+  | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string }
+);
 export type SceneConfig = Record<string, number | boolean | string>;
 export type Scene = { id: string; slug: string; name: string; category: string; summary: string; description: string; therapeuticPurpose: string; headsetAvailable: boolean; parameters: ParameterDefinition[] };
 export type Observation = "CALM" | "COPING" | "AVOIDANT" | "OVERWHELMED";

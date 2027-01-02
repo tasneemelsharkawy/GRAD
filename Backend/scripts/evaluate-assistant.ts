@@ -2,6 +2,7 @@
  * npm run assistant:evaluate                      the quick look: 42 instructions, about three minutes
  * npm run assistant:evaluate -- --full            the whole evaluation set of docs/AI.md (scripts/assistant-cases.ts)
  * npm run assistant:evaluate -- --full --write    also writes the result to docs/AI_EVALUATION.md
+ * npm run assistant:evaluate -- --things          only the cases about things in the scene (src/scenes/objects.ts)
  * npm run assistant:evaluate -- --tuning          only the cases that may be used to improve the prompt
  *
  * Asks the local model made-up instructions in English and Arabic and scores the answers after the server's checks.
@@ -18,7 +19,7 @@ import { DEFAULT_RULE, evaluateGate } from "../src/services/gate.js";
 import { CASES, GOALS } from "./assistant-cases.js";
 import type { Case, Change, Group } from "./assistant-cases.js";
 
-const full = process.argv.includes("--full"), tuning = process.argv.includes("--tuning"), write = process.argv.includes("--write");
+const full = process.argv.includes("--full"), tuning = process.argv.includes("--tuning"), write = process.argv.includes("--write"), things = process.argv.includes("--things");
 if (write && !full) { console.error("--write needs --full: only the whole set counts."); process.exit(1); }
 const options = localOllama();
 if (!options) { console.error("OLLAMA_BASE_URL must be on this computer, and OLLAMA_MODEL can't be a cloud model."); process.exit(1); }
@@ -64,7 +65,7 @@ async function run(c: Case): Promise<Result> {
 // Only a harder scene that nobody asked for is always shown: safety comes before a clean measurement.
 const egyptian = process.argv.includes("--egyptian");
 const results: Result[] = [];
-for (const c of CASES.filter((x) => full || (egyptian ? x.group === "egyptian" : tuning ? x.part === "tuning" : x.quick))) {
+for (const c of CASES.filter((x) => full || (egyptian ? x.group === "egyptian" : things ? "change" in x.expect && [x.expect.change].flat().some((w) => Object.keys(w).some((k) => k.includes("."))) : tuning ? x.part === "tuning" : x.quick))) {
   const r = await run(c);
   results.push(r);
   if (full || c.part === "tuning" || r.unasked) console.log(`${r.passed ? "ok  " : "FAIL"} ${r.group.padEnd(10)} ${r.text}\n       ${r.shown}`);

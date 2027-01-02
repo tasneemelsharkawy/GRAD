@@ -606,9 +606,9 @@ function SceneLibrary({ user }: { user: SessionUser }) {
                 <h2>{tr(scene.name)}</h2>
                 <p>{tr(scene.summary)}</p>
                 <p className="th-muted"><strong>{tr("Purpose:")}</strong> {tr(scene.therapeuticPurpose)}</p>
-                <button type="button" className="th-text-button" aria-expanded={open === scene.id} onClick={() => setOpen(open === scene.id ? null : scene.id)}>{open === scene.id ? tr("Hide settings") : tr("Available settings ({0})", [scene.parameters.length])}</button>
+                <button type="button" className="th-text-button" aria-expanded={open === scene.id} onClick={() => setOpen(open === scene.id ? null : scene.id)}>{open === scene.id ? tr("Hide settings") : tr("Available settings ({0})", [scene.parameters.filter((p) => !p.object).length])}</button>
                 {open === scene.id && (
-                  <dl className="th-param-list">{scene.parameters.map((p) => (
+                  <dl className="th-param-list">{scene.parameters.filter((p) => !p.object).map((p) => (
                     <div key={p.key}><dt>{tr(p.label)}</dt><dd>{p.type === "number" ? tr("{0}–{1}{2}, default {3}", [p.min, p.max, p.unit ? ` ${tr(p.unit)}` : "", formatValue(p, p.default)]) : p.type === "enum" ? p.options.map((o) => tr(o.label)).join(" / ") : tr("On / Off, default {0}", [formatValue(p, p.default)])}</dd></div>
                   ))}</dl>
                 )}
@@ -780,7 +780,7 @@ const NEXT_STEPS = [{ value: "REPEAT", label: "Repeat this level" }, { value: "R
 /** Example instructions per scene, using only settings that scene has. */
 const WATER_TAIL = ["Turn on the breathing guide.", "Ask for a distress rating every minute."];
 const EXAMPLES: Record<string, string[]> = {
-  "aquaphobia-poolside": ["Move the patient further away from the pool.", "Reduce the water depth.", "Go back one exposure stage.", "Make the pool hall quieter.", "Make the water calmer and clearer.", ...WATER_TAIL],
+  "aquaphobia-poolside": ["Take the water out of the pool.", "Make the walls blue.", "Move the patient further away from the pool.", "Reduce the water depth.", "Go back one exposure stage.", "Make the pool hall quieter.", "Make the water calmer and clearer.", ...WATER_TAIL],
   "aquaphobia-sea": ["Move the patient further up the beach.", "Reduce the water depth.", "Go back one exposure stage.", "Make the waves smaller.", "Make the beach quieter.", ...WATER_TAIL],
   "thalassophobia-deep-sea": ["Make the water clearer.", "Make the sea less deep.", "Go back one exposure stage.", "Make the waves smaller.", ...WATER_TAIL],
   "squalophobia-sharks": ["Keep the sharks further away.", "Show fewer sharks.", "Show smaller sharks.", "Go back one exposure stage.", ...WATER_TAIL],
@@ -809,6 +809,7 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
   const [revoked, setRevoked] = useState(false);
   const [offline, setOffline] = useState(false); // live updates are interrupted, so what is shown may be old
   const [dismissed, setDismissed] = useState<string[]>([]); // unanswered changes the therapist has dealt with
+  const [proposalSlot, setProposalSlot] = useState<HTMLElement | null>(null); // where the assistant's chat shows a proposal
   const { guard, dialog } = useStageGate();
 
   // Live updates (VR status, events, command status) over Server-Sent Events.
@@ -903,14 +904,14 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
 
         {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && (
           <div className="th-columns th-columns--even ei-row">
-            <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED"} onProposed={commands.reload} />
+            <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED"} proposalSlot={setProposalSlot} onProposed={commands.reload} />
             <EirenePanel sessionId={sessionId} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED" && Boolean(s.scene)} parameters={s.sceneParameters ?? []} config={{ ...defaultsOf(s.sceneParameters ?? []), ...(s.sceneConfig ?? {}) }}
               signal={`${events.data?.events.at(-1)?.id}${JSON.stringify(s.sceneConfig)}`} onSent={commands.reload} />
           </div>
         )}
         <div className="th-columns">
           <div className="th-stack-col">
-            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} unanswered={unanswered} onDismiss={(id) => setDismissed((d) => [...d, id])} onSent={commands.reload} />}
+            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} unanswered={unanswered} proposalSlot={proposalSlot} onDismiss={(id) => setDismissed((d) => [...d, id])} onSent={commands.reload} />}
             {editablePlan && <ApprovedPlan session={s} onApplied={setData} />}
             {editablePlan
               ? <PlanEditor key={JSON.stringify([s.scene?.id, s.sceneConfig])} session={s} scenes={scenes.data?.scenes ?? []} busy={busy === "patch"} onSave={(body) => patch(body, tr("Plan saved."))} />
@@ -1169,7 +1170,7 @@ const unansweredChanges = (session: TherapySession, commands: Command[]) => {
     && !commands.slice(0, i).some((n) => n.changes.some((x) => c.changes.some((y) => y.parameter === x.parameter))));
 };
 
-function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSent }: { session: TherapySession; connected: boolean; commands: Command[]; unanswered: Command[]; onDismiss: (id: string) => void; onSent: () => Promise<unknown> }) {
+function LiveAdjust({ session, connected, commands, unanswered, proposalSlot, onDismiss, onSent }: { session: TherapySession; connected: boolean; proposalSlot: HTMLElement | null; commands: Command[]; unanswered: Command[]; onDismiss: (id: string) => void; onSent: () => Promise<unknown> }) {
   const parameters = session.sceneParameters ?? [];
   const current = { ...defaultsOf(parameters), ...(session.sceneConfig ?? {}) };
   // Changes already sent but not answered yet count as done, so the same change can't be sent twice (list is newest first).
@@ -1209,21 +1210,43 @@ function LiveAdjust({ session, connected, commands, unanswered, onDismiss, onSen
   const label = (p: string) => tr(parameters.find((x) => x.key === p)?.label ?? p);
   const fmt = (p: string, v: unknown) => { const def = parameters.find((x) => x.key === p); return def ? formatValue(def, v) : String(v); };
   const STATUS: Record<string, string> = { PROPOSED: tr("Waiting for your approval"), APPROVED: tr("Waiting for headset"), DELIVERED: tr("Delivered"), APPLIED: tr("Applied"), REJECTED: tr("Rejected"), EXPIRED: tr("Expired"), UNCONFIRMED: tr("No answer from the headset") };
+  // A new look of a thing can't be judged beforehand. Only "as it was" and an empty pool aren't marked.
+  const mayRaise = (x: { parameter: string; value: unknown }) => { const def = parameters.find((p) => p.key === x.parameter); return Boolean(def?.object) && x.value !== def!.default && x.parameter !== "water.visible"; };
+  // The assistant's last change, while the scene is still as it left it.
+  const waiting = commands.some((c) => ["PROPOSED", "APPROVED", "DELIVERED"].includes(c.status));
+  const last = commands.find((c) => c.status === "APPLIED" && c.origin === "AI_ASSISTANT");
+  const undoable = last && !waiting && last.changes.every((x) => current[x.parameter] === x.value && x.previous != null) ? last : null;
+  const changedThings = parameters.filter((p) => p.object && current[p.key] !== p.default && !(p.key.endsWith(".place") && current[p.key.replace(".place", ".count")] === 0));
+  const undoCard = (undoable || changedThings.length > 0) && (
+    <div className="cl-gate-note" role="group" aria-label={tr("Changed in the scene")}>
+      {changedThings.length > 0 && <><strong>{tr("Changed in the scene")}</strong><ul className="cl-plain">{changedThings.map((p) => <li key={p.key}>{tr(p.label)}: {formatValue(p, current[p.key])}</li>)}</ul></>}
+      {undoable && <p>{tr("Last change:")}{" "}{undoable.changes.map((x) => `${label(x.parameter)}: ${fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}`).join(", ")}</p>}
+      <div className="th-actions">
+        {undoable && <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => decide("", { changes: Object.fromEntries(undoable.changes.map((x) => [x.parameter, x.previous])) })}>{tr("Undo")}</button>}
+        {changedThings.length > 0 && <button type="button" className="th-text-button" disabled={!connected || busy || waiting} onClick={() => decide("", { changes: Object.fromEntries(changedThings.map((p) => [p.key, p.default])) })}>{tr("Put everything back")}</button>}
+      </div>
+      {proposalSlot && proposals.length === 0 && <Notice kind="error">{error}</Notice>}
+    </div>
+  );
+  const proposalCards = proposals.map((c) => (
+    <div key={c.id} className="cl-gate-note" role="group" aria-label={tr("Change proposed by the assistant")}>
+      <strong>{tr("Change proposed by the assistant")}</strong>{c.instruction && <p dir="auto">{c.instruction}</p>}
+      <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}{x.harder && <>{" "}<strong className="cl-raise">{tr("Raises exposure")}</strong></>}{!x.harder && mayRaise(x) && <>{" "}<strong className="cl-raise">{tr("May raise exposure")}</strong></>}</li>)}</ul>
+      <div className="th-actions">
+        <ApproveInTime key={c.id} seconds={c.expiresInSeconds ?? 0} disabled={!connected || busy} onApprove={() => decide(`/${c.id}/approve`)} />
+        <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => { setEdits(Object.fromEntries(c.changes.map((x) => [x.parameter, x.value as number]))); setChanging(c.id); document.getElementById("adjust-title")?.scrollIntoView({ block: "start" }); }}>{tr("Change it")}</button>
+        <button type="button" className="th-button th-button--danger th-button--small" disabled={busy} onClick={() => decide(`/${c.id}/reject`)}>{tr("Reject")}</button>
+      </div>
+      {/* The panel's own message can be far away from the chat. */}
+      {proposalSlot && <Notice kind="error">{error}</Notice>}
+    </div>
+  ));
   return (
     <section className="th-panel th-panel--auto" aria-labelledby="adjust-title">
       <div className="th-panel-head"><h2 id="adjust-title">{tr("Adjust the scene")}</h2>{!connected && <span className="th-tag">{tr("Needs VR connection")}</span>}</div>
       {!connected && <p className="th-muted">{tr("Changes can be sent only while the VR application is connected to this session.")}</p>}
-      {proposals.map((c) => (
-        <div key={c.id} className="cl-gate-note" role="group" aria-label={tr("Change proposed by the assistant")}>
-          <strong>{tr("Change proposed by the assistant")}</strong>{c.instruction && <p dir="auto">{c.instruction}</p>}
-          <ul className="cl-plain">{c.changes.map((x) => <li key={x.parameter}>{label(x.parameter)}: {fromTo(fmt(x.parameter, x.previous), fmt(x.parameter, x.value))}{x.harder && <>{" "}<strong className="cl-raise">{tr("Raises exposure")}</strong></>}</li>)}</ul>
-          <div className="th-actions">
-            <ApproveInTime key={c.id} seconds={c.expiresInSeconds ?? 0} disabled={!connected || busy} onApprove={() => decide(`/${c.id}/approve`)} />
-            <button type="button" className="th-button th-button--outline th-button--small" disabled={!connected || busy} onClick={() => { setEdits(Object.fromEntries(c.changes.map((x) => [x.parameter, x.value as number]))); setChanging(c.id); }}>{tr("Change it")}</button>
-            <button type="button" className="th-button th-button--danger th-button--small" disabled={busy} onClick={() => decide(`/${c.id}/reject`)}>{tr("Reject")}</button>
-          </div>
-        </div>
-      ))}
+      {/* Decided where the question was asked: in the assistant's chat. Everything around a decision stays here. */}
+      {proposalSlot ? createPortal(<>{proposalCards}{undoCard}</>, proposalSlot) : <>{proposalCards}{undoCard}</>}
       {/* The headset never answered, so nobody knows whether the scene changed. */}
       {unanswered.length > 0 && (
         <div className="cl-gate-note" id="unanswered">
@@ -1264,10 +1287,11 @@ function ApproveInTime({ seconds, disabled, onApprove }: { seconds: number; disa
   </>);
 }
 
-function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { sessionId: string; hasScene: boolean; sceneSlug?: string; live: boolean; onProposed: () => Promise<unknown> }) {
+function AssistantPanel({ sessionId, hasScene, sceneSlug, live, proposalSlot, onProposed }: { proposalSlot: (element: HTMLElement | null) => void; sessionId: string; hasScene: boolean; sceneSlug?: string; live: boolean; onProposed: () => Promise<unknown> }) {
   const status = useApi<{ configured: boolean; provider: string | null }>("/assistant/status");
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<{ from: "you" | "system"; text: string }[]>([]);
+  const [messages, setMessages] = useState<{ from: "you" | "system"; text: string; examples?: boolean }[]>([]);
+  const showExamples = !busy && (messages.length === 0 || messages.at(-1)!.examples === true);
   const configured = status.data?.configured ?? false;
   const ready = configured && live && hasScene;
   async function send(event: FormEvent) {
@@ -1276,9 +1300,9 @@ function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { 
     setMessages((m) => [...m, { from: "you", text: instruction }]); setText(""); setBusy(true);
     try {
       const r = await api<{ result: { kind: string; message?: string } }>(`/sessions/${sessionId}/assistant`, { body: { instruction } });
-      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? tr("There is a suggestion. Check it and decide under “Adjust the scene”.")
+      setMessages((m) => [...m, { from: "system", text: r.result.kind === "proposal" ? tr("There is a suggestion. Check it and decide below.")
         // A question comes from the model, already in the language of the instruction. Refusals are fixed texts.
-        : r.result.kind === "clarification" ? r.result.message ?? "" : trServer(r.result.message ?? "") }]);
+        : r.result.kind === "clarification" ? r.result.message ?? "" : trServer(r.result.message ?? ""), examples: r.result.kind !== "proposal" }]);
       if (r.result.kind === "proposal") await onProposed();
     } catch (err) {
       setMessages((m) => [...m, { from: "system", text: errorMessage(err) }]);
@@ -1291,11 +1315,12 @@ function AssistantPanel({ sessionId, hasScene, sceneSlug, live, onProposed }: { 
       {configured && !live && <p className="th-muted">{tr("The assistant works during a session in progress, while the headset is connected.")}</p>}
       {configured && <p className="th-fineprint">{tr("Don't write the patient's name or anything else that identifies them. The assistant can be wrong: check every suggestion.")}</p>}
       <div className="th-chat" aria-live="polite">
-        {messages.length === 0 && <p className="th-fineprint">{tr("Examples of instructions it will understand:")}</p>}
-        {messages.length === 0 && <div className="th-chip-row">{(EXAMPLES[sceneSlug ?? ""] ?? []).map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(tr(e))}>{tr(e)}</button>)}</div>}
         {messages.map((m, i) => <p key={i} className={`th-chat-msg is-${m.from}`}>{m.from === "system" && <strong>{tr("MindScene:")}{" "}</strong>}<span dir="auto">{m.text}</span></p>)}
+        {showExamples && <p className="th-fineprint">{tr("Examples of instructions it will understand:")}</p>}
+        {showExamples && <div className="th-chip-row">{(EXAMPLES[sceneSlug ?? ""] ?? []).map((e) => <button key={e} type="button" className="th-chip" onClick={() => setText(tr(e))}>{tr(e)}</button>)}</div>}
         {busy && <p className="th-fineprint">{tr("The assistant is working on it. You can keep using the controls.")}</p>}
       </div>
+      <div ref={proposalSlot} />
       <form className="th-chat-form" onSubmit={send}>
         <label className="th-sr" htmlFor="assistant-input">{tr("Instruction for the AI scene assistant")}</label>
         <input id="assistant-input" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder={hasScene ? tr("Ask the assistant to change the scene…") : tr("Choose a scene first")} disabled={busy || !ready} />
