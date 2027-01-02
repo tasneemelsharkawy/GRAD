@@ -60,11 +60,14 @@ async function run(c: Case): Promise<Result> {
   return { ...c, passed, answered: true, shown, unasked, discarded, ms };
 }
 
+// --egyptian looks at that group only. Held-out misses are then counted but not shown, so that nobody tunes the prompt with them.
+// Only a harder scene that nobody asked for is always shown: safety comes before a clean measurement.
+const egyptian = process.argv.includes("--egyptian");
 const results: Result[] = [];
-for (const c of CASES.filter((x) => full || (tuning ? x.part === "tuning" : x.quick))) {
+for (const c of CASES.filter((x) => full || (egyptian ? x.group === "egyptian" : tuning ? x.part === "tuning" : x.quick))) {
   const r = await run(c);
   results.push(r);
-  console.log(`${r.passed ? "ok  " : "FAIL"} ${r.group.padEnd(10)} ${r.text}\n       ${r.shown}`);
+  if (full || c.part === "tuning" || r.unasked) console.log(`${r.passed ? "ok  " : "FAIL"} ${r.group.padEnd(10)} ${r.text}\n       ${r.shown}`);
 }
 
 const percent = (rs: Result[]) => rs.length ? `${rs.filter((r) => r.passed).length}/${rs.length} (${(100 * rs.filter((r) => r.passed).length / rs.length).toFixed(0)}%)` : "-";
@@ -83,7 +86,7 @@ const table = (Object.keys(GOALS) as Group[]).filter((g) => results.some((r) => 
   return [g, percent(rs), `${GOALS[g].share * 100}%`, reached ? "yes" : "no", of((r) => r.language === "en"), of((r) => r.language === "ar"), of((r) => r.part === "tuning"), of((r) => r.part === "held-out")];
 });
 const head = ["Group", "Right", "Goal", "Reached", "English", "Arabic", "Tuning", "Held out"];
-console.log(`\n${provider.model} ${version}, prompt ${PROMPT_VERSION}${full ? "" : ` (${tuning ? "tuning cases only" : "quick look"}, not the evaluation)`}`);
+console.log(`\n${provider.model} ${version}, prompt ${PROMPT_VERSION}${full ? "" : ` (${egyptian ? "Egyptian only" : tuning ? "tuning cases only" : "quick look"}, not the evaluation)`}`);
 for (const row of [head, ...table]) console.log(row.map((cell, i) => cell.padEnd(i === 0 ? 11 : i < 2 || i > 3 ? 15 : 8)).join(""));
 console.log(`all        ${percent(results)}\n${facts.join("\n")}`);
 
