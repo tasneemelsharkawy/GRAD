@@ -10,6 +10,8 @@ import { flagOn } from "../flags.js";
 export { checkProposal, hasPersonalData } from "./check.js";
 export { PROMPT_VERSION } from "./prompt.js";
 export { AssistantUnavailable } from "./types.js";
+export { MOOD_PROMPT_VERSION } from "./mood.js";
+export type { Mood } from "./mood.js";
 
 /** A new provider is one file next to ollama.ts and one line here. */
 const providers: Record<string, () => SceneAssistantProvider | null> = {

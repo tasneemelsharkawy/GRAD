@@ -11,7 +11,7 @@ A list of what is allowed, because a list of what is forbidden always forgets so
 
 | It may see | Why |
 |---|---|
-| The therapist's instruction | It is the question |
+| The therapist's instruction, or message to Eirene | It is the question |
 | The scene's name, settings, allowed ranges and current values | So that it can only suggest what exists |
 | For scene suggestions: fear ratings, allowed levels, results per level, the scene catalogue | The same facts the fixed rules use |
 
