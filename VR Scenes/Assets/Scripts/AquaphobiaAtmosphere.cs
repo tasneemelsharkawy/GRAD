@@ -109,7 +109,7 @@ namespace Aquaphobia
         void UpdatePoolActivity(AquaphobiaSettings s, bool sounds)
         {
             var ui = UIManager.Instance;
-            if (ui == null || ui.State != UIState.Playing || !sounds || s.poolActivity <= 0.5f || player == null) return;
+            if (ui == null || ui.State != UIState.Playing || !sounds || s.poolActivity <= 0.5f || SceneObjects.WaterGone(s.objects) || player == null) return;
             var water = WaterController.Instance;
             if (water == null) return;
             float vol = Mathf.Clamp01(s.waterSoundVolume / 100f) * 0.9f;

@@ -78,7 +78,7 @@ namespace Aquaphobia
         {
             var ui = UIManager.Instance;
             var water = WaterController.Instance;
-            bool show = env != null && env.Settings.gazeTargets && ui != null && ui.State != UIState.MainMenu && water != null;
+            bool show = env != null && env.Settings.gazeTargets && !SceneObjects.WaterGone(env.Settings.objects) && ui != null && ui.State != UIState.MainMenu && water != null;
             Camera cam = player != null ? player.playerCamera : null;
             foreach (var t in targets)
             {

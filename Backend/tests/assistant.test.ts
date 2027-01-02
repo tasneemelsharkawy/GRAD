@@ -84,7 +84,36 @@ test("the model sees the scene and the instruction, and nothing about the patien
   await ask(session.id);
   const sent = JSON.stringify(requests[0]);
   for (const secret of [u.pat.id, u.doc.id, session.id, "111111111", "pat@example.com", "patientCode", "notes"]) assert.ok(!sent.includes(secret), secret);
-  assert.deepEqual(Object.keys(JSON.parse(requests[0].messages[1].content)).sort(), ["current", "instruction", "scene", "settings"]);
+  assert.deepEqual(Object.keys(JSON.parse(requests[0].messages[1].content)).sort(), ["colors", "current", "instruction", "now", "scene", "settings", "things"]);
+});
+
+test("things in the scene: taking away, bringing back, colours, adding, undo", async () => {
+  const pool = SCENE_CATALOG[0]!.parameters, now = defaultConfig(pool);
+  const check = (changes: Record<string, unknown>, current = {}, intent: "harder" | "other" = "other") => checkProposal(pool, { ...now, ...current } as never, { intent, changes: Object.entries(changes).map(([parameter, value]) => ({ parameter, value })) as never });
+  assert.deepEqual(check({ "water.visible": false }), { changes: { "water.visible": false } });
+  assert.deepEqual(check({ "walls.color": "BLUE", "bench.count": 2, "bench.place": "FAR_END" }), { changes: { "walls.color": "BLUE", "bench.count": 2, "bench.place": "FAR_END" } });
+  // Nobody sits at, touches or stands in water that isn't there.
+  for (const result of [check({ "water.visible": false }, { exposureStage: 4 }), check({ exposureStage: 4 }, { exposureStage: 3, "water.visible": false }, "harder")]) assert.deepEqual(result, { refusal: { kind: "unsupported", message: REFUSALS.POOL_EMPTY.message } });
+  // Harder only when it was asked for: filling the pool, red things, less to hold on to.
+  for (const [changes, current] of [[{ "water.visible": true }, { "water.visible": false }], [{ "walls.color": "RED" }, {}], [{ "water.color": "GREEN" }, {}], [{ "lifebuoys.visible": false }, {}]] as const) {
+    assert.deepEqual(check(changes, current), { refusal: { kind: "unsupported", message: REFUSALS.HARDER.message } });
+    assert.deepEqual(check(changes, current, "harder"), { changes });
+  }
+  for (const changes of [{ "walls.color": "RAINBOW" }, { "walls.visible": false }, { "bench.count": 9 }, { "water.visible": "no" }]) assert.deepEqual(check(changes), { refusal: { kind: "unsupported", message: REFUSALS.INVALID.message } });
+
+  // "No setting for that" is checked once more with the things alone; other refusals aren't.
+  answer = { kind: "unsupported", reason: "CLINICAL" };
+  await ask(session.id); assert.equal(requests.length, 1);
+  requests = []; answer = { kind: "unsupported", reason: "NO_SETTING" };
+  await ask(session.id); assert.equal(requests.length, 2);
+  assert.ok(requests[1].format.properties.changes.items.properties.parameter.enum.every((key: string) => key.includes(".")));
+
+  answer = propose("other", { "water.visible": false });
+  const { command } = ok(await ask(session.id, "no water"), 201);
+  assert.deepEqual(command.changes.map((c: any) => [c.parameter, c.previous, c.value]), [["water.visible", true, false]]);
+  await prisma.sceneCommand.update({ where: { id: command.id }, data: { status: "EXPIRED" } });
+  const undo = ok(await call("POST", `/api/sessions/${session.id}/commands`, { as: u.doc, body: { changes: { "water.visible": true } } }), 201).command;
+  await prisma.sceneCommand.update({ where: { id: undo.id }, data: { status: "EXPIRED" } });
 });
 
 test("an instruction that identifies the patient is refused before it is sent or stored", async () => {
@@ -127,7 +156,7 @@ test("one approval is one small step: in every scene a proposal can't go from ea
   const at = (def: any, v: unknown) => (def.type === "number" ? Number(v) : def.options.findIndex((o: any) => o.value === v));
   let checked = 0;
   for (const scene of SCENE_CATALOG) for (const def of scene.parameters) {
-    if (def.type === "boolean") continue;
+    if (def.type === "boolean" || def.object) continue; // things have no steps
     const values: (number | string)[] = def.type === "enum" ? def.options.map((o) => o.value) : Array.from({ length: Math.round((def.max - def.min) / def.step) + 1 }, (_, i) => Number((def.min + i * def.step).toFixed(4)));
     for (const from of values) for (const to of values) {
       if (from === to) continue;

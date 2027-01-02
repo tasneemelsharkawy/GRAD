@@ -96,6 +96,7 @@ export function SceneArt({ slug, className = "" }: { slug: string; className?: s
 }
 
 export function formatValue(def: ParameterDefinition, value: unknown) {
+  if (def.object && def.type === "boolean") return value ? tr("There") : tr("Taken away");
   if (def.type === "boolean") return value ? tr("On") : tr("Off");
   if (def.type === "enum") return tr(def.options.find((o) => o.value === value)?.label ?? String(value));
   return `${value}${def.unit ? ` ${tr(def.unit)}` : ""}`;
@@ -115,12 +116,12 @@ export function exposureLevel(parameters: ParameterDefinition[], config: SceneCo
   return 1;
 }
 
-export function SceneConfigEditor({ parameters, value, onChange, disabled }: { parameters: ParameterDefinition[]; value: SceneConfig; onChange: (next: SceneConfig) => void; disabled?: boolean }) {
+export function SceneConfigEditor({ parameters, value, onChange, disabled, shownObjects }: { shownObjects?: string[]; parameters: ParameterDefinition[]; value: SceneConfig; onChange: (next: SceneConfig) => void; disabled?: boolean }) {
   const uid = useId(); // several editors can be on one page
   const set = (key: string, v: number | boolean | string) => onChange({ ...value, [key]: v });
   return (
     <div className="th-config">
-      {parameters.map((p) => {
+      {parameters.filter((p) => !p.object || shownObjects?.includes(p.key)).map((p) => {
         const current = value[p.key] ?? p.default;
         const descId = `desc-${p.key}${uid}`;
         return (

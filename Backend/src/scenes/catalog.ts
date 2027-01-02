@@ -9,10 +9,14 @@
  * update this file in the same release.
  */
 
-export type ParameterDefinition =
+import { POOL_OBJECTS } from "./objects.js";
+
+/** `object`: an action on a thing in the scene (objects.ts). `harder`: the values of it that count as harder for the patient. */
+export type ParameterDefinition = { object?: true; harder?: (boolean | string)[] } & (
   | { key: string; label: string; description: string; type: "number"; min: number; max: number; step: number; unit?: string; default: number }
   | { key: string; label: string; description: string; type: "boolean"; default: boolean }
-  | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string };
+  | { key: string; label: string; description: string; type: "enum"; options: { value: string; label: string }[]; default: string }
+);
 
 export type SceneDefinition = {
   slug: string;
@@ -197,6 +201,7 @@ export const SCENE_CATALOG: SceneDefinition[] = [
         description: "How often the headset asks for a distress rating (SUDS 0-100). 0 asks only at each stage change; the patient can always rate on their own.",
         type: "number", min: 0, max: 300, step: 30, unit: "s", default: 0,
       },
+      ...POOL_OBJECTS,
     ],
   },
   {

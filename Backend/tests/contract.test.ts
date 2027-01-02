@@ -35,6 +35,7 @@ test("scenes: every setting on the website exists in the app, with a range at le
     if (scene.slug !== "aquaphobia-poolside") assert.ok(site, `${unity} doesn't say that it is ${scene.slug}`);
     const [outside, inside, excluded] = [list("catalogKeys"), list("internalKeys"), list("excludedKeys")];
     for (const p of scene.parameters) {
+      if (p.object) continue; // the next test
       if (p.key === "pauseExposure") continue; // the router's own setting
       const key = outside.includes(p.key) ? inside[outside.indexOf(p.key)]! : p.key;
       assert.ok(known.has(key) && !excluded.includes(p.key), `${scene.slug}: the app doesn't know ${p.key}`);
@@ -42,6 +43,15 @@ test("scenes: every setting on the website exists in the app, with a range at le
       if (p.type === "number" && range) assert.ok(range[0] <= p.min && !(range[1] < p.max), `${scene.slug}: ${p.key} ${p.min}..${p.max}, but the app takes ${range.join("..")}`);
     }
   }
+});
+
+test("scene objects: the app knows the same things, actions, colours and places as the website", () => {
+  const source = read("Scripts/SceneObjects.cs");
+  const lists = new Map([...source.matchAll(/static readonly string\[\] (\w+) =\s*\{([^}]*)\}/g)].map((m) => [m[1]!, [...m[2]!.matchAll(/"(\w+)"/g)].map((x) => x[1]!)]));
+  const known = Object.fromEntries([...source.split("> Known =")[1]!.split("};")[0]!.matchAll(/\{ "([\w.]+)", ("?\w+"?) \}/g)].map((m) => [m[1]!, lists.get(m[2]!) ?? m[2]!]));
+  const expected = Object.fromEntries(SCENE_CATALOG.flatMap((s) => s.parameters.filter((p) => p.object)).map((p) => [p.key, p.type === "boolean" ? "null" : p.type === "enum" ? p.options.map((o) => o.value) : p.max === 4 ? '"count"' : '"size"']));
+  assert.ok(Object.keys(expected).length > 20);
+  assert.deepEqual(known, expected);
 });
 
 test("emergency exit: one second on the headset, and it needs no connection", () => {

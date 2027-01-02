@@ -37,7 +37,15 @@ namespace Aquaphobia
         public string sharkSize = "SMALL";        // SMALL, MEDIUM, LARGE
         public float sharkDistance = 8f;          // m, no shark ever comes closer to the patient
 
-        public AquaphobiaSettings Clone() => (AquaphobiaSettings)MemberwiseClone();
+        /// <summary>What was changed on the things in the scene (SceneObjects), by catalog key. Empty = as built.</summary>
+        [NonSerialized] public Dictionary<string, object> objects = new Dictionary<string, object>();
+
+        public AquaphobiaSettings Clone()
+        {
+            var copy = (AquaphobiaSettings)MemberwiseClone();
+            copy.objects = new Dictionary<string, object>(objects);
+            return copy;
+        }
     }
 
     /// <summary>
@@ -104,6 +112,7 @@ namespace Aquaphobia
         StageSpot relocateSpot;
         Vector3 seatPosition;
         bool seated;
+        readonly SceneObjects things = new SceneObjects();
         string lastReason = "scene";
 
         public string EnvironmentId => AquaphobiaSite.Current != null ? AquaphobiaSite.Current.environmentId : "aquaphobia";
@@ -252,12 +261,13 @@ namespace Aquaphobia
                 c.lightBrightness = s.lighting == "BRIGHT" ? 1.15f : s.lighting == "DIM" ? 0.5f : 0.85f;
                 c.environmentalSoundsEnabled = true;
                 c.ambientVolume = s.ambientVolume / 100f;
-                c.waterSoundVolume = s.waterSoundVolume / 100f;
+                c.waterSoundVolume = SceneObjects.WaterGone(s.objects) ? 0f : s.waterSoundVolume / 100f;
                 c.breathingGuidanceEnabled = s.breathingGuide;
                 c.immersionMode = s.submergedView ? CameraImmersionMode.AllowSubmergedView : CameraImmersionMode.SurfaceOnly;
                 c.NotifyChanged();   // water level eases, volumes are smoothed: nothing jumps
             }
             Haptics.Enabled = s.haptics;
+            if (SceneObjects.Available) things.Apply(s.objects);   // after the lamps were set above, so that their colour stays
             SettingsChanged?.Invoke();
         }
 
@@ -314,6 +324,13 @@ namespace Aquaphobia
             foreach (var c in changes)
             {
                 if (string.IsNullOrEmpty(c.key)) continue;
+                if (SceneObjects.Knows(c.key))
+                {
+                    string objectError = SceneObjects.Check(c.key, c.value);
+                    if (objectError != null) { error = objectError; return null; }
+                    SceneObjects.Set(p.objects, c.key, c.value);
+                    continue;
+                }
                 // the beach calls some settings differently (distanceFromWater, waveHeight, beachActivity)
                 bool known = IsKnownKey(c.key) && (site == null || (!site.Excludes(c.key) && !site.IsRenamedAway(c.key)))
                              && (c.key != "seaDepth" || AquaphobiaSite.HasSeaDepth)
@@ -377,8 +394,22 @@ namespace Aquaphobia
                 }
                 p.deepWaterFloat = false;
             }
+            // Without water there is nothing to sit at, touch or stand in.
+            if (SceneObjects.WaterGone(p.objects) && (p.waterDepth > 0.001f || p.exposureStage > LastStageWithoutWater))
+            {
+                if (!planMode)
+                {
+                    error = SceneObjects.WaterGone(current.objects)
+                        ? "The pool is empty. Bring the water back first."
+                        : $"The water can be taken away only at stages 1 to {LastStageWithoutWater}, while the patient stays on the deck.";
+                    return null;
+                }
+                p.objects.Remove(SceneObjects.WaterVisible);
+            }
             return p;
         }
+
+        const int LastStageWithoutWater = 3;
 
         /// <summary>Defaults of the stage-derived settings in the website catalog.</summary>
         static object CatalogDefault(string key)
@@ -515,7 +546,7 @@ namespace Aquaphobia
         {
             foreach (var k in RankedKeys)
                 if (Rank(k, to) > Rank(k, from) + 1e-4) return true;
-            return false;
+            return SceneObjects.Raises(from.objects, to.objects);
         }
 
         // ------------------------------------------------------------------ applying
@@ -691,6 +722,7 @@ namespace Aquaphobia
                 if (site != null && site.Excludes(kv.Key)) continue;
                 config[site != null ? site.ToCatalog(kv.Key) : kv.Key] = kv.Value;
             }
+            if (SceneObjects.Available) SceneObjects.Fill(current.objects, config);
         }
 
         void FillPoolConfig(Dictionary<string, object> c)
@@ -783,6 +815,7 @@ namespace Aquaphobia
             var calm = now.Clone();
             foreach (var key in CalmedKeys)
                 if (Rank(key, target) < Rank(key, now)) Copy(key, target, calm);
+            SceneObjects.Calm(calm.objects);
             return calm;
         }
 
