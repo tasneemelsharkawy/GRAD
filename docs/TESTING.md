@@ -89,8 +89,8 @@ implements `ITherapyEnvironment` they check that the calm state can always be re
 every setting of the catalogue is checked, applied and reported, and that the event names are those the server knows.
 `npm run contract:write` writes the list they compare with, after a change of the catalogue.
 
-They need the Unity editor, so `test:all` can't run them. **Until now nobody has run them:** they were written without a Unity
-editor at hand. Neither do they replace the test on a real headset ([HEADSET_TEST.md](HEADSET_TEST.md)).
+They need the Unity editor, so `test:all` can't run them. **Last run: 2 January 2027, commit `271cb06`, Unity
+6000.6.7f1: 37 of 37 passed.** They don't replace the test on a real headset ([HEADSET_TEST.md](HEADSET_TEST.md)).
 
 ## Coverage
 **Target: at least 90% of the lines in `Backend/src`.** `npm test` fails below that. The number shows what was never run, not

@@ -31,6 +31,9 @@ answers `503 AI_NOT_CONFIGURED`. How well the model understands the made-up inst
    One approval is one small step: a harder change is limited per setting (`LARGEST_STEP`: 1 stage, 1 shark, 2 m, otherwise a
    quarter of the range or one option; weather may go straight to rain), and a proposal makes at most two settings harder. These values
    are the developers' choice. Bigger steps are possible by hand.
+   Everyday Egyptian Arabic (`assistant/egyptian.ts`): the meaning of its words is added to both questions, because the small model knows
+   formal Arabic better. Two rules there are firm: an order that names nothing ("زود شوية") and an order to add a thing ("هات مركب")
+   can't make the scene harder. Add missing words to that list, raise `PROMPT_VERSION` and run the evaluation.
    Both answers come from a model and can be wrong, so a harder change is always marked "Raises exposure".
 6. A valid proposal is stored as a `SceneCommand` with status `PROPOSED`, logged with the model, its version and the prompt's
    version, and shown to the therapist. It replaces one still waiting. If the scene changes first, it can't be approved.
