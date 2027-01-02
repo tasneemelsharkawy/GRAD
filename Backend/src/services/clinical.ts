@@ -37,6 +37,9 @@ async function computeSummary(session: { id: string; endedAt: Date | null; scene
   });
 }
 
+/** How the running session has gone so far. */
+export const liveSummary = (session: GateSession) => computeSummary({ ...session, endedAt: new Date() });
+
 type SummarySource = { id: string; status: string; endedAt: Date | null; exposureSummary: unknown; telemetryPurgedAt: Date | null; sceneConfig: unknown; scene: SceneRow | null };
 /** The stored summary of a completed session, computed once if it is missing. It outlives the raw events. */
 export async function summaryOf(session: SummarySource): Promise<ExposureSummary | null> {

@@ -20040,6 +20040,22 @@
          "idempotencyKey": {
           "type": "string",
           "pattern": "^[\\w-]{8,64}$"
+         },
+         "eirene": {
+          "type": "object",
+          "properties": {
+           "previous": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "previous"
+          ],
+          "additionalProperties": false
          }
         },
         "required": [
@@ -20227,7 +20243,7 @@
       }
      },
      "409": {
-      "description": "IDEMPOTENCY_KEY_REUSED, INVALID_STATUS, SCENE_NOT_IN_HEADSET, STAGE_GATE_BLOCKED, VR_NOT_CONNECTED",
+      "description": "IDEMPOTENCY_KEY_REUSED, INVALID_STATUS, PROPOSAL_OUTDATED, SCENE_NOT_IN_HEADSET, STAGE_GATE_BLOCKED, VR_NOT_CONNECTED",
       "content": {
        "application/json": {
         "schema": {
@@ -20940,6 +20956,319 @@
      },
      "503": {
       "description": "AI_NOT_CONFIGURED, AI_UNAVAILABLE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sessions/{id}/eirene": {
+   "get": {
+    "summary": "What Eirene suggests now, from fixed rules. She sends nothing. Development only; elsewhere `AI_NOT_CONFIGURED`.",
+    "x-access": "verified therapist",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "advice": {
+           "type": "object",
+           "properties": {},
+           "additionalProperties": {}
+          }
+         },
+         "required": [
+          "advice"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_REQUEST, NO_SCENE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "INVALID_STATUS, VR_NOT_CONNECTED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "AI_NOT_CONFIGURED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Tell Eirene how the patient is doing. A model reads the message, the rules choose the suggestions. `understood` is false when the model gave no answer.",
+    "x-access": "verified therapist",
+    "security": [
+     {
+      "sessionCookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "message": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500
+           }
+          },
+          "required": [
+           "message"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "object",
+          "properties": {
+           "feeling": {
+            "type": "string",
+            "enum": [
+             "comfortable",
+             "coping",
+             "struggling"
+            ]
+           }
+          },
+          "required": [
+           "feeling"
+          ],
+          "additionalProperties": false
+         }
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "advice": {
+           "type": "object",
+           "properties": {},
+           "additionalProperties": {}
+          },
+          "understood": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "advice",
+          "understood"
+         ],
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "BAD_JSON, BAD_REQUEST, NO_SCENE, PERSONAL_DATA, VALIDATION_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "UNAUTHENTICATED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "ACCOUNT_SUSPENDED, EMAIL_NOT_VERIFIED, FORBIDDEN, HTTPS_REQUIRED, THERAPIST_NOT_VERIFIED, TWO_FACTOR_SETUP_REQUIRED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "NOT_FOUND",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "INVALID_STATUS, VR_NOT_CONNECTED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "TOO_LARGE",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "UNSUPPORTED_FORMAT",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "RATE_LIMITED",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "INTERNAL_ERROR",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "AI_NOT_CONFIGURED",
       "content": {
        "application/json": {
         "schema": {

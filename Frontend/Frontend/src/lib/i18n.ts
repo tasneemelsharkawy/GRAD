@@ -55,7 +55,7 @@ export function tr(text: string, params?: Params): string {
 export const trText = (value: ApiText) => tr(value.text, value.params);
 
 /** Before → after, always read from left to right. */
-export const fromTo = (before: string | number, after: string | number) => (lang === "ar" ? `\u2066${before} → ${after}\u2069` : `${before} → ${after}`);
+export const fromTo = (before: string | number, after: string | number) => (lang === "ar" ? `\u2066${isolate(before)} → ${isolate(after)}\u2069` : `${before} → ${after}`);
 
 /* ---------- messages from the server ---------- */
 

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { ParameterDefinition, SceneConfig } from "../lib/api";
 import { tr } from "../lib/i18n";
 
@@ -101,7 +101,6 @@ export function formatValue(def: ParameterDefinition, value: unknown) {
   return `${value}${def.unit ? ` ${tr(def.unit)}` : ""}`;
 }
 
-/** Controls for a scene's parameters, generated from the definitions the backend provides. */
 /**
  * The scene's exposure level, as the stage gate counts it: its stage, or for the heights scene (which has no stages)
  * a level from floor, edge distance and rail. Keep in step with exposureLevel in Backend/src/services/exposure.ts.
@@ -115,36 +114,85 @@ export function exposureLevel(parameters: ParameterDefinition[], config: SceneCo
   return 1;
 }
 
-export function SceneConfigEditor({ parameters, value, onChange, disabled }: { parameters: ParameterDefinition[]; value: SceneConfig; onChange: (next: SceneConfig) => void; disabled?: boolean }) {
+/** What a therapist needs in most sessions. Everything else is one click away, in a group. */
+const MAIN = new Set(["exposureStage", "floorLevel", "distanceFromEdge", "safetyRail", "intensity", "breathingGuide", "pauseExposure"]);
+const GROUP_KEYS: [string, string[]][] = [
+  ["Water and distance", ["distanceFromPool", "distanceFromWater", "distanceFromEdge", "waterDepth", "deepWaterFloat", "waterLevel", "waterClarity", "waterMovement", "waveHeight", "seaDepth", "submergedView", "sharkCount", "sharkSize", "sharkDistance"]],
+  ["Light, weather and sound", ["lighting", "weather", "ambientVolume", "waterSoundVolume", "hallEcho", "poolActivity", "beachActivity", "crowdSize"]],
+];
+const OTHER_GROUP = "Help for the patient and ratings";
+
+/**
+ * One choice for the whole mood of the scene. The same values as ApplyIntensityPreset in the VR app's AquaphobiaEnvironment.cs;
+ * sent one by one as well, because a setting in the plan wins over the preset there.
+ */
+const MOOD_VALUES: Record<string, SceneConfig> = {
+  LOW: { waterMovement: 10, waterClarity: 95, poolActivity: 0, ambientVolume: 30, waterSoundVolume: 30, lighting: "BRIGHT", weather: "CLEAR", seaDepth: 8 },
+  MEDIUM: { waterMovement: 30, waterClarity: 80, poolActivity: 20, ambientVolume: 40, waterSoundVolume: 40, lighting: "NORMAL", weather: "CLEAR", seaDepth: 16 },
+  HIGH: { waterMovement: 55, waterClarity: 60, poolActivity: 50, ambientVolume: 55, waterSoundVolume: 55, lighting: "DIM", weather: "OVERCAST", seaDepth: 40 },
+};
+const SAME_SETTING: Record<string, string> = { waveHeight: "waterMovement", beachActivity: "poolActivity" };
+const moodOf = (parameters: ParameterDefinition[], level: string): SceneConfig => Object.fromEntries(parameters.flatMap((p) => {
+  const value = parameters.some((x) => x.key === "exposureStage") ? MOOD_VALUES[level]?.[SAME_SETTING[p.key] ?? p.key] : undefined;
+  return value === undefined ? [] : [[p.key, value]];
+}));
+
+/** Controls for a scene's settings, from the definitions the backend provides. `changed`: settings that must be in sight, such as a proposal's. */
+export function SceneConfigEditor({ parameters, value, onChange, disabled, slug, live, changed = [] }: { parameters: ParameterDefinition[]; value: SceneConfig; onChange: (next: SceneConfig) => void; disabled?: boolean; slug?: string; live?: boolean; changed?: string[] }) {
   const uid = useId(); // several editors can be on one page
-  const set = (key: string, v: number | boolean | string) => onChange({ ...value, [key]: v });
+  const [explained, setExplained] = useState<string | null>(null);
+  const [open, setOpen] = useState<string[]>([]);
+  const set = (key: string, v: number | boolean | string) => onChange({ ...value, [key]: v, ...(key === "intensity" ? moodOf(parameters, String(v)) : {}) });
+  const staged = parameters.some((p) => p.key === "exposureStage");
+  const isMain = (key: string) => MAIN.has(key) && !(staged && key === "distanceFromEdge");
+  // A pause means nothing in a plan.
+  const shown = parameters.filter((p) => live || p.key !== "pauseExposure");
+  const main = [...MAIN].flatMap((key) => shown.find((p) => p.key === key && isMain(key)) ?? []);
+  const rest = shown.filter((p) => !isMain(p.key));
+  const groups = [...GROUP_KEYS.map(([name, keys]) => ({ name, items: rest.filter((p) => keys.includes(p.key)) })),
+    { name: OTHER_GROUP, items: rest.filter((p) => !GROUP_KEYS.some(([, keys]) => keys.includes(p.key))) }].filter((g) => g.items.length);
+
+  const row = (p: ParameterDefinition) => {
+    const current = value[p.key] ?? p.default;
+    const labelId = `label-${p.key}${uid}`, descId = `desc-${p.key}${uid}`;
+    const stage = p.key === "exposureStage" && p.type === "number";
+    const choice = (options: { value: string | boolean; label: string }[]) => (
+      <div className="th-segmented" role="radiogroup" aria-labelledby={labelId} aria-describedby={descId}>
+        {options.map((o) => <button key={String(o.value)} type="button" role="radio" aria-checked={current === o.value} className={current === o.value ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, o.value)}>{tr(o.label)}</button>)}
+      </div>
+    );
+    return (
+      <div key={p.key} className="th-config-row">
+        <div className="th-config-label">
+          <span><span id={labelId}>{p.key === "intensity" && staged ? tr("Mood of the scene") : tr(p.label)}</span>
+            <button type="button" className="th-info" aria-label={tr("What is this?")} aria-describedby={labelId} aria-expanded={explained === p.key} onClick={() => setExplained(explained === p.key ? null : p.key)}>?</button></span>
+          {p.type === "number" && !stage && <strong aria-hidden="true">{formatValue(p, current)}</strong>}
+        </div>
+        {stage ? (
+          <select className="th-select" value={Number(current)} disabled={disabled} aria-labelledby={labelId} onChange={(e) => set(p.key, Number(e.target.value))}>
+            {Array.from({ length: p.max - p.min + 1 }, (_, i) => p.min + i).map((n) => { const name = slug && stageName(slug, n); return <option key={n} value={n}>{name ? `${n} · ${tr(name)}` : n}</option>; })}
+          </select>
+        ) : p.type === "number" ? (
+          <input type="range" min={p.min} max={p.max} step={p.step} value={Number(current)} disabled={disabled}
+            aria-labelledby={labelId} aria-describedby={descId} aria-valuetext={formatValue(p, current)}
+            onChange={(e) => set(p.key, Number(e.target.value))} />
+        ) : choice(p.type === "boolean" ? [{ value: true, label: "On" }, { value: false, label: "Off" }] : p.options)}
+        <p id={descId} className="th-fineprint" hidden={explained !== p.key}>{p.key === "intensity" && staged ? tr("Sets the water, light, weather and sounds in one go. You can still change each of them below.") : tr(p.description)}{p.type === "number" ? ` (${p.min}–${p.max}${p.unit ? ` ${tr(p.unit)}` : ""})` : ""}</p>
+      </div>
+    );
+  };
   return (
     <div className="th-config">
-      {parameters.map((p) => {
-        const current = value[p.key] ?? p.default;
-        const descId = `desc-${p.key}${uid}`;
+      {main.map(row)}
+      {groups.map((g) => {
+        const count = g.items.filter((p) => changed.includes(p.key)).length;
+        const isOpen = open.includes(g.name);
         return (
-          <div key={p.key} className="th-config-row">
-            <div className="th-config-label">
-              <span id={`label-${p.key}${uid}`}>{tr(p.label)}</span>
-              <strong aria-hidden="true">{formatValue(p, current)}</strong>
-            </div>
-            {p.type === "number" && (
-              <input type="range" min={p.min} max={p.max} step={p.step} value={Number(current)} disabled={disabled}
-                aria-labelledby={`label-${p.key}${uid}`} aria-describedby={descId} aria-valuetext={formatValue(p, current)}
-                onChange={(e) => set(p.key, Number(e.target.value))} />
-            )}
-            {p.type === "boolean" && (
-              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}${uid}`}>
-                {[true, false].map((v) => <button key={String(v)} type="button" role="radio" aria-checked={current === v} className={current === v ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, v)}>{v ? tr("On") : tr("Off")}</button>)}
-              </div>
-            )}
-            {p.type === "enum" && (
-              <div className="th-segmented" role="radiogroup" aria-labelledby={`label-${p.key}${uid}`}>
-                {p.options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={current === o.value} className={current === o.value ? "is-active" : ""} disabled={disabled} onClick={() => set(p.key, o.value)}>{tr(o.label)}</button>)}
-              </div>
-            )}
-            <p id={descId} className="th-fineprint">{tr(p.description)}{p.type === "number" ? ` (${p.min}–${p.max}${p.unit ? ` ${tr(p.unit)}` : ""})` : ""}</p>
+          <div key={g.name} className="th-config-group">
+            <button type="button" className="th-config-toggle" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? open.filter((n) => n !== g.name) : [...open, g.name])}>
+              <span>{tr(g.name)}</span>{count > 0 && <span className="th-tag">{tr("{0} changed", [count])}</span>}<span aria-hidden="true">{isOpen ? "−" : "+"}</span>
+            </button>
+            {isOpen && g.items.map(row)}
           </div>
         );
       })}

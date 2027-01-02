@@ -80,3 +80,15 @@ The structure of the folder is in [ARCHITECTURE.md](ARCHITECTURE.md).
    this computer also needs a contract and permission to send data to it ([AI.md](AI.md)).
 4. For production, change `aiAllowedHere` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
 5. Add tests for the provider's mapping and for rejection of out-of-range proposals.
+
+## Eirene
+The second chat on the session page. The assistant carries out an instruction; Eirene suggests something herself.
+
+- **Fixed rules choose every suggestion** (`Backend/src/services/eirene.ts`): distress ratings, time at the stage, stop requests and the
+  stage gate. Easing comes first. The next stage is suggested only with a recent low rating, enough time and an open gate.
+- **The model only reads** what the therapist writes about the patient and answers with one word such as "struggling"
+  (`assistant/mood.ts`). That can make a suggestion easier or hold one back, never open a harder one. It sees the message and nothing else.
+- **Accepting takes two clicks.** A window shows what will change. The server then checks that the scene is still the same, and for a
+  harder change that the rules still suggest it. The audit log says `suggestedBy: EIRENE`.
+- She is switched on and off together with the assistant, so never in production.
+- `npm run eirene:evaluate` asks the local model 40 made-up messages. Run it after a change of `mood.ts`.
