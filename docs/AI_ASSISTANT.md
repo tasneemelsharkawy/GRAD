@@ -33,6 +33,10 @@ answers `503 AI_NOT_CONFIGURED`. How well the model understands the made-up inst
    are the developers' choice. Bigger steps are possible by hand.
    Things in the scene (below) have no steps; each lists the values that count as harder. The pool can be empty only at stages 1–3.
    A first answer `NO_SETTING` is checked once more with the list of things alone (`secondLook`), because small models overlook them.
+   An order with Egyptian words is always asked without that list first: with it, the model lost the meaning of those words.
+   Everyday Egyptian Arabic (`assistant/egyptian.ts`): the meaning of its words is added to both questions, because the small model knows
+   formal Arabic better. Two rules there are firm: an order that names nothing ("زود شوية") and an order to add a thing ("هات مركب")
+   can't make the scene harder. Add missing words to that list, raise `PROMPT_VERSION` and run the evaluation.
    Both answers come from a model and can be wrong, so a harder change is always marked "Raises exposure".
 6. A valid proposal is stored as a `SceneCommand` with status `PROPOSED`, logged with the model, its version and the prompt's
    version, and shown to the therapist. It replaces one still waiting. If the scene changes first, it can't be approved.
@@ -86,3 +90,15 @@ The structure of the folder is in [ARCHITECTURE.md](ARCHITECTURE.md).
    this computer also needs a contract and permission to send data to it ([AI.md](AI.md)).
 4. For production, change `aiAllowedHere` in `services/flags.ts`, and only after the checklist in [AI.md](AI.md) is done.
 5. Add tests for the provider's mapping and for rejection of out-of-range proposals.
+
+## Eirene
+The second chat on the session page. The assistant carries out an instruction; Eirene suggests something herself.
+
+- **Fixed rules choose every suggestion** (`Backend/src/services/eirene.ts`): distress ratings, time at the stage, stop requests and the
+  stage gate. Easing comes first. The next stage is suggested only with a recent low rating, enough time and an open gate.
+- **The model only reads** what the therapist writes about the patient and answers with one word such as "struggling"
+  (`assistant/mood.ts`). That can make a suggestion easier or hold one back, never open a harder one. It sees the message and nothing else.
+- **Accepting takes two clicks.** A window shows what will change. The server then checks that the scene is still the same, and for a
+  harder change that the rules still suggest it. The audit log says `suggestedBy: EIRENE`.
+- She is switched on and off together with the assistant, so never in production.
+- `npm run eirene:evaluate` asks the local model 40 made-up messages. Run it after a change of `mood.ts`.

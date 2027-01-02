@@ -131,7 +131,7 @@ export function RecommendationCard({ rec, onDecided, showPatient }: { rec: Recom
       {rec.decisionNote && <p className="th-note"><strong>{tr("Your note")}</strong> {rec.decisionNote}</p>}
       {pending ? (
         <>
-          {editing && <div className="cl-edit"><h4 className="th-subtitle">{tr("Set your own plan")}</h4><SceneConfigEditor parameters={rec.scene.parameters.filter((p) => EXPOSURE_KEYS.includes(p.key))} value={draft} onChange={setDraft} disabled={Boolean(busy)} /></div>}
+          {editing && <div className="cl-edit"><h4 className="th-subtitle">{tr("Set your own plan")}</h4><SceneConfigEditor slug={rec.scene.slug} changed={Object.keys(draft).filter((k) => draft[k] !== proposed[k])} parameters={rec.scene.parameters.filter((p) => EXPOSURE_KEYS.includes(p.key))} value={draft} onChange={setDraft} disabled={Boolean(busy)} /></div>}
           <label className="th-field"><span>{tr("Note for the decision log (optional)")}</span><input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} /></label>
           <Notice kind="error">{error}</Notice>
           <div className="th-actions">

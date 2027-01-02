@@ -9,6 +9,7 @@ import {
   ChangePasswordForm, Chip, ConfirmDialog, Empty, ErrorState, Heading, Loading, Notice, NotificationsPage, RequireRole,
   SessionStatusBadge, Shell, VrBadge, useSignOut,
 } from "../components/AppShell";
+import { EirenePanel } from "../components/Eirene";
 import { STAGE_NAMES_BY_SCENE, SceneArt, SceneConfigEditor, defaultsOf, exposureLevel, formatValue } from "../components/Scenes";
 import { GateCriteria, OverrideCancelled, ReportPanel, useStageGate } from "../components/Clinical";
 import { FearProfileCard, SceneSuggestions } from "../components/SceneSuggestions";
@@ -696,7 +697,7 @@ function NewSession({ user, search }: { user: SessionUser; search: URLSearchPara
               ))}
               <button type="button" role="radio" aria-checked={sceneId === ""} className={`th-scene-option th-scene-option--none${sceneId === "" ? " is-active" : ""}`} onClick={() => setSceneId("")}><span><strong>{tr("Decide later")}</strong><small>{tr("Choose the scene before the session starts.")}</small></span></button>
             </div>
-            {scene && <><h3 className="th-subtitle">{tr("Starting settings")}</h3>{plan && scene.id === plan.scene.id && <Notice kind="info">{tr("Filled in from the plan you approved.")}</Notice>}<SceneConfigEditor parameters={scene.parameters} value={config} onChange={setConfig} /></>}
+            {scene && <><h3 className="th-subtitle">{tr("Starting settings")}</h3>{plan && scene.id === plan.scene.id && <Notice kind="info">{tr("Filled in from the plan you approved.")}</Notice>}<SceneConfigEditor key={scene.id} slug={scene.slug} parameters={scene.parameters} value={config} onChange={setConfig} /></>}
             {scene && patientId && <GateNote patientId={patientId} sceneId={scene.id} level={exposureLevel(scene.parameters, config)} />}
           </section>
         </div>
@@ -901,8 +902,16 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
           <div className="cl-stop-bar"><p>{tr("Ends the session at once and sends the headset to its calm state.")}</p><EmergencyStop sessionId={sessionId} onStopped={onStopped(Boolean(vr?.connectedAt))} /></div>
         )}
 
+        {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && (
+          <div className="th-columns th-columns--even ei-row">
+            <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED"} proposalSlot={setProposalSlot} onProposed={commands.reload} />
+            <EirenePanel sessionId={sessionId} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED" && Boolean(s.scene)} parameters={s.sceneParameters ?? []} config={{ ...defaultsOf(s.sceneParameters ?? []), ...(s.sceneConfig ?? {}) }}
+              signal={`${events.data?.events.at(-1)?.id}${JSON.stringify(s.sceneConfig)}`} onSent={commands.reload} />
+          </div>
+        )}
         <div className="th-columns">
           <div className="th-stack-col">
+            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} unanswered={unanswered} proposalSlot={proposalSlot} onDismiss={(id) => setDismissed((d) => [...d, id])} onSent={commands.reload} />}
             {editablePlan && <ApprovedPlan session={s} onApplied={setData} />}
             {editablePlan
               ? <PlanEditor key={JSON.stringify([s.scene?.id, s.sceneConfig])} session={s} scenes={scenes.data?.scenes ?? []} busy={busy === "patch"} onSave={(body) => patch(body, tr("Plan saved."))} />
@@ -972,10 +981,6 @@ function SessionPage({ user, sessionId }: { user: SessionUser; sessionId: string
 
             {(s.status === "IN_PROGRESS" || s.status === "COMPLETED") && s.scene?.slug && STAGE_NAMES_BY_SCENE[s.scene.slug] && <ExposureMonitor session={s} events={events.data?.events ?? []} />}
 
-            {s.status === "IN_PROGRESS" && <LiveAdjust session={s} connected={vrStatus === "CONNECTED"} commands={commands.data?.commands ?? []} unanswered={unanswered} proposalSlot={proposalSlot} onDismiss={(id) => setDismissed((d) => [...d, id])} onSent={commands.reload} />}
-
-            {(s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && <AssistantPanel sessionId={sessionId} hasScene={Boolean(s.scene)} sceneSlug={s.scene?.slug} live={s.status === "IN_PROGRESS" && vrStatus === "CONNECTED"} proposalSlot={setProposalSlot} onProposed={commands.reload} />}
-
             {s.status === "COMPLETED" && <SessionReplay sessionId={sessionId} describe={eventText} />}
 
             <section className="th-panel th-panel--auto" aria-labelledby="activity-title">
@@ -1032,7 +1037,7 @@ function PlanEditor({ session, scenes, busy, onSave }: { session: TherapySession
       <label className="th-field"><span>{tr("Scene")}</span>
         <select className="th-select" value={sceneId} onChange={(e) => changeScene(e.target.value)}><option value="">{tr("No scene yet")}</option>{scenes.filter((x) => x.headsetAvailable || x.id === session.scene?.id).map((x) => <option key={x.id} value={x.id}>{tr(x.name)}</option>)}</select>
       </label>
-      {sceneId && parameters.length > 0 && <SceneConfigEditor parameters={parameters} value={{ ...defaultsOf(parameters), ...config }} onChange={setConfig} />}
+      {sceneId && parameters.length > 0 && <SceneConfigEditor key={sceneId} slug={scene?.slug ?? session.scene?.slug} parameters={parameters} value={{ ...defaultsOf(parameters), ...config }} onChange={setConfig} />}
       <button className="th-button th-button--light" disabled={busy}>{busy ? tr("Saving…") : tr("Save plan")}</button>
     </form>
   );
@@ -1255,7 +1260,9 @@ function LiveAdjust({ session, connected, commands, unanswered, proposalSlot, on
         </div>
       )}
       {changing && <Notice kind="info">{tr("The proposal is filled in below. Adjust it, then send it.")}</Notice>}
-      <SceneConfigEditor parameters={parameters} value={draft} onChange={(next) => setEdits(editsOf(next))} disabled={!connected || busy} shownObjects={changing ? Object.keys(edits) : []} />
+      <SceneConfigEditor live slug={session.scene?.slug} changed={Object.keys(changes)} parameters={parameters} value={draft} onChange={(next) => setEdits(editsOf(next))} disabled={!connected || busy} />
+      {count > 0 && <div className="cl-gate-note"><strong>{tr("You are about to change")}</strong><ul className="cl-plain">{Object.entries(changes).map(([k, v]) => <li key={k}>{label(k)}: {fromTo(fmt(k, base[k]), fmt(k, v))}</li>)}</ul>
+        <button type="button" className="th-text-button" onClick={() => { setEdits({}); setChanging(null); }}>{tr("Undo these")}</button></div>}
       <Notice kind="error">{error}</Notice>
       <button type="button" className="th-button th-button--primary" disabled={!connected || busy || count === 0} onClick={send}>{busy ? tr("Sending…") : count ? tr("Send changes to the headset ({0})", [count]) : tr("Send changes to the headset")}</button>
       {commands.length > 0 && (

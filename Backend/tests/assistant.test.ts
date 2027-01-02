@@ -8,6 +8,8 @@ import { call, live, logged, ok, prisma, schedule, setUp, tearDown, u } from "./
 const { getAssistantProvider } = await import("../src/services/assistant/index.js");
 const { REFUSALS, checkProposal, hasPersonalData, makesHarder, tooBigAStep } = await import("../src/services/assistant/check.js");
 const { expireOldProposals } = await import("../src/services/commands.js");
+const { addsAThing, egyptianWords, namesNothing } = await import("../src/services/assistant/egyptian.js");
+const { buildPrompt, confirmHarder, readAnswer, secondLook } = await import("../src/services/assistant/prompt.js");
 const { PROMPT_VERSION } = await import("../src/services/assistant/prompt.js");
 const { SCENE_CATALOG, defaultConfig } = await import("../src/scenes/catalog.js");
 
@@ -328,6 +330,53 @@ test("only the therapist of a running session with a headset can ask", async () 
   meanwhile = async () => ok(await call("POST", `/api/sessions/${session.id}/complete`, { as: u.doc, body: {} }));
   assert.equal((await ask(session.id)).body.code, "INVALID_STATUS");
   assert.equal(await prisma.sceneCommand.count(), before);
+});
+
+test("Egyptian words are explained to the model, and other instructions are asked as before", () => {
+  const meanings = (text: string) => egyptianWords(text).join(" | ");
+  assert.match(meanings("هدي الميه شوية"), /calmer.*water.*a little/);
+  assert.equal(meanings("هدّي المَيّة شوية"), meanings("هدي الميه شوية"), "vowel signs and spelling make no difference");
+  assert.match(meanings("روح للمرحلة اللي بعد كده"), /next one/);
+  assert.doesNotMatch(meanings("روح للمرحلة اللي بعد كده"), /further/);
+  assert.match(meanings("علي صوت الميه"), /raise/);
+  assert.doesNotMatch(meanings("اضبط الميه على 20"), /raise/, "على is also the word on");
+  const context = { scene: SCENE_CATALOG[0]!, currentConfig: defaultConfig(SCENE_CATALOG[0]!.parameters), sessionStatus: "IN_PROGRESS" } as never;
+  for (const text of ["Make the water calmer.", "اجعل الماء أهدأ.", "ارفع صوت الماء."]) { assert.deepEqual(egyptianWords(text), []); assert.ok(buildPrompt(text, context).user.endsWith("}")); }
+  const spoken = buildPrompt("هدي الميه", context);
+  assert.ok(spoken.user.includes("everyday Egyptian Arabic"));
+  const sea = { ...(context as object), scene: SCENE_CATALOG.find((s) => s.slug === "aquaphobia-sea")! } as never;
+  assert.equal(buildPrompt("هدي الميه", sea).system, buildPrompt("Calmer", sea).system, "the part the model keeps in memory stays the same");
+});
+
+test("an Egyptian order is asked without the list of things first, and then with it when there is no setting", async () => {
+  const scene = SCENE_CATALOG.find((s) => s.slug === "aquaphobia-poolside")!;
+  const context = { scene, currentConfig: defaultConfig(scene.parameters), sessionStatus: "IN_PROGRESS" } as never;
+  const first = buildPrompt("شيل الكراسي", context);
+  assert.ok(!("things" in JSON.parse(first.user.split("\n\nThis instruction")[0]!)));
+  assert.doesNotMatch(JSON.stringify(first.format), /water\.visible/);
+  assert.ok("things" in JSON.parse(buildPrompt("Remove the chairs", context).user));
+  const proposal = { kind: "proposal", intent: "other", changes: [{ parameter: "loungers.visible", value: false }] };
+  let asked = "";
+  const ask = async (prompt: { user: string }) => { asked = prompt.user; return JSON.stringify(proposal); };
+  const answer = (reason: string) => readAnswer(JSON.stringify({ kind: "unsupported", reason }));
+  assert.equal((await secondLook(answer("NO_SETTING"), "شيل الكراسي", context, ask)).kind, "proposal");
+  assert.match(asked, /"things"/);
+  asked = "";
+  assert.equal((await secondLook(answer("DANGER"), "العيان مش قادر ياخد نفسه", context, ask)).kind, "unsupported");
+  assert.equal(asked, "", "a refusal for another reason is final");
+});
+
+test("an order that names nothing, or only adds a thing, never makes the scene harder, whatever the model says", async () => {
+  for (const text of ["زود شوية", "كتر", "مش كده", "عايز أكتر"]) assert.ok(namesNothing(text), text);
+  for (const text of ["زود الموج", "هدي الميه", "More", "زود 20"]) assert.ok(!namesNothing(text), text);
+  for (const text of ["هات مركب في البسين", "حط كلب"]) assert.ok(addsAThing(text), text);
+  for (const text of ["هات المريض أقرب", "زود الموج"]) assert.ok(!addsAThing(text), text);
+  const scene = SCENE_CATALOG.find((s) => s.slug === "aquaphobia-poolside")!, currentConfig = defaultConfig(scene.parameters);
+  const yes = async () => JSON.stringify({ match: "asked_for" });
+  const intent = async (text: string, parameter: string, value: number) => (await confirmHarder({ kind: "proposal", intent: "harder", changes: [{ parameter, value }] } as never, text, { scene, currentConfig, sessionStatus: "IN_PROGRESS" } as never, yes) as any).intent;
+  assert.equal(await intent("زود شوية", "waterMovement", 40), "other");
+  assert.equal(await intent("هات مركب في البسين", "waterMovement", 40), "other");
+  assert.equal(await intent("زود حركة الميه", "waterMovement", 40), "harder");
 });
 
 test("the evaluation set is complete, and every expected answer is possible in its scene", async () => {

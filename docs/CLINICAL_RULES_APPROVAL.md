@@ -8,7 +8,7 @@ The stage gate decides when a patient may go to the next level of a scene withou
 decision, put into code. Somebody with the training for it has to own it, and later it must be possible to say which rules
 were in force on a given day.
 
-## Rules version `2026-12-25.1`
+## Rules version `2027-01-02.1`
 The version is `RULES_VERSION` in `Backend/src/services/gate.ts`. It is stored in every audit entry and in every report
 draft. Therapists can change the values for one patient; that change is logged with its reason.
 
@@ -23,6 +23,14 @@ draft. Therapists can change the values for one patient; that change is logged w
 
 `levelCeiling` (none by default) is a limit that the therapist can set for one patient.
 
+Eirene's suggestions during a session (`services/eirene.ts`) use the values above and three of their own. They need approval too:
+
+| Value | What it means | Now | Approved by | Date |
+|---|---|---|---|---|
+| `HIGH_SUDS` | From this distress on she suggests something easier | 70 | | |
+| `FRESH_RATING_SECONDS` | A rating older than this doesn't count; she asks for a new one | 120 | | |
+| `CALM_AFTER_STOP_SECONDS` | For this long after a stop request she suggests nothing harder | 300 | | |
+
 ## How to approve
 1. Read the values, and `services/gate.ts` if you like: it is short.
 2. Fill in name, licence and date in every row, or write what should be different.
@@ -33,4 +41,4 @@ draft. Therapists can change the values for one patient; that change is logged w
 approval is real. That is why nobody may fill in these columns for somebody else.
 
 ## Earlier versions
-None. Before `2026-12-25.1` the rules had no version; the values were the same.
+- `2026-12-25.1`: the same values, without Eirene. Never approved. Before it the rules had no version; the values were the same.

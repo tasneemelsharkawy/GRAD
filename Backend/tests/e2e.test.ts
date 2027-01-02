@@ -114,7 +114,7 @@ test("e2e: the assistant suggests, and the therapist approves", async () => {
   // A stand-in for the model, on this computer like the real one. It answers both questions at once: what to change, and whether that was asked for.
   const ollama = createServer((req, res) => {
     req.resume();
-    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [] } : { message: { content: JSON.stringify({ kind: "proposal", intent: "harder", changes: [{ parameter: "waterMovement", value: 30 }], match: "asked_for" }) } }));
+    res.end(JSON.stringify(req.url === "/api/tags" ? { models: [] } : { message: { content: JSON.stringify({ kind: "proposal", intent: "harder", changes: [{ parameter: "waterMovement", value: 30 }], match: "asked_for", mood: "struggling" }) } }));
   });
   await new Promise<void>((resolve) => { ollama.listen(0, "127.0.0.1", resolve); });
   Object.assign(process.env, { AI_PROVIDER: "ollama", OLLAMA_MODEL: "test:4b", OLLAMA_BASE_URL: `http://127.0.0.1:${(ollama.address() as AddressInfo).port}` });
@@ -127,6 +127,13 @@ test("e2e: the assistant suggests, and the therapist approves", async () => {
     assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 0, "nothing is sent before the approval");
     await doc.click("Approve and send"); await doc.sees("Waiting for headset");
     assert.deepEqual(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 1);
+    // Eirene: a suggestion goes nowhere until the therapist has accepted it and then said yes.
+    await doc.type("Tell Eirene how the patient is doing", "He is shaking"); await doc.click("Tell her");
+    await doc.sees("That sounds hard for the patient"); await doc.sees("Turn on the breathing guide");
+    await doc.click("Accept"); await doc.sees("Accept this suggestion?"); await doc.click("No, go back");
+    assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 0, "no means no");
+    await doc.click("Accept"); await doc.click("Yes, send it"); await doc.sees("Sent to the headset.");
+    assert.equal(ok(await call("GET", "/api/vr/commands", { bearer: token })).commands.length, 1);
     ok(await call("POST", `/api/sessions/${id}/complete`, { as: u.doc, body: {} }));
   } finally {
     ollama.close(); ollama.closeAllConnections(); delete process.env.AI_PROVIDER;

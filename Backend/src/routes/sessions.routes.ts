@@ -18,7 +18,9 @@ import { validateConfig, defaultConfig } from "../scenes/catalog.js";
 import type { SceneConfig } from "../scenes/catalog.js";
 import { effectiveVrStatus } from "../services/vrStatus.js";
 import { publish, subscribe } from "../services/sessionHub.js";
-import { AssistantUnavailable, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData } from "../services/assistant/index.js";
+import { AssistantUnavailable, MOOD_PROMPT_VERSION, PROMPT_VERSION, checkProposal, getAssistantProvider, hasPersonalData } from "../services/assistant/index.js";
+import type { Mood } from "../services/assistant/index.js";
+import { advise, stillValid } from "../services/eirene.js";
 import { PROPOSAL_WINDOW_MS, lockSession, patientStoppedSince } from "../services/commands.js";
 import { SYSTEM_ACTOR, actorOf, audit, auditView } from "../services/audit.js";
 import { hasActiveLink, mayWatch } from "../services/access.js";
@@ -26,7 +28,7 @@ import { requireFreeTime } from "../services/booking.js";
 import { endSessionNow, revokeHeadsetKey } from "../services/endSession.js";
 import { therapistAway, therapistSeen } from "../services/presence.js";
 import { log, logError } from "../lib/logger.js";
-import { authorizeLevel, createRecommendation, recordAuthorization, refreshOutcome } from "../services/clinical.js";
+import { authorizeLevel, createRecommendation, gateFor, liveSummary, recordAuthorization, refreshOutcome } from "../services/clinical.js";
 import type { Language } from "../services/clinical.js";
 import { exposureLevel, makesHarder, requestedLevel } from "../services/exposure.js";
 import { therapistOverview } from "../services/progress.js";
@@ -670,7 +672,11 @@ async function authorizeChanges(session: SessionWithRelations, changes: Record<s
 }
 const changesSchema = z.record(z.string(), z.unknown());
 
-export const postSessionsCommandsBody = z.object({ changes: changesSchema, overrideReason, idempotencyKey: z.string().regex(/^[\w-]{8,64}$/).optional() }).strict();
+export const postSessionsCommandsBody = z.object({
+  changes: changesSchema, overrideReason, idempotencyKey: z.string().regex(/^[\w-]{8,64}$/).optional(),
+  // Set when the therapist confirmed a suggestion of Eirene: the values it was made for.
+  eirene: z.object({ previous: changesSchema }).strict().optional(),
+}).strict();
 router.post("/sessions/:id/commands", ...therapistOnly, async (req: AuthRequest, res) => {
   const session = await loadAccessibleSession(req, param(req, "id"));
   // The page makes one key per change it wants. The same request sent again (a retry, a double click) finds the first command.
@@ -687,13 +693,18 @@ router.post("/sessions/:id/commands", ...therapistOnly, async (req: AuthRequest,
   requireLiveVr(session);
   await therapistSeen(session.id);
   const changes = buildChanges(session, input.changes);
+  if (input.eirene) {
+    const parameters = sceneParameters(session.scene!);
+    const fresh = await adviceFor(session, null);
+    if (!stillValid(input.changes, input.eirene.previous, (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters), parameters, () => fresh)) throw conflict("This suggestion no longer fits. Look at the newest one.", "PROPOSAL_OUTDATED");
+  }
   const authorization = await authorizeChanges(session, input.changes, input.overrideReason);
   const command = await prisma.$transaction(async (tx) => {
     if (authorization) await recordAuthorization(tx, actorOf(req), session, authorization, "live");
     const created = await tx.sceneCommand.create({
       data: { sessionId: session.id, createdById: req.user!.sub, origin: "THERAPIST", changes: changes as Prisma.InputJsonValue, status: "APPROVED", approvedAt: new Date(), approvedById: req.user!.sub, ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}) },
     });
-    await audit(tx, actorOf(req), { action: "command.sent", entityType: "SceneCommand", entityId: created.id, patientId: session.patientId, metadata: { sessionId: session.id, changes } as Prisma.InputJsonValue });
+    await audit(tx, actorOf(req), { action: "command.sent", entityType: "SceneCommand", entityId: created.id, patientId: session.patientId, metadata: { sessionId: session.id, changes, ...(input.eirene ? { suggestedBy: "EIRENE" } : {}) } as Prisma.InputJsonValue });
     return created;
   }).catch(async (error) => {
     // Two copies arrived together: the database let one through.
@@ -810,6 +821,68 @@ router.post("/sessions/:id/assistant", ...therapistOnly, async (req: AuthRequest
   for (const c of replaced) publish(session.id, { type: "command.updated", command: { id: c.id, status: "EXPIRED" } });
   publish(session.id, { type: "command.updated", command: { id: command.id, status: command.status } });
   res.status(201).json({ result: { kind: "proposal", intent: answer.intent }, command: serializeCommand(command) });
+});
+
+/* ---------------------------------- Eirene ---------------------------------- */
+
+/** Eirene's view of the running session. Easing suggestions may also follow from what the therapist wrote (`mood`). */
+async function adviceFor(session: SessionWithRelations, mood: Mood | null) {
+  const parameters = sceneParameters(session.scene!);
+  const config = (session.sceneConfig as SceneConfig | null) ?? defaultConfig(parameters);
+  const level = exposureLevel(parameters, config);
+  const [summary, gate, latest] = await Promise.all([
+    liveSummary(session), gateFor(session.therapistId, session.patientId, session.scene!.id, level + 1, session),
+    prisma.sessionEvent.groupBy({ by: ["type"], where: { sessionId: session.id, type: { in: ["vr.suds.reported", "vr.patient.stop_requested"] } }, _max: { createdAt: true } }),
+  ]);
+  const age = (type: string) => { const at = latest.find((e) => e.type === type)?._max.createdAt; return at ? (Date.now() - at.getTime()) / 1000 : null; };
+  return advise({
+    parameters, config, level, rule: gate.rule, nextLevelOpen: gate.allowed, mood,
+    atLevel: summary?.levels.find((l) => l.level === level) ?? null, sick: summary?.cybersickness === "strong",
+    ratingAgeSeconds: age("vr.suds.reported"), stopAgeSeconds: age("vr.patient.stop_requested"),
+  });
+}
+/** Eirene is off wherever the assistant is off, so never on in production. */
+async function requireEirene(session: SessionWithRelations) {
+  const provider = await getAssistantProvider();
+  if (!provider) throw new HttpError(503, "Eirene isn't switched on. No change was made.", "AI_NOT_CONFIGURED");
+  if (!session.scene) throw new HttpError(400, "Choose a scene first", "NO_SCENE");
+  requireLiveVr(session);
+  return provider;
+}
+
+router.get("/sessions/:id/eirene", ...therapistOnly, async (req: AuthRequest, res) => {
+  const session = await loadAccessibleSession(req, param(req, "id"));
+  await requireEirene(session);
+  res.json({ advice: await adviceFor(session, null) });
+});
+
+/** A message that the model reads, or one of the page's buttons, whose meaning is known: those need no model and answer at once. */
+export const postSessionsEireneBody = z.union([
+  z.object({ message: z.string().trim().min(2).max(500) }).strict(),
+  z.object({ feeling: z.enum(["comfortable", "coping", "struggling"]) }).strict(),
+]);
+router.post("/sessions/:id/eirene", ...therapistOnly, async (req: AuthRequest, res) => {
+  const session = await loadAccessibleSession(req, param(req, "id"));
+  const input = parse(postSessionsEireneBody, req.body);
+  const provider = await requireEirene(session);
+  if ("feeling" in input) {
+    const advice = await adviceFor(session, input.feeling);
+    await audit(prisma, actorOf(req), { action: "eirene.suggested", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, metadata: { mood: input.feeling, state: advice.state, suggestions: advice.suggestions } as Prisma.InputJsonValue });
+    return res.json({ advice, understood: true });
+  }
+  const { message } = input;
+  if (hasPersonalData(message, session.patient)) throw new HttpError(400, "Leave out names, numbers and addresses that identify the patient. Nothing was sent to the assistant.", "PERSONAL_DATA");
+  const mood = await provider.readMood(message).catch((error: unknown) => {
+    if (!(error instanceof AssistantUnavailable)) throw error;
+    log("warn", "eirene.no_answer", { provider: provider.name, model: provider.model, error });
+    return null; // her rules work without it
+  });
+  const modelVersion = await provider.modelVersion();
+  const now = await loadAccessibleSession(req, session.id); // the model took its time
+  await requireEirene(now);
+  const advice = await adviceFor(now, mood);
+  await audit(prisma, actorOf(req), { action: "eirene.suggested", entityType: "TherapySession", entityId: session.id, patientId: session.patientId, metadata: { provider: provider.name, model: provider.model, modelVersion, promptVersion: MOOD_PROMPT_VERSION, mood, state: advice.state, suggestions: advice.suggestions } as Prisma.InputJsonValue });
+  res.json({ advice, understood: mood != null });
 });
 
 export default router;
